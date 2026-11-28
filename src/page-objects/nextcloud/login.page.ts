@@ -89,7 +89,18 @@ export async function submitCredentials(
   await tap(WEBVIEW.accountField.x, WEBVIEW.accountField.y);
   await typeText(account);
   await tap(WEBVIEW.passwordField.x, WEBVIEW.passwordField.y);
-  await pause(2000);
+  await pause(1000);
+  // Diagnostic: does a known-safe string reach the password field at all? Evidence in nc-diag-abc.
+  await typeText("abcdefgh");
+  await pause(1500);
+  await ev.capture("nc-diag-abc", await driver.getPageSource());
+  // Clear the diagnostic text (cursor to end, delete), then type the real value in chunks.
+  await keyEvent(123); // KEYCODE_MOVE_END
+  for (let i = 0; i < 16; i += 1) await keyEvent(67);
+  await pause(500);
+  ev.log(
+    `password length ${String(password.length)}; dash count ${String(password.split("-").length - 1)}; underscore count ${String(password.split("_").length - 1)}`,
+  );
   for (let i = 0; i < password.length; i += PASSWORD_CHUNK) {
     await typeText(password.slice(i, i + PASSWORD_CHUNK));
     await pause(CHUNK_GAP_MS);

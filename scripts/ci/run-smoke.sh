@@ -21,8 +21,12 @@ for apk in nextcloud-files-generic-350010090.apk joplin-v3.7.12.apk; do
 done
 
 # Appium 3 with the pinned UiAutomator2 driver, registered from the lock-pinned local package (no network).
-npx appium driver install --source=npm appium-uiautomator2-driver@8.7.3 > "$ART/appium-driver-install.log" 2>&1
-log "appium driver install exit=$?"
+if npx appium driver list --installed 2>&1 | grep -q "uiautomator2.*8.7.3"; then
+  log "appium uiautomator2 driver 8.7.3 already installed"
+else
+  npx appium driver install --source=npm appium-uiautomator2-driver@8.7.3 > "$ART/appium-driver-install.log" 2>&1
+  log "appium driver install exit=$?"
+fi
 npx appium --port 4723 --log-level warn > "$ART/appium-server.log" 2>&1 &
 APPIUM_PID=$!
 for _ in $(seq 1 60); do
