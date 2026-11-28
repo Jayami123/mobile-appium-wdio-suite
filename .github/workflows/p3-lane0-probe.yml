@@ -12,10 +12,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  probe-round8:
-    name: probe-round8
+  probe-round9:
+    name: probe-round9
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    # Step caps sum to 30 minutes; margin 10 minutes.
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,11 +46,14 @@ jobs:
           npm run harness:up
           curl -fsS --max-time 10 http://127.0.0.1:8080/status.php
           echo
-        timeout-minutes: 6
+        timeout-minutes: 5
       - name: Read harness owner password in-process (masked, exported to later steps)
         run: node probe/read-creds.mjs
         timeout-minutes: 1
-      - name: Emulator round 5
+      - name: Pre-create the Joplin sync root (MKCOL, status only)
+        run: bash probe/mkcol-root.sh
+        timeout-minutes: 1
+      - name: Emulator round 9 (G2)
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
@@ -60,8 +64,8 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 300
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash probe/run-round8.sh
-        timeout-minutes: 8
+          script: bash probe/run-round9.sh
+        timeout-minutes: 10
       - name: List WebDAV roots from the runner (names only)
         if: always()
         run: bash probe/list-webdav.sh
@@ -78,8 +82,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: p3-lane0-probe-round8-${{ github.run_id }}
+          name: p3-lane0-probe-round9-${{ github.run_id }}
           path: probe-output/
           if-no-files-found: warn
           retention-days: 14
-        timeout-minutes: 2
+        timeout-minutes: 1
