@@ -45,6 +45,48 @@ never merged). Only observed text is recorded here. No credential values, no unr
 - Lane 1 must open the note through an element with a stable id (or the edit action), confirm the editor is shown before
   typing, and then assert the conflict presentation.
 
+## Lane 0 smoke (CI, p3-foundation-spike job)
+
+Green run: `46192712534` (head `8275a5c`), job `p3-foundation-spike` success in 4 min 12 s. Artifact:
+`p3-foundation-spike-46192712534` (`lane0/run.log`, `lane0/smoke.log`, `lane0/smoke/`, `lane0/timings.json`).
+
+| Test                                                                                  | Result                           | Timing (ms) |
+| ------------------------------------------------------------------------------------- | -------------------------------- | ----------- |
+| 1. Nextcloud reachable; WebDAV round trip (64 KiB) matches SHA-256; one filecache row | ok                               | 1551        |
+| 2. Nextcloud Login Flow v2 over cleartext `http://10.0.2.2:8080`                      | ok (ends at "Account connected") | 29983       |
+| 3. Joplin launches; WebDAV sync target saved (URL and username verified on screen)    | ok                               | 24645       |
+| 4. Logcat contains no test credential variable (scan, names only)                     | ok                               | n/a         |
+| 5. Teardown: folder gone (PROPFIND 404), no filecache row                             | ok                               | 993         |
+
+Harness: the `check` job on the same head was fixed in a follow-up commit (`adb.test.ts` void registrations); see the
+final PR head for its run.
+
+### How the Nextcloud password entry was found (honest history)
+
+The Login Flow v2 password field accepted nothing in five consecutive CI runs, while the account field accepted input on
+the same path. Each attempt is recorded with its artifact so the cause can be audited:
+
+| Run         | Attempt                                                                                          | Result                                                               |
+| ----------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| 46188983798 | one `input text` of the 32-character password after a tap                                        | field empty; no grant page                                           |
+| 46189711803 | the password in 8-character chunks, 500 ms apart                                                 | field empty                                                          |
+| 46190463123 | diagnostic: `abcdefgh` typed after a tap; screenshot `nc-diag-abc`                               | field empty, so the characters, not the password, were not the cause |
+| 46191151855 | diagnostic: `KEYCODE_*` key events after a tap; screenshot `nc-diag-keys`                        | field empty                                                          |
+| 46192118462 | the same, after confirming the active input method was `com.android.inputmethod.latin/.LatinIME` | field empty; the input method was not the cause                      |
+| 46192712534 | focus moved from the account field with TAB (`KEYCODE_TAB`), then key events                     | **passed**; grant page reached; "Account connected"                  |
+
+The working route moves focus with TAB. The tap on the password field, which round 5 used, did not move input focus in these
+runs. The cause of the tap failure is not established; the TAB route is the one that passed.
+
+### Joplin cold start
+
+The first Joplin screen was captured blank (run 46188983798). The smoke now polls for the main list for up to 90 s.
+
+### Driver
+
+`appium driver install` for `appium-uiautomator2-driver@8.7.3` reported "already installed" in the passing run; the script now
+checks `appium driver list --installed` first. Appium 3.9.1 status is `up` before the session starts.
+
 ## Pins verified (apps/pins.json)
 
 - Nextcloud Android 35.1.0, generic flavour: 108451756 bytes, SHA-256 `17a458c0…206affe`, equals GitHub digest.
