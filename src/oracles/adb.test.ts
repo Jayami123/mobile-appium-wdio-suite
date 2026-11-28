@@ -17,8 +17,8 @@ void describe("escapeInputText", () => {
   });
 });
 
-describe("keyForChar", () => {
-  it("maps letters, digits and dash to Android keycodes", () => {
+void describe("keyForChar", () => {
+  void it("maps letters, digits and dash to Android keycodes", () => {
     assert.deepEqual(keyForChar("a"), { kind: "keyevent", codes: [29] });
     assert.deepEqual(keyForChar("z"), { kind: "keyevent", codes: [54] });
     assert.deepEqual(keyForChar("0"), { kind: "keyevent", codes: [7] });
@@ -26,11 +26,11 @@ describe("keyForChar", () => {
     assert.deepEqual(keyForChar("-"), { kind: "keyevent", codes: [69] });
   });
 
-  it("maps underscore to a Shift + MINUS combination", () => {
+  void it("maps underscore to a Shift + MINUS combination", () => {
     assert.deepEqual(keyForChar("_"), { kind: "keycombination", codes: [59, 69] });
   });
 
-  it("refuses characters outside the supported set", () => {
+  void it("refuses characters outside the supported set", () => {
     assert.throws(() => {
       keyForChar("!");
     }, /supported set/);
