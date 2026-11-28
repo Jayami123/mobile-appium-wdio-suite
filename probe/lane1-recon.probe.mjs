@@ -173,14 +173,20 @@ async function main() {
   await step("file-list", async () => {
     const seed = await put(davUrl(filesBase, seedName), auth, randomBytes(4096));
     note(`[seed] PUT status=${seed.status}`);
-    sh("input swipe 160 200 160 480 400");
+    // Round 4: the seeded file sits below the fold of the A-Z list (folders first). Use the in-app search instead.
+    await snap("file-list-before-search");
+    const searchBox = await driver.$('android=new UiSelector().resourceId("com.nextcloud.client:id/search_text")');
+    await searchBox.click();
+    await sleep(2000);
+    await snap("search-opened");
+    sh(`input text ${seedName}`);
     let seen = false;
     for (let i = 0; i < 10 && !seen; i += 1) {
       await sleep(3000);
       seen = (await driver.getPageSource()).includes(seedName);
     }
-    note(`[file-list] seeded file visible after refresh: ${seen}`);
-    await snap("file-list-after-refresh");
+    note(`[file-list] seeded file visible in search results: ${seen}`);
+    await snap("search-results");
   });
 
   // 3. Long-press menu on the seeded file, then the upload entry candidates on the file list.
@@ -191,23 +197,28 @@ async function main() {
     await sleep(1500);
     await snap("after-longpress-back");
   });
-  await step("upload-entry", async () => {
-    const xml = await snap("upload-entry-before");
-    const cands = summarize(xml).filter(
-      (n) => /fab|add|upload|plus|new|create/i.test(n.rid) || /upload|add|new|create|plus/i.test(n.desc),
-    );
-    note(`[upload] candidates from dump: ${JSON.stringify(cands)}`);
-    const tapTarget = cands.find((n) => n.rid !== "") ?? cands[0];
-    if (tapTarget === undefined) return;
-    const c = centerOf(tapTarget.bounds);
-    if (c === undefined) return;
-    sh(`input tap ${c.x} ${c.y}`);
+  // Opens the FAB ("Add or upload", id from the round 4 dump), then taps one menu item by its dumped text.
+  // One back returns to the list: the FAB sheet closes on the item tap, and the item opens its own screen.
+  async function fabItem(label, regex) {
+    await snap(`${label}-fab-before`);
+    const fab = await driver.$('android=new UiSelector().resourceId("com.nextcloud.client:id/fab_main")');
+    await fab.click();
     await sleep(1500);
-    const menu = await snap("upload-menu");
-    note(`[upload] menu items: ${JSON.stringify(summarize(menu).filter((n) => n.text).map((n) => n.text))}`);
+    const tapped = await tapMatching(label, regex);
+    note(`[${label}] item tapped=${tapped}`);
+    await sleep(2500);
+    await snap(`${label}-after-tap`);
     back();
     await sleep(1500);
-    await snap("upload-menu-back");
+    await snap(`${label}-closed`);
+  }
+  await step("upload-entry", async () => {
+    const xml = await snap("upload-entry-before");
+    const fabNodes = summarize(xml).filter((n) => n.rid === "com.nextcloud.client:id/fab_main");
+    note(`[upload] fab candidates from dump: ${JSON.stringify(fabNodes)}`);
+    if (fabNodes.length === 0) return;
+    await fabItem("upload-files", /^Upload files$/);
+    await fabItem("upload-from-other-apps", /^Upload content from other apps$/);
   });
 
   // 4. Offline rename attempt (OFF-004/008 primitive). Airplane on, long-press the seed, tap a Rename item if the dump
