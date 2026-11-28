@@ -1,7 +1,9 @@
-// Lane 1 live probe, round 1 (recon). Lives only on chore/2026-11-29-p3-lane1-live-probe (never merged).
-// Walks: Lane 0 login route, file list dump, long-press menu on a server-seeded file, upload entry candidates,
-// the network-cut matrix (airplane, svc wifi, svc data, emulator gsm speed) with a raw GET proof, and the Doze and
-// standby matrix. Every UI action is preceded by a page source dump and a screenshot. No credential is printed.
+// Lane 1 live probe, round 2. Lives only on chore/2026-11-29-p3-lane1-live-probe (never merged).
+// Round 1 finding: after Login Flow v2 the app stays behind a "WebView Browser Tester" page (Account connected), so
+// round 1 steps ran on the wrong app. Round 2 brings com.nextcloud.client forward first, then repeats the file-list,
+// long-press, upload-entry, offline rename attempt, airplane and mobile-data cuts, and the deep-idle matrix.
+// Taps use a node found in a dump taken just before the tap (text or content description), never a guessed id.
+// No credential is printed.
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -36,8 +38,9 @@ function adbRun(args) {
   return { code: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}`.trim() };
 }
 const sh = (cmd) => adbRun(["shell", cmd]);
+const back = () => sh("input keyevent 4");
 
-// Raw HTTP GET from inside the emulator. Prints the status line; "ok" only for an HTTP/1.x 200 answer.
+// Raw HTTP GET from inside the emulator. "ok" only for an HTTP/1.x 200 answer. Output is printed, never hidden.
 const REQ_LOCAL = join(ROOT, ".cache", "lane1-status-req.txt");
 mkdirSync(join(ROOT, ".cache"), { recursive: true });
 writeFileSync(REQ_LOCAL, "GET /status.php HTTP/1.0\r\nHost: 10.0.2.2:8080\r\nConnection: close\r\n\r\n");
@@ -79,6 +82,11 @@ function summarize(xml) {
       bounds: n.bounds ?? "",
     }));
 }
+function centerOf(bounds) {
+  const m = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/.exec(bounds);
+  if (m === null) return undefined;
+  return { x: Math.round((Number(m[1]) + Number(m[3])) / 2), y: Math.round((Number(m[2]) + Number(m[4])) / 2) };
+}
 
 const secrets = readHarnessSecrets(ROOT);
 const auth = basicAuthorization(OWNER_USER, secrets.ownerPassword);
@@ -101,10 +109,29 @@ async function step(label, body) {
     return undefined;
   }
 }
-const back = () => sh("input keyevent 4");
+// Dump first, then tap the first node whose text or content description matches; the tap point is that node's center.
+async function tapMatching(label, regex) {
+  const xml = await snap(`${label}-before`);
+  const hit = summarize(xml).find((n) => regex.test(n.text) || regex.test(n.desc));
+  note(`[${label}] match ${String(regex)} -> ${hit ? JSON.stringify(hit) : "NO MATCH"}`);
+  if (hit === undefined) return false;
+  const c = centerOf(hit.bounds);
+  if (c === undefined) return false;
+  sh(`input tap ${c.x} ${c.y}`);
+  await sleep(1500);
+  return true;
+}
+async function longPressSeed(label) {
+  await snap(`${label}-before`);
+  const row = await driver.$(`android=new UiSelector().textContains("${seedName}")`);
+  note(`[${label}] seeded row exists=${await row.isExisting()}`);
+  await driver.execute("mobile: longClickGesture", { elementId: row.elementId, duration: 1000 });
+  await sleep(1500);
+  return snap(`${label}-menu`);
+}
 
 async function main() {
-  // 1. Login through the Lane 0 route. A failure here is an ESCALATE condition (regression since Lane 0).
+  // 1. Login through the Lane 0 route (unchanged). Failure here is an ESCALATE condition.
   driver = await remote({
     hostname: APPIUM.hostname,
     port: APPIUM.port,
@@ -119,15 +146,18 @@ async function main() {
   await grantAccess(driver, ev);
   await assertConnected(driver, ev);
   note("[login] connected through the Lane 0 route");
-  await sleep(8000);
 
-  // 2. File list. Seed one root file through WebDAV (server-side, oracle-side), then pull to refresh.
+  // Bring com.nextcloud.client forward (round 1: the login WebView stayed on top). The launcher activity is the pinned one.
+  sh("am start -n com.nextcloud.client/com.nmc.android.ui.LauncherActivity");
+  await sleep(6000);
+  const afterLogin = await snap("file-list-after-login");
+  note(`[relaunch] nextcloud resource ids on screen: ${afterLogin.includes("com.nextcloud.client:id/") ? "yes" : "no"}`);
+
+  // 2. Seed a root file through WebDAV, then pull to refresh and wait for it to show.
   await step("file-list", async () => {
-    await snap("file-list-after-login");
     const seed = await put(davUrl(filesBase, seedName), auth, randomBytes(4096));
-    note(`[seed] PUT ${seedName} status=${seed.status}`);
-    await snap("file-list-before-refresh");
-    adbRun(["shell", "input swipe 160 200 160 480 400"]);
+    note(`[seed] PUT status=${seed.status}`);
+    sh("input swipe 160 200 160 480 400");
     let seen = false;
     for (let i = 0; i < 10 && !seen; i += 1) {
       await sleep(3000);
@@ -137,20 +167,14 @@ async function main() {
     await snap("file-list-after-refresh");
   });
 
-  // 3. Long-press menu on the seeded file (rename, move, delete, available offline, ... are the candidates).
+  // 3. Long-press menu on the seeded file, then the upload entry candidates on the file list.
   await step("long-press", async () => {
-    const row = await driver.$(`android=new UiSelector().textContains("${seedName}")`);
-    await snap("before-longpress");
-    await driver.execute("mobile: longClickGesture", { elementId: row.elementId, duration: 1000 });
-    await sleep(1500);
-    const menuXml = await snap("longpress-menu");
+    const menuXml = await longPressSeed("longpress");
     note(`[long-press] menu items: ${JSON.stringify(summarize(menuXml).filter((n) => n.text).map((n) => n.text))}`);
     back();
     await sleep(1500);
     await snap("after-longpress-back");
   });
-
-  // 4. Upload entry candidates on the file list (resource id or content description, from the dump only).
   await step("upload-entry", async () => {
     const xml = await snap("upload-entry-before");
     const cands = summarize(xml).filter(
@@ -158,114 +182,91 @@ async function main() {
     );
     note(`[upload] candidates from dump: ${JSON.stringify(cands)}`);
     const tapTarget = cands.find((n) => n.rid !== "") ?? cands[0];
-    if (tapTarget === undefined) {
-      note("[upload] no upload entry candidate in the dump");
-      return;
-    }
-    const el =
-      tapTarget.rid !== ""
-        ? await driver.$(`android=new UiSelector().resourceId("${tapTarget.rid}")`)
-        : await driver.$(`android=new UiSelector().description("${tapTarget.desc}")`);
-    await el.click();
+    if (tapTarget === undefined) return;
+    const c = centerOf(tapTarget.bounds);
+    if (c === undefined) return;
+    sh(`input tap ${c.x} ${c.y}`);
     await sleep(1500);
     const menu = await snap("upload-menu");
-    note(`[upload] menu items after tapping ${tapTarget.rid || tapTarget.desc}: ${JSON.stringify(summarize(menu).filter((n) => n.text).map((n) => n.text))}`);
+    note(`[upload] menu items: ${JSON.stringify(summarize(menu).filter((n) => n.text).map((n) => n.text))}`);
     back();
     await sleep(1500);
     await snap("upload-menu-back");
   });
 
-  // 5. Network-cut matrix. Each cut is proven by a raw GET that must fail, and restored by a GET that must pass.
-  await step("net-baseline", async () => {
-    const base = emulatorGet();
-    note(`[net] baseline GET ok=${base.ok} line=${base.firstLine}`);
-    results.baselineOk = base.ok;
-  });
-  const cuts = [
-    { id: "airplane", cut: "cmd connectivity airplane-mode enable", restore: "cmd connectivity airplane-mode disable" },
-    { id: "svc-wifi", cut: "svc wifi disable", restore: "svc wifi enable" },
-    { id: "svc-data", cut: "svc data disable", restore: "svc data enable" },
-  ];
-  for (const c of cuts) {
-    let restored = false;
-    await step(`net-${c.id}`, async () => {
-      const cutOut = sh(c.cut);
-      note(`[net:${c.id}] cut exit=${cutOut.code} out=${cutOut.out.slice(0, 160)}`);
+  // 4. Offline rename attempt (OFF-004/008 primitive). Airplane on, long-press the seed, tap a Rename item if the dump
+  // shows one, record what happens, then restore the radio in finally and prove it.
+  await step("offline-rename", async () => {
+    try {
+      const cut = sh("cmd connectivity airplane-mode enable");
+      note(`[offline] airplane enable exit=${cut.code}`);
       await sleep(3000);
-      const during = emulatorGet();
-      note(`[net:${c.id}] GET while cut ok=${during.ok} line=${during.firstLine} raw=${during.raw.slice(0, 120)}`);
-      if (c.id === "airplane") note(`[net:airplane] settings airplane_mode_on=${sh("settings get global airplane_mode_on").out}`);
-      await snap(`net-cut-${c.id}`);
-      const rest = sh(c.restore);
-      note(`[net:${c.id}] restore exit=${rest.code} out=${rest.out.slice(0, 160)}`);
-      const back2 = await pollGet(true, 60_000);
-      restored = back2.reached;
-      note(`[net:${c.id}] restored reached=${back2.reached} after_ms=${back2.ms} line=${back2.last?.firstLine ?? ""}`);
-      await snap(`net-restored-${c.id}`);
-      results[`cut-${c.id}`] = { cutFailed: !during.ok, restored: back2.reached, restoreMs: back2.ms };
-    });
-    if (!restored) {
-      note(`[net:${c.id}] network not restored; stopping the cut matrix`);
-      sh(c.restore);
-      break;
+      note(`[offline] GET while airplane ok=${emulatorGet().ok}`);
+      await longPressSeed("offline-longpress");
+      const tapped = await tapMatching("offline-rename", /rename/i);
+      note(`[offline] rename tapped=${tapped}`);
+      await snap("offline-after-rename-tap");
+      back();
+      await sleep(1000);
+      back();
+      await sleep(1500);
+      await snap("offline-rename-closed");
+    } finally {
+      sh("cmd connectivity airplane-mode disable");
+      const restored = await pollGet(true, 60_000);
+      note(`[offline] radio restored reached=${restored.reached} after_ms=${restored.ms}`);
+      results.offlineRestored = restored.reached;
     }
-  }
-  await step("net-gsm-speed", async () => {
-    const sp = adbRun(["emu", "network", "speed", "gsm"]);
-    note(`[net:gsm] emu network speed gsm exit=${sp.code} out=${sp.out.slice(0, 160)}`);
-    const t0 = Date.now();
-    const slow = emulatorGet();
-    note(`[net:gsm] GET under gsm ok=${slow.ok} ms=${Date.now() - t0} line=${slow.firstLine}`);
-    const rs = adbRun(["emu", "network", "speed", "full"]);
-    note(`[net:gsm] restore speed full exit=${rs.code} out=${rs.out.slice(0, 160)}`);
-    const t1 = Date.now();
-    const fast = emulatorGet();
-    note(`[net:gsm] GET after full speed ok=${fast.ok} ms=${Date.now() - t1}`);
   });
 
-  // 6. Doze and standby matrix. Every output is kept; the `get` lines are the state the device reports.
-  const doze = [
-    "dumpsys deviceidle enable deep",
-    "dumpsys deviceidle get deep",
-    "cmd deviceidle force-idle",
-    "dumpsys deviceidle get deep",
-    "cmd deviceidle unforce",
-    "cmd deviceidle force-idle light",
-    "dumpsys deviceidle get light",
-    "cmd deviceidle unforce",
-    "dumpsys battery unplug",
-    "cmd deviceidle step",
-    "dumpsys deviceidle get deep",
-    "dumpsys battery reset",
-    "cmd deviceidle unforce",
-    "am set-inactive com.nextcloud.client true",
-    "am get-inactive com.nextcloud.client",
-    "am get-standby-bucket com.nextcloud.client",
-    "cmd activity set-standby-bucket com.nextcloud.client 40",
-    "cmd usagestats set-standby-bucket com.nextcloud.client 40",
-    "am get-standby-bucket com.nextcloud.client",
-    "am set-inactive com.nextcloud.client false",
-  ];
-  for (const cmd of doze) {
-    const r = sh(cmd);
-    note(`[doze] $ ${cmd} -> exit=${r.code} out=${r.out.replace(/\s+/g, " ").slice(0, 240)}`);
+  // 5. Cut matrix on the file-list screen: airplane and mobile data. svc wifi is already refused (round 1: GET 200 while cut).
+  for (const c of [
+    { id: "airplane", cut: "cmd connectivity airplane-mode enable", restore: "cmd connectivity airplane-mode disable" },
+    { id: "svc-data", cut: "svc data disable", restore: "svc data enable" },
+  ]) {
+    await step(`net-${c.id}`, async () => {
+      try {
+        sh(c.cut);
+        await sleep(3000);
+        const during = emulatorGet();
+        note(`[net:${c.id}] GET while cut ok=${during.ok} raw=${during.raw.slice(0, 120)}`);
+        await snap(`net-cut-${c.id}`);
+      } finally {
+        sh(c.restore);
+        const back2 = await pollGet(true, 60_000);
+        note(`[net:${c.id}] restored reached=${back2.reached} after_ms=${back2.ms}`);
+        results[`cut-${c.id}-restored`] = back2.reached;
+      }
+    });
   }
-  await step("doze-app-state", async () => {
-    await snap("after-doze-matrix");
-  });
 
-  // 7. Facts about where the app keeps files (run-as works only on debuggable builds; the attempt is recorded).
+  // 6. Deep idle with the app on screen: enable deep, force-idle, snapshot the app while idle, unforce, disable deep.
+  await step("doze-deep", async () => {
+    try {
+      const out = [
+        sh("dumpsys deviceidle enable deep").out,
+        sh("cmd deviceidle force-idle").out,
+        sh("dumpsys deviceidle get deep").out,
+      ];
+      note(`[doze] enable deep / force-idle / get deep -> ${out.join(" | ")}`);
+      await snap("doze-deep-idle-forced");
+    } finally {
+      const restore = [sh("cmd deviceidle unforce").out, sh("dumpsys deviceidle disable deep").out, sh("dumpsys deviceidle get deep").out];
+      note(`[doze] restore unforce / disable deep / get deep -> ${restore.join(" | ")}`);
+    }
+  });
+  // Standby bucket: round 1 showed `cmd activity set-standby-bucket` accepted silently with no change. Try the `am` form.
   for (const cmd of [
-    "pm path com.nextcloud.client",
-    "run-as com.nextcloud.client ls /data/data/com.nextcloud.client/files",
-    "ls /storage/emulated/0/Android/data/com.nextcloud.client/files",
-    "ls /storage/emulated/0/Nextcloud",
+    "am set-standby-bucket com.nextcloud.client 40",
+    "am get-standby-bucket com.nextcloud.client",
+    "am set-standby-bucket com.nextcloud.client 10",
+    "am get-standby-bucket com.nextcloud.client",
   ]) {
     const r = sh(cmd);
-    note(`[fs] $ ${cmd} -> exit=${r.code} out=${r.out.replace(/\s+/g, " ").slice(0, 240)}`);
+    note(`[bucket] $ ${cmd} -> exit=${r.code} out=${r.out.replace(/\s+/g, " ").slice(0, 200)}`);
   }
 
-  // 8. Cleanup: remove the seeded file and prove it is gone with a GET that must answer 404.
+  // 7. Cleanup: remove the seeded file and prove it is gone with a GET that must answer 404.
   await step("cleanup", async () => {
     const del = await remove(davUrl(filesBase, seedName), auth);
     note(`[cleanup] DELETE status=${del.status}`);
@@ -286,7 +287,11 @@ try {
   if (driver !== undefined) await driver.deleteSession().catch(() => undefined);
 }
 
-// Logcat, with credential-bearing lines removed (same rule as Lane 0).
+// Final network state check: the emulator must reach the server again (leak check for the probe itself).
+const finalGet = emulatorGet();
+note(`[leak-check] final GET ok=${finalGet.ok}`);
+if (!finalGet.ok) exit = 1;
+
 const logcat = adbRun(["logcat", "-d", "-v", "time"]).out;
 writeFileSync(
   join(ART, "logcat-redacted.txt"),
