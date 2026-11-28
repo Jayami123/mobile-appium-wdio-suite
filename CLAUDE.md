@@ -1,0 +1,39 @@
+# CLAUDE.md — mobile-appium-wdio-suite (P3)
+
+Rules for working in this repo. Written for the maintainer's workflow; the maintainer merges.
+
+## Scope
+
+- P3 mobile suite: Nextcloud Android and Joplin Android, Appium 3 + UiAutomator2 + WebdriverIO 10, on the Android emulator.
+- Backend: `qa-portfolio-harness` at tag `v0.6.14` (`github:Jayami123/qa-portfolio-harness#v0.6.14`). Nextcloud only. Never Outline, Penpot, Mattermost, LibreChat, OpenClaw, LiteLLM or Twenty.
+- `P4_MAIL` and `P4_SECOND_IDENTITY` stay unset.
+
+## Hard rules
+
+- Never edit `qa-portfolio-harness`, `Jayami123/nextcloud-android` or `Jayami123/joplin`. They are read-only references.
+- Never repackage, re-sign or patch an APK. Test the official unmodified release APKs.
+- APKs are never committed. They are fetched by `npm run apks:fetch` and checked against `apps/pins.json` (size and SHA-256).
+- Start and stop Nextcloud only through the harness (`npm run harness:up` / `harness:down`). Never run `docker compose` by hand.
+- Selectors, Page Objects and specs come only from artifacts of real emulator runs. No guessed selector, package name, activity or URL scheme.
+- Probe-only specs and scripts never land on the Lane 0 PR. Probe code lives only on the never-merged probe branch.
+- No blind retries, no silent skips. `expectedDefect()` only for a proven product bug with evidence; `namedSkip()` only for a documented environment gap.
+- Never print, log, commit or upload a password, app password or token. Mask values with `::add-mask::` before first use. Print variable names, never values.
+- Workflows trigger on `pull_request` and `push` to `main` only. No `workflow_dispatch`, no schedule. Pin third-party actions by full commit SHA with the version in a trailing comment.
+- CI budget: for every job, `timeout-minutes` minus the sum of step `timeout-minutes` caps must be at least 10. Give every step a cap. Split a job rather than raising a timeout.
+
+## Git and PR hygiene
+
+- Branch names are dated: `feat/…`, `chore/…`, `docs/…`. Conventional Commits with lowercase subjects. Small logical commits.
+- Stage by explicit path (`git add <path>`), never `-A` or `.`. No force-push, no amend or rebase after a push.
+- No commit trailers (`Co-Authored-By`, `Signed-off-by`, session links).
+- PR titles are lowercase Conventional Commits. PR bodies carry no session links and no tool footer.
+- In repo text and commits, write "the maintainer", not a personal name. Leave `LICENSE` and the existing `README.md` header unchanged.
+
+## Toolchain pins
+
+- Node 22.23.5 (`.nvmrc`, CI `setup-node`). Engines: `>=22.23.4 <23 || >=24.22.1 <25`.
+- `appium@3.9.1`, `appium-uiautomator2-driver@8.7.3`, `webdriverio@10.2.0`, `@wdio/cli@10.2.0`, `@wdio/appium-service@10.2.0`. Do not use driver 9 or 10 (they need Appium 4).
+
+## Checks
+
+- `npm run check` = typecheck + lint + format check + unit tests + build. It must be green before a PR goes up.
