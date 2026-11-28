@@ -1,6 +1,6 @@
 import type { Browser } from "webdriverio";
 import type { Evidence } from "../../fixtures/evidence.js";
-import { keyEvent, tap, typeByKeys, typeText } from "../../oracles/adb.js";
+import { currentImeId, ensureStockKeyboard, keyEvent, tap, typeByKeys, typeText } from "../../oracles/adb.js";
 
 /**
  * Nextcloud Android login through Login Flow v2 (proven in probe rounds 3, 5, 6, 7; runs 46177496994, 46178664386,
@@ -85,6 +85,10 @@ export async function submitCredentials(
   if (form === undefined) throw new Error("nextcloud: login form did not appear");
   await tap(WEBVIEW.accountField.x, WEBVIEW.accountField.y);
   await typeText(account);
+  // Evidence: which input method is active, then switch to a stock keyboard before typing into the WebView.
+  const imeBefore = await currentImeId();
+  const stock = await ensureStockKeyboard();
+  ev.log(`input method before: ${imeBefore}; stock keyboard used: ${stock ?? "none installed"}`);
   await tap(WEBVIEW.passwordField.x, WEBVIEW.passwordField.y);
   await pause(3000);
   // Diagnostic: key events (not text injection) into the password field. Evidence: nc-diag-keys.

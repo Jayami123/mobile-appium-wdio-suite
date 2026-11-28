@@ -82,3 +82,26 @@ export async function typeByKeys(text: string): Promise<void> {
     else await shell(`input keyevent ${key.codes.join(" ")}`);
   }
 }
+
+/** The active default input method, as the device reports it. Used for evidence and before typing into a WebView. */
+export async function currentImeId(): Promise<string> {
+  return (await shell("settings get secure default_input_method")).trim();
+}
+
+/** Installed input method ids, as `ime list -s` prints them. */
+export async function listImeIds(): Promise<string[]> {
+  return (await shell("ime list -s"))
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l !== "");
+}
+
+/** Switches the default input method to a stock Android keyboard when one is installed. Returns the id it switched to. */
+export async function ensureStockKeyboard(): Promise<string | undefined> {
+  const current = await currentImeId();
+  const installed = await listImeIds();
+  const stock = installed.find((id) => /com\.android\.inputmethod\.latin\//.test(id));
+  if (stock === undefined) return undefined;
+  if (current !== stock) await shell(`ime set ${stock}`);
+  return stock;
+}
