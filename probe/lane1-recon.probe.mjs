@@ -1,9 +1,9 @@
-// Lane 1 live probe, round 2. Lives only on chore/2026-11-29-p3-lane1-live-probe (never merged).
-// Round 1 finding: after Login Flow v2 the app stays behind a "WebView Browser Tester" page (Account connected), so
-// round 1 steps ran on the wrong app. Round 2 brings com.nextcloud.client forward first, then repeats the file-list,
-// long-press, upload-entry, offline rename attempt, airplane and mobile-data cuts, and the deep-idle matrix.
-// Taps use a node found in a dump taken just before the tap (text or content description), never a guessed id.
-// No credential is printed.
+// Lane 1 live probe, round 7. Lives only on chore/2026-11-29-p3-lane1-live-probe (never merged).
+// Settled from rounds 1 to 6: the Lane 0 login, then com.nextcloud.client forward; permission dialogs cleared by
+// observed resource id; the airplane cut (proven in 7 of 7 runs); deep idle (IDLE in 5 of 5 runs).
+// Round 7 finds the seeded file by pull-to-refresh and scrolling (search returns no rows for a new upload), opens
+// the two FAB upload items by their observed resource ids, and attempts an offline rename with airplane on.
+// Every tap uses a selector observed in an earlier dump; each step has a dump before it. No credential is printed.
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -61,8 +61,7 @@ async function pollGet(expectOk, timeoutMs) {
   return { reached: false, ms: Date.now() - start, last };
 }
 
-// Appium's UiAutomator2 page source names each element by its class (<android.widget.FrameLayout ...>), not <node>.
-// Round 1 and round 2 used a <node> pattern and matched nothing, so the dumps were empty (PROBE BUG, fixed in round 3).
+// Appium's page source names each element by its class (<android.widget.FrameLayout ...>), not <node>.
 function parseNodes(xml) {
   const out = [];
   for (const m of xml.matchAll(/<([\w.$]+)\s([^>]*?)\/?>/g)) {
@@ -95,6 +94,7 @@ const secrets = readHarnessSecrets(ROOT);
 const auth = basicAuthorization(OWNER_USER, secrets.ownerPassword);
 const filesBase = ownerFilesBase(NEXTCLOUD_ORIGIN_FROM_RUNNER);
 const seedName = `lane1-recon-${randomBytes(4).toString("hex")}.txt`;
+const seedRowSelector = `android=new UiSelector().resourceId("com.nextcloud.client:id/filename").text("${seedName}")`;
 const results = {};
 
 let driver;
@@ -112,7 +112,35 @@ async function step(label, body) {
     return undefined;
   }
 }
-// Dump first, then tap the first node whose text or content description matches; the tap point is that node's center.
+async function rowExists() {
+  return driver.$(seedRowSelector).then((el) => el.isExisting());
+}
+// Pull to refresh at the top of the list, then scroll down until the seeded row (exact name) is on screen.
+async function scrollToSeedRow(label) {
+  sh("input swipe 160 200 160 480 400");
+  await sleep(3000);
+  for (let i = 0; i < 10; i += 1) {
+    if (await rowExists()) {
+      note(`[${label}] seeded row found after ${String(i)} scroll(s)`);
+      return true;
+    }
+    sh("input swipe 160 500 160 220 400");
+    await sleep(1500);
+  }
+  note(`[${label}] seeded row NOT found after 10 scrolls`);
+  return false;
+}
+async function longPressSeed(label) {
+  await snap(`${label}-before`);
+  note(`[${label}] seeded row exists=${await rowExists()}`);
+  const row = await driver.$(seedRowSelector);
+  await driver.execute("mobile: longClickGesture", { elementId: row.elementId, duration: 1000 });
+  await sleep(1500);
+  const menuXml = await snap(`${label}-menu`);
+  note(`[${label}] menu items: ${JSON.stringify(summarize(menuXml).filter((n) => n.text).map((n) => n.text))}`);
+  return menuXml;
+}
+// Dump first, then tap the first node whose text or description matches; the tap point is that node's center.
 async function tapMatching(label, regex) {
   const xml = await snap(`${label}-before`);
   const hit = summarize(xml).find((n) => regex.test(n.text) || regex.test(n.desc));
@@ -123,18 +151,6 @@ async function tapMatching(label, regex) {
   sh(`input tap ${c.x} ${c.y}`);
   await sleep(1500);
   return true;
-}
-// Selector for the seeded file's result row: the filename resource id (seen in the round 4 dump) with the exact name.
-function seedRowSelector() {
-  return `android=new UiSelector().resourceId("com.nextcloud.client:id/filename").text("${seedName}")`;
-}
-async function longPressSeed(label) {
-  await snap(`${label}-before`);
-  const row = await driver.$(seedRowSelector());
-  note(`[${label}] seeded row (exact text, filename id) exists=${await row.isExisting()}`);
-  await driver.execute("mobile: longClickGesture", { elementId: row.elementId, duration: 1000 });
-  await sleep(1500);
-  return snap(`${label}-menu`);
 }
 
 async function main() {
@@ -154,13 +170,9 @@ async function main() {
   await assertConnected(driver, ev);
   note("[login] connected through the Lane 0 route");
 
-  // Bring com.nextcloud.client forward (round 1: the login WebView stayed on top). The launcher activity is the pinned one.
+  // Bring com.nextcloud.client forward (the login WebView stays on top), then clear permission dialogs by observed id.
   sh("am start -n com.nextcloud.client/com.nmc.android.ui.LauncherActivity");
   await sleep(6000);
-  const beforeDialog = await snap("relaunch-before-dialog");
-  note(`[relaunch] nextcloud package on screen: ${beforeDialog.includes('package="com.nextcloud.client"')}`);
-  // Round 3: a notification dialog, then a "Storage permissions" dialog (android:id/button3 = "Don't ask") appeared.
-  // Clear dialogs one at a time, each by an observed resource id found in a fresh dump, at most four.
   const denyIds = ["com.android.permissioncontroller:id/permission_deny_button", "android:id/button3"];
   for (let i = 0; i < 4; i += 1) {
     const cur = await driver.getPageSource();
@@ -170,88 +182,52 @@ async function main() {
     note(`[relaunch] permission dialog ${String(i + 1)}: tapped ${denyId} (id from dump)`);
     await sleep(2000);
   }
-  const afterLogin = await snap("file-list-after-login");
-  note(`[relaunch] nextcloud package on screen after dialog: ${afterLogin.includes('package="com.nextcloud.client"')}`);
+  await snap("file-list-start");
+  note(`[relaunch] nextcloud file list on screen: ${(await driver.getPageSource()).includes('package="com.nextcloud.client"')}`);
 
-  // 2. Seed a root file through WebDAV, then pull to refresh and wait for it to show.
+  // 2. Seed a root file through WebDAV, then pull to refresh and scroll until its exact row is on screen.
   await step("file-list", async () => {
     const seed = await put(davUrl(filesBase, seedName), auth, randomBytes(4096));
     note(`[seed] PUT status=${seed.status}`);
-    // Round 4: the seeded file sits below the fold of the A-Z list (folders first). Use the in-app search instead.
-    await snap("file-list-before-search");
-    const searchBox = await driver.$('android=new UiSelector().resourceId("com.nextcloud.client:id/search_text")');
-    await searchBox.click();
-    await sleep(2000);
-    await snap("search-opened");
-    sh(`input text ${seedName}`);
-    // Round 5 false positive: a page-source substring match hit the search box, which holds the typed name. Check the
-    // result row itself: the filename resource id with the exact text.
-    let seen = false;
-    for (let i = 0; i < 10 && !seen; i += 1) {
-      await sleep(3000);
-      seen = await (await driver.$(seedRowSelector())).isExisting();
-    }
-    note(`[file-list] seeded file row (filename id, exact text) in search results: ${seen}`);
-    await snap("search-results");
+    const found = await scrollToSeedRow("file-list");
+    await snap("file-list-seed-row");
+    note(`[file-list] seeded row found=${found}`);
   });
 
-  // 3. Long-press menu on the seeded file, then the upload entry candidates on the file list.
+  // 3. Long-press menu on the seeded row (rename, move, delete, available offline are the candidates).
   await step("long-press", async () => {
-    const menuXml = await longPressSeed("longpress");
-    note(`[long-press] menu items: ${JSON.stringify(summarize(menuXml).filter((n) => n.text).map((n) => n.text))}`);
+    await longPressSeed("longpress");
+    await snap("longpress-closed-before");
     back();
     await sleep(1500);
-    await snap("after-longpress-back");
+    await snap("longpress-closed");
   });
-  // Opens the FAB ("Add or upload", id from the round 4 dump), then taps one menu item by its dumped text.
-  // One back returns to the list: the FAB sheet closes on the item tap, and the item opens its own screen.
-  async function fabItem(label, regex) {
+
+  // 4. The two FAB upload items, opened by their observed resource ids (round 6 dump). One back returns to the list.
+  async function fabItem(label, rid) {
     await snap(`${label}-fab-before`);
     const fab = await driver.$('android=new UiSelector().resourceId("com.nextcloud.client:id/fab_main")');
     await fab.click();
     await sleep(1500);
-    const tapped = await tapMatching(label, regex);
-    note(`[${label}] item tapped=${tapped}`);
+    await snap(`${label}-menu`);
+    const item = await driver.$(`android=new UiSelector().resourceId("${rid}")`);
+    await item.click();
+    note(`[${label}] tapped ${rid} (id from dump)`);
     await sleep(2500);
     await snap(`${label}-after-tap`);
     back();
     await sleep(1500);
     await snap(`${label}-closed`);
   }
-  await step("upload-entry", async () => {
-    // Leave search mode first (round 5: the FAB is absent on the search screen). "Navigate up" was seen in the dump.
-    await snap("before-leave-search");
-    const up = await driver.$('android=new UiSelector().description("Navigate up")');
-    if (await up.isExisting()) {
-      await up.click();
-      note("[upload] left search mode via Navigate up (desc from dump)");
-      await sleep(2000);
-    }
-    const xml = await snap("upload-entry-before");
-    const fabNodes = summarize(xml).filter((n) => n.rid === "com.nextcloud.client:id/fab_main");
-    note(`[upload] fab candidates from dump: ${JSON.stringify(fabNodes)}`);
-    if (fabNodes.length === 0) return;
-    await fabItem("upload-files", /^Upload files$/);
-    await fabItem("upload-from-other-apps", /^Upload content from other apps$/);
-  });
+  await step("upload-files", () => fabItem("upload-files", "com.nextcloud.client:id/menu_upload_files"));
+  await step("upload-other-apps", () => fabItem("upload-other-apps", "com.nextcloud.client:id/menu_upload_from_app"));
 
-  // 4. Offline rename attempt (OFF-004/008 primitive). Airplane on, long-press the seed, tap a Rename item if the dump
-  // shows one, record what happens, then restore the radio in finally and prove it.
+  // 5. Offline rename attempt (OFF-004/008 primitive). Find the row online, then airplane on, long-press, tap a rename
+  // item if the dump shows one, record, and restore the radio in finally (proven by a GET).
   await step("offline-rename", async () => {
-    // The upload step left search mode: search for the seeded file again while online, before the cut.
-    const searchAgain = await driver.$('android=new UiSelector().resourceId("com.nextcloud.client:id/search_text")');
-    await searchAgain.click();
-    await sleep(2000);
-    sh(`input text ${seedName}`);
-    let rowBack = false;
-    for (let i = 0; i < 10 && !rowBack; i += 1) {
-      await sleep(3000);
-      rowBack = await (await driver.$(seedRowSelector())).isExisting();
-    }
-    note(`[offline] seeded row back in search before the cut: ${rowBack}`);
+    await scrollToSeedRow("offline-rename");
+    sh("cmd connectivity airplane-mode enable");
     try {
-      const cut = sh("cmd connectivity airplane-mode enable");
-      note(`[offline] airplane enable exit=${cut.code}`);
       await sleep(3000);
       note(`[offline] GET while airplane ok=${emulatorGet().ok}`);
       await longPressSeed("offline-longpress");
@@ -259,10 +235,8 @@ async function main() {
       note(`[offline] rename tapped=${tapped}`);
       await snap("offline-after-rename-tap");
       back();
-      await sleep(1000);
-      back();
       await sleep(1500);
-      await snap("offline-rename-closed");
+      await snap("offline-closed");
     } finally {
       sh("cmd connectivity airplane-mode disable");
       const restored = await pollGet(true, 60_000);
@@ -271,32 +245,7 @@ async function main() {
     }
   });
 
-  // 5. Cut matrix on the file-list screen: airplane and mobile data. svc wifi is already refused (round 1: GET 200 while cut).
-  // Round 3: svc data does not cut 10.0.2.2 (route moves eth0 -> wlan0, GET stays 200). Airplane mode is the cut
-  // primitive (3 of 3 runs). Run airplane twice to test reliability, with the route printed each time.
-  for (const c of [
-    { id: "airplane-1", cut: "cmd connectivity airplane-mode enable", restore: "cmd connectivity airplane-mode disable" },
-    { id: "airplane-2", cut: "cmd connectivity airplane-mode enable", restore: "cmd connectivity airplane-mode disable" },
-  ]) {
-    await step(`net-${c.id}`, async () => {
-      try {
-        note(`[net:${c.id}] route before cut: ${sh("ip route get 10.0.2.2").out.replace(/\s+/g, " ").slice(0, 160)}`);
-        sh(c.cut);
-        await sleep(3000);
-        const during = emulatorGet();
-        note(`[net:${c.id}] route during cut: ${sh("ip route get 10.0.2.2").out.replace(/\s+/g, " ").slice(0, 160)}`);
-        note(`[net:${c.id}] GET while cut ok=${during.ok} raw=${during.raw.slice(0, 120)}`);
-        await snap(`net-cut-${c.id}`);
-      } finally {
-        sh(c.restore);
-        const back2 = await pollGet(true, 60_000);
-        note(`[net:${c.id}] restored reached=${back2.reached} after_ms=${back2.ms}`);
-        results[`cut-${c.id}-restored`] = back2.reached;
-      }
-    });
-  }
-
-  // 6. Deep idle with the app on screen: enable deep, force-idle, snapshot the app while idle, unforce, disable deep.
+  // 6. Deep idle with the app on screen: enable deep, force-idle, snapshot the app while idle, then restore.
   await step("doze-deep", async () => {
     try {
       const out = [
@@ -311,16 +260,6 @@ async function main() {
       note(`[doze] restore unforce / disable deep / get deep -> ${restore.join(" | ")}`);
     }
   });
-  // Standby bucket: round 1 showed `cmd activity set-standby-bucket` accepted silently with no change. Try the `am` form.
-  for (const cmd of [
-    "am set-standby-bucket com.nextcloud.client 40",
-    "am get-standby-bucket com.nextcloud.client",
-    "am set-standby-bucket com.nextcloud.client 10",
-    "am get-standby-bucket com.nextcloud.client",
-  ]) {
-    const r = sh(cmd);
-    note(`[bucket] $ ${cmd} -> exit=${r.code} out=${r.out.replace(/\s+/g, " ").slice(0, 200)}`);
-  }
 
   // 7. Cleanup: remove the seeded file and prove it is gone with a GET that must answer 404.
   await step("cleanup", async () => {
