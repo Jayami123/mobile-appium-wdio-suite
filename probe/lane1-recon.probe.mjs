@@ -124,10 +124,14 @@ async function tapMatching(label, regex) {
   await sleep(1500);
   return true;
 }
+// Selector for the seeded file's result row: the filename resource id (seen in the round 4 dump) with the exact name.
+function seedRowSelector() {
+  return `android=new UiSelector().resourceId("com.nextcloud.client:id/filename").text("${seedName}")`;
+}
 async function longPressSeed(label) {
   await snap(`${label}-before`);
-  const row = await driver.$(`android=new UiSelector().textContains("${seedName}")`);
-  note(`[${label}] seeded row exists=${await row.isExisting()}`);
+  const row = await driver.$(seedRowSelector());
+  note(`[${label}] seeded row (exact text, filename id) exists=${await row.isExisting()}`);
   await driver.execute("mobile: longClickGesture", { elementId: row.elementId, duration: 1000 });
   await sleep(1500);
   return snap(`${label}-menu`);
@@ -180,12 +184,14 @@ async function main() {
     await sleep(2000);
     await snap("search-opened");
     sh(`input text ${seedName}`);
+    // Round 5 false positive: a page-source substring match hit the search box, which holds the typed name. Check the
+    // result row itself: the filename resource id with the exact text.
     let seen = false;
     for (let i = 0; i < 10 && !seen; i += 1) {
       await sleep(3000);
-      seen = (await driver.getPageSource()).includes(seedName);
+      seen = await (await driver.$(seedRowSelector())).isExisting();
     }
-    note(`[file-list] seeded file visible in search results: ${seen}`);
+    note(`[file-list] seeded file row (filename id, exact text) in search results: ${seen}`);
     await snap("search-results");
   });
 
@@ -213,6 +219,14 @@ async function main() {
     await snap(`${label}-closed`);
   }
   await step("upload-entry", async () => {
+    // Leave search mode first (round 5: the FAB is absent on the search screen). "Navigate up" was seen in the dump.
+    await snap("before-leave-search");
+    const up = await driver.$('android=new UiSelector().description("Navigate up")');
+    if (await up.isExisting()) {
+      await up.click();
+      note("[upload] left search mode via Navigate up (desc from dump)");
+      await sleep(2000);
+    }
     const xml = await snap("upload-entry-before");
     const fabNodes = summarize(xml).filter((n) => n.rid === "com.nextcloud.client:id/fab_main");
     note(`[upload] fab candidates from dump: ${JSON.stringify(fabNodes)}`);
@@ -224,6 +238,17 @@ async function main() {
   // 4. Offline rename attempt (OFF-004/008 primitive). Airplane on, long-press the seed, tap a Rename item if the dump
   // shows one, record what happens, then restore the radio in finally and prove it.
   await step("offline-rename", async () => {
+    // The upload step left search mode: search for the seeded file again while online, before the cut.
+    const searchAgain = await driver.$('android=new UiSelector().resourceId("com.nextcloud.client:id/search_text")');
+    await searchAgain.click();
+    await sleep(2000);
+    sh(`input text ${seedName}`);
+    let rowBack = false;
+    for (let i = 0; i < 10 && !rowBack; i += 1) {
+      await sleep(3000);
+      rowBack = await (await driver.$(seedRowSelector())).isExisting();
+    }
+    note(`[offline] seeded row back in search before the cut: ${rowBack}`);
     try {
       const cut = sh("cmd connectivity airplane-mode enable");
       note(`[offline] airplane enable exit=${cut.code}`);
