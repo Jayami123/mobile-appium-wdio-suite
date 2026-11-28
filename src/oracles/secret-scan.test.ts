@@ -24,10 +24,14 @@ void describe("findSecretNames", () => {
 
 void describe("validateSecrets", () => {
   void it("refuses an empty set, so a missing file cannot pass as clean", () => {
-    assert.throws(() => validateSecrets([]), /no credential values/);
+    assert.throws(() => {
+      validateSecrets([]);
+    }, /no credential values/);
   });
 
   void it("refuses a value too short to scan reliably", () => {
-    assert.throws(() => validateSecrets([{ name: "X", value: "short" }]), /shorter than 8/);
+    assert.throws(() => {
+      validateSecrets([{ name: "X", value: "short" }]);
+    }, /shorter than 8/);
   });
 });
