@@ -96,74 +96,19 @@ never merged). Only observed text is recorded here. No credential values, no unr
 
 ## Lockfile warning and the harness dist (npm ci on the runner)
 
-- Toolchain: Node 22.23.5 (). The npm that ships with it is **10.9.9** (
-  pm <command>
-
-Usage:
-
-npm install install all the dependencies in your project
-npm install <foo> add the <foo> dependency to your project
-npm test run this project's tests
-npm run <foo> run the script named <foo>
-npm <command> -h quick help on <command>
-npm -l display usage info for all commands
-npm help <term> search for help on <term> (in a browser)
-npm help npm more involved overview (in a browser)
-
-All commands:
-
-    access, adduser, approve-scripts, audit, bugs, cache, ci,
-    completion, config, dedupe, deny-scripts, deprecate, diff,
-    dist-tag, docs, doctor, edit, exec, explain, explore,
-    find-dupes, fund, get, help, help-search, init, install,
-    install-ci-test, install-scripts, install-test, link, ll,
-    login, logout, ls, org, outdated, owner, pack, ping, pkg,
-    prefix, profile, prune, publish, query, rebuild, repo,
-    restart, root, run, sbom, search, set, shrinkwrap, stage,
-    star, stars, start, stop, team, test, token, trust,
-    undeprecate, uninstall, unpublish, unstar, update, version,
-    view, whoami
-
-Specify configs in the ini-formatted file:
-C:Usershansa.npmrc
-or on the command line via: npm <command> --key=value
-
-More configuration info: npm help config
-Configuration fields: npm help 7 config
-
-npm@11.19.1 C:UsersirehAppDataLocal
-vm24.22.1
-ode_modules
-pm from the Node 22.23.5 binary,
-SHA-256 verified against nodejs.org). CI setup-node uses the same build, so CI runs npm 10.9.9.
-
-- Regenerating with that npm, both for the host platform and with ,
-  produced a file byte-identical to the committed one. The lockfile is consistent; it is not stale.
-- Warning source, from the verbose log of run 46187599995 (check job): Unknown command: "warn"
-
-To see a list of supported npm commands, run:
-npm help is printed during reify, followed by Unknown command: "verbose"
-
-To see a list of supported npm commands, run:
-npm help for 49 platform-specific
-optional packages (win32, darwin, sunos, freebsd and musl variants of and , plus ).
-The harness git entry is not in those lines: its codeload fetch appears later in the log. The working hypothesis is
-the optional platform entries, not the harness. Not fixed; does not block Lane 0.
-
-- Harness dist: in run 46187599995 the harness step did not run during Unknown command: "ci"
-
-Did you mean this?
-npm ci # Clean install a project
-To see a list of supported npm commands, run:
-npm help (no prepare line in the log, and
-lint could not resolve types). now checks for after every Unknown command: "ci"
-
-Did you mean this?
-npm ci # Clean install a project
-To see a list of supported npm commands, run:
-npm help and runs
-ebuilt dependencies successfully if it is missing. Root cause not yet proven. Earlier
-probe runs had a working harness:up, so the difference is not established.
+- Toolchain: Node 22.23.5 (`node -v`). The npm that ships with it is **10.9.9** (`npm -v` run from the Node 22.23.5
+  binary, SHA-256 verified against nodejs.org). CI setup-node uses the same build, so CI runs npm 10.9.9.
+- Regenerating `package-lock.json` with that npm, both for the host platform and with `--os=linux --cpu=x64`, produced a
+  file byte-identical to the committed one. The lockfile is consistent; it is not stale.
+- Warning source, from the verbose log of run 46187599995 (check job): `npm warn reify invalid or damaged lockfile
+detected` is printed during reify, followed by `npm verbose reify failed optional dependency` for 49
+  platform-specific optional packages (win32, darwin, sunos, freebsd and musl variants of `@img/sharp-*` and
+  `@esbuild/*`, plus `fsevents`). The harness git entry is not in those lines: its codeload fetch appears later in the
+  log. The working hypothesis is the optional platform entries, not the harness. Not fixed; it does not block Lane 0.
+- Harness dist: in run 46187599995 the harness `prepare` step did not run during `npm ci` (no prepare line in the log,
+  and lint could not resolve `qa-portfolio-harness` types). `scripts/ci/ensure-harness-dist.sh` now checks for
+  `dist/index.js` after every `npm ci` and runs `npm rebuild qa-portfolio-harness` if it is missing. Root cause not yet
+  proven. Earlier probe runs had a working harness:up, so the difference is not established.
 
 ## Known weaknesses and deviations
 
