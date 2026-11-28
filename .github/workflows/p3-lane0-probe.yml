@@ -12,8 +12,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  probe-round4:
-    name: probe-round4
+  probe-round5:
+    name: probe-round5
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -46,7 +46,10 @@ jobs:
           curl -fsS --max-time 10 http://127.0.0.1:8080/status.php
           echo
         timeout-minutes: 6
-      - name: Emulator recon round 1
+      - name: Read harness owner password in-process (masked, exported to later steps)
+        run: node probe/read-creds.mjs
+        timeout-minutes: 1
+      - name: Emulator round 5
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
@@ -57,7 +60,7 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 300
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash probe/run-round4.sh
+          script: bash probe/run-round5.sh
         timeout-minutes: 8
       - name: Harness down (always)
         if: always()
@@ -71,7 +74,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: p3-lane0-probe-round4-${{ github.run_id }}
+          name: p3-lane0-probe-round5-${{ github.run_id }}
           path: probe-output/
           if-no-files-found: warn
           retention-days: 14
