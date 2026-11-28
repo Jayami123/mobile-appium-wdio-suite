@@ -54,3 +54,31 @@ export async function dumpLogcat(): Promise<Buffer> {
 export async function screenshot(): Promise<Buffer> {
   return adb(["exec-out", "screencap", "-p"]);
 }
+
+/**
+ * Android keycode(s) for one character of a credential, for `input keyevent`. Letters and digits map to their key;
+ * '-' is KEYCODE_MINUS; '_' is Shift + MINUS, sent with `input keycombination`. Anything else is refused, not guessed.
+ */
+export function keyForChar(ch: string): {
+  readonly kind: "keyevent" | "keycombination";
+  readonly codes: readonly number[];
+} {
+  if (/^[a-z]$/.test(ch)) return { kind: "keyevent", codes: [29 + (ch.charCodeAt(0) - 97)] };
+  if (/^[0-9]$/.test(ch)) return { kind: "keyevent", codes: [7 + Number(ch)] };
+  if (ch === "-") return { kind: "keyevent", codes: [69] };
+  if (ch === "_") return { kind: "keycombination", codes: [59, 69] };
+  throw new Error("keyForChar: character outside the supported set");
+}
+
+/** Sends one character as key events. Uppercase letters are sent as Shift + letter. */
+export async function typeByKeys(text: string): Promise<void> {
+  for (const ch of text) {
+    if (/^[A-Z]$/.test(ch)) {
+      await shell(`input keycombination 59 ${String(29 + (ch.charCodeAt(0) - 65))}`);
+      continue;
+    }
+    const key = keyForChar(ch);
+    if (key.kind === "keycombination") await shell(`input keycombination ${key.codes.join(" ")}`);
+    else await shell(`input keyevent ${key.codes.join(" ")}`);
+  }
+}

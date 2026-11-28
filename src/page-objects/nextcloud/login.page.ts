@@ -1,6 +1,6 @@
 import type { Browser } from "webdriverio";
 import type { Evidence } from "../../fixtures/evidence.js";
-import { keyEvent, tap, typeText } from "../../oracles/adb.js";
+import { keyEvent, tap, typeByKeys, typeText } from "../../oracles/adb.js";
 
 /**
  * Nextcloud Android login through Login Flow v2 (proven in probe rounds 3, 5, 6, 7; runs 46177496994, 46178664386,
@@ -27,9 +27,6 @@ export const WEBVIEW_TEXT = {
   accountAccess: "Account access",
   connected: "Account connected",
 } as const;
-
-const PASSWORD_CHUNK = 8;
-const CHUNK_GAP_MS = 500;
 
 function pause(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
@@ -89,26 +86,23 @@ export async function submitCredentials(
   await tap(WEBVIEW.accountField.x, WEBVIEW.accountField.y);
   await typeText(account);
   await tap(WEBVIEW.passwordField.x, WEBVIEW.passwordField.y);
-  await pause(1000);
-  // Diagnostic: does a known-safe string reach the password field at all? Evidence in nc-diag-abc.
-  await typeText("abcdefgh");
+  await pause(3000);
+  // Diagnostic: key events (not text injection) into the password field. Evidence: nc-diag-keys.
+  await typeByKeys("abc");
   await pause(1500);
-  await ev.capture("nc-diag-abc", await driver.getPageSource());
-  // Clear the diagnostic text (cursor to end, delete), then type the real value in chunks.
+  await ev.capture("nc-diag-keys", await driver.getPageSource());
+  // Clear the diagnostic text, then send the real value one character at a time.
   await keyEvent(123); // KEYCODE_MOVE_END
-  for (let i = 0; i < 16; i += 1) await keyEvent(67);
+  for (let i = 0; i < 3; i += 1) await keyEvent(67); // KEYCODE_DEL
   await pause(500);
   ev.log(
     `password length ${String(password.length)}; dash count ${String(password.split("-").length - 1)}; underscore count ${String(password.split("_").length - 1)}`,
   );
-  for (let i = 0; i < password.length; i += PASSWORD_CHUNK) {
-    await typeText(password.slice(i, i + PASSWORD_CHUNK));
-    await pause(CHUNK_GAP_MS);
-  }
+  await typeByKeys(password);
   await pause(1000);
   await ev.capture("nc-password-typed", await driver.getPageSource());
   await keyEvent(66);
-  ev.log(`typed account ${account} and the password in chunks (value not logged), submitted with ENTER`);
+  ev.log(`typed account ${account} and the password by key events (value not logged), submitted with ENTER`);
 }
 
 /** Waits for the account access page and grants access. */
