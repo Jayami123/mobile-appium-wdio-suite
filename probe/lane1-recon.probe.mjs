@@ -155,11 +155,15 @@ async function main() {
   await sleep(6000);
   const beforeDialog = await snap("relaunch-before-dialog");
   note(`[relaunch] nextcloud package on screen: ${beforeDialog.includes('package="com.nextcloud.client"')}`);
-  // Round 2 showed the notification-permission dialog over the file list. Deny it by its observed resource id.
-  if (beforeDialog.includes("com.android.permissioncontroller:id/permission_deny_button")) {
-    const deny = await driver.$('android=new UiSelector().resourceId("com.android.permissioncontroller:id/permission_deny_button")');
-    await deny.click();
-    note("[relaunch] notification permission dialog: tapped deny (resource id from dump)");
+  // Round 3: a notification dialog, then a "Storage permissions" dialog (android:id/button3 = "Don't ask") appeared.
+  // Clear dialogs one at a time, each by an observed resource id found in a fresh dump, at most four.
+  const denyIds = ["com.android.permissioncontroller:id/permission_deny_button", "android:id/button3"];
+  for (let i = 0; i < 4; i += 1) {
+    const cur = await driver.getPageSource();
+    const denyId = denyIds.find((id) => cur.includes(`resource-id="${id}"`));
+    if (denyId === undefined) break;
+    await driver.$(`android=new UiSelector().resourceId("${denyId}")`).click();
+    note(`[relaunch] permission dialog ${String(i + 1)}: tapped ${denyId} (id from dump)`);
     await sleep(2000);
   }
   const afterLogin = await snap("file-list-after-login");
@@ -232,12 +236,11 @@ async function main() {
   });
 
   // 5. Cut matrix on the file-list screen: airplane and mobile data. svc wifi is already refused (round 1: GET 200 while cut).
-  // Round 2: svc data cut passed on the second toggle after an airplane cycle (round 1 passed first). Run svc data first,
-  // twice, and print the route to 10.0.2.2 each time so the interface that carries the traffic is on record.
+  // Round 3: svc data does not cut 10.0.2.2 (route moves eth0 -> wlan0, GET stays 200). Airplane mode is the cut
+  // primitive (3 of 3 runs). Run airplane twice to test reliability, with the route printed each time.
   for (const c of [
-    { id: "svc-data-1", cut: "svc data disable", restore: "svc data enable" },
-    { id: "svc-data-2", cut: "svc data disable", restore: "svc data enable" },
-    { id: "airplane", cut: "cmd connectivity airplane-mode enable", restore: "cmd connectivity airplane-mode disable" },
+    { id: "airplane-1", cut: "cmd connectivity airplane-mode enable", restore: "cmd connectivity airplane-mode disable" },
+    { id: "airplane-2", cut: "cmd connectivity airplane-mode enable", restore: "cmd connectivity airplane-mode disable" },
   ]) {
     await step(`net-${c.id}`, async () => {
       try {
