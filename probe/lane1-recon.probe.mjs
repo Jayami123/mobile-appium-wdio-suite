@@ -94,7 +94,7 @@ const secrets = readHarnessSecrets(ROOT);
 const auth = basicAuthorization(OWNER_USER, secrets.ownerPassword);
 const filesBase = ownerFilesBase(NEXTCLOUD_ORIGIN_FROM_RUNNER);
 const seedName = `lane1-recon-${randomBytes(4).toString("hex")}.txt`;
-const seedRowSelector = `android=new UiSelector().resourceId("com.nextcloud.client:id/filename").text("${seedName}")`;
+const seedRowSelector = `android=new UiSelector().resourceId("com.nextcloud.client:id/Filename").text("${seedName}")`;
 const results = {};
 
 let driver;
@@ -205,6 +205,9 @@ async function main() {
 
   // 4. The two FAB upload items, opened by their observed resource ids (round 6 dump). One back returns to the list.
   async function fabItem(label, rid) {
+    // The FAB hides while the list is scrolled down (round 7: absent after the scroll loop). Pull to refresh back to the top.
+    sh("input swipe 160 200 160 480 400");
+    await sleep(2500);
     await snap(`${label}-fab-before`);
     const fab = await driver.$('android=new UiSelector().resourceId("com.nextcloud.client:id/fab_main")');
     await fab.click();
