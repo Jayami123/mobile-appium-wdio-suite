@@ -61,11 +61,14 @@ async function pollGet(expectOk, timeoutMs) {
   return { reached: false, ms: Date.now() - start, last };
 }
 
+// Appium's UiAutomator2 page source names each element by its class (<android.widget.FrameLayout ...>), not <node>.
+// Round 1 and round 2 used a <node> pattern and matched nothing, so the dumps were empty (PROBE BUG, fixed in round 3).
 function parseNodes(xml) {
   const out = [];
-  for (const m of xml.matchAll(/<node\b([^>]*?)\/?>/g)) {
+  for (const m of xml.matchAll(/<([\w.$]+)\s([^>]*?)\/?>/g)) {
+    if (m[1] === "hierarchy") continue;
     const a = {};
-    for (const kv of m[1].matchAll(/([\w-]+)="([^"]*)"/g)) a[kv[1]] = kv[2];
+    for (const kv of m[2].matchAll(/([\w-]+)="([^"]*)"/g)) a[kv[1]] = kv[2];
     out.push(a);
   }
   return out;
@@ -150,8 +153,17 @@ async function main() {
   // Bring com.nextcloud.client forward (round 1: the login WebView stayed on top). The launcher activity is the pinned one.
   sh("am start -n com.nextcloud.client/com.nmc.android.ui.LauncherActivity");
   await sleep(6000);
+  const beforeDialog = await snap("relaunch-before-dialog");
+  note(`[relaunch] nextcloud package on screen: ${beforeDialog.includes('package="com.nextcloud.client"')}`);
+  // Round 2 showed the notification-permission dialog over the file list. Deny it by its observed resource id.
+  if (beforeDialog.includes("com.android.permissioncontroller:id/permission_deny_button")) {
+    const deny = await driver.$('android=new UiSelector().resourceId("com.android.permissioncontroller:id/permission_deny_button")');
+    await deny.click();
+    note("[relaunch] notification permission dialog: tapped deny (resource id from dump)");
+    await sleep(2000);
+  }
   const afterLogin = await snap("file-list-after-login");
-  note(`[relaunch] nextcloud resource ids on screen: ${afterLogin.includes("com.nextcloud.client:id/") ? "yes" : "no"}`);
+  note(`[relaunch] nextcloud package on screen after dialog: ${afterLogin.includes('package="com.nextcloud.client"')}`);
 
   // 2. Seed a root file through WebDAV, then pull to refresh and wait for it to show.
   await step("file-list", async () => {
@@ -220,15 +232,20 @@ async function main() {
   });
 
   // 5. Cut matrix on the file-list screen: airplane and mobile data. svc wifi is already refused (round 1: GET 200 while cut).
+  // Round 2: svc data cut passed on the second toggle after an airplane cycle (round 1 passed first). Run svc data first,
+  // twice, and print the route to 10.0.2.2 each time so the interface that carries the traffic is on record.
   for (const c of [
+    { id: "svc-data-1", cut: "svc data disable", restore: "svc data enable" },
+    { id: "svc-data-2", cut: "svc data disable", restore: "svc data enable" },
     { id: "airplane", cut: "cmd connectivity airplane-mode enable", restore: "cmd connectivity airplane-mode disable" },
-    { id: "svc-data", cut: "svc data disable", restore: "svc data enable" },
   ]) {
     await step(`net-${c.id}`, async () => {
       try {
+        note(`[net:${c.id}] route before cut: ${sh("ip route get 10.0.2.2").out.replace(/\s+/g, " ").slice(0, 160)}`);
         sh(c.cut);
         await sleep(3000);
         const during = emulatorGet();
+        note(`[net:${c.id}] route during cut: ${sh("ip route get 10.0.2.2").out.replace(/\s+/g, " ").slice(0, 160)}`);
         note(`[net:${c.id}] GET while cut ok=${during.ok} raw=${during.raw.slice(0, 120)}`);
         await snap(`net-cut-${c.id}`);
       } finally {
