@@ -19,10 +19,18 @@ tap_node() { # $1 dump, $2 mode, $3 value
 }
 
 adb wait-for-device
-# Tool check: the round 1 'unreachable' result came from a toybox nc probe with its errors hidden. Record what exists.
+APK_DIR="$(cat "${RUNNER_TEMP:-/tmp}/p3-apk-dir")"
+for apk in nextcloud-files-generic-350010090.apk joplin-v3.7.12.apk; do
+  adb install -r "$APK_DIR/$apk" > "$OUT/install-${apk%.apk}.txt" 2>&1
+  log "install ${apk%.apk}: $(tail -1 "$OUT/install-${apk%.apk}.txt")"
+done
+# Tool check (round 1 hid the nc error output, so this round records it).
 adb shell 'command -v nc; command -v toybox; command -v curl; command -v wget' > "$OUT/tools.txt" 2>&1
 adb shell 'toybox nc -h 2>&1 | head -2' >> "$OUT/tools.txt" 2>&1
 log "tool check written"
+# G1 raw HTTP: request status.php from the emulator; record the status line and body head.
+adb shell 'printf "GET /status.php HTTP/1.0\r\nHost: 10.0.2.2\r\n\r\n" | toybox nc -w 8 10.0.2.2 8080' > "$OUT/g1-status-from-emulator.txt" 2>&1
+log "g1 raw status.php from emulator, first line: $(head -1 "$OUT/g1-status-from-emulator.txt" | tr -d "")"
 
 adb shell am force-stop com.nextcloud.client
 adb shell am start -n com.nextcloud.client/com.nmc.android.ui.LauncherActivity >/dev/null 2>&1
