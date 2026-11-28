@@ -14,14 +14,14 @@ for _ in $(seq 1 120); do
   [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
   sleep 2
 done
-APK_DIR="$(cat "${RUNNER_TEMP:-/tmp}/p3-apk-dir")"
+APK_DIR="$ROOT/.cache/apks"
 for apk in nextcloud-files-generic-350010090.apk joplin-v3.7.12.apk; do
   adb install -r "$APK_DIR/$apk" > "$ART/install-$apk.txt" 2>&1
   log "install $apk: $(tail -1 "$ART/install-$apk.txt")"
 done
 
 # Appium 3 with the pinned UiAutomator2 driver, registered from the lock-pinned local package (no network).
-npx appium driver install --source=local ./node_modules/appium-uiautomator2-driver > "$ART/appium-driver-install.log" 2>&1
+npx appium driver install --source=local "$ROOT/node_modules/appium-uiautomator2-driver" > "$ART/appium-driver-install.log" 2>&1
 log "appium driver install exit=$?"
 npx appium --port 4723 --log-level warn > "$ART/appium-server.log" 2>&1 &
 APPIUM_PID=$!
