@@ -89,9 +89,10 @@ export async function submitCredentials(
   const imeBefore = await currentImeId();
   const stock = await ensureStockKeyboard();
   ev.log(`input method before: ${imeBefore}; stock keyboard used: ${stock ?? "none installed"}`);
-  await tap(WEBVIEW.passwordField.x, WEBVIEW.passwordField.y);
-  await pause(3000);
-  // Diagnostic: key events (not text injection) into the password field. Evidence: nc-diag-keys.
+  // Move focus from the account field to the password field with TAB (no coordinate tap into the WebView).
+  await keyEvent(61);
+  await pause(2000);
+  // Diagnostic: key events into the password field. Evidence: nc-diag-keys.
   await typeByKeys("abc");
   await pause(1500);
   await ev.capture("nc-diag-keys", await driver.getPageSource());
