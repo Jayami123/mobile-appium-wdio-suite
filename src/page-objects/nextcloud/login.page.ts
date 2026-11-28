@@ -19,7 +19,6 @@ export const WEBVIEW = {
   logInButton: { x: 160, y: 626 },
   accountField: { x: 160, y: 313 },
   passwordField: { x: 160, y: 362 },
-  logInSubmit: { x: 160, y: 455 },
   grantAccess: { x: 160, y: 477 },
 } as const;
 
@@ -29,6 +28,13 @@ export const WEBVIEW_TEXT = {
   connected: "Account connected",
 } as const;
 
+const PASSWORD_CHUNK = 8;
+const CHUNK_GAP_MS = 500;
+
+function pause(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
 /** Polls the page source until `needle` appears. Gives up after timeoutMs; the caller decides what to do. */
 export async function waitForPageText(driver: Browser, needle: string, timeoutMs: number): Promise<string | undefined> {
   const deadline = Date.now() + timeoutMs;
@@ -36,7 +42,7 @@ export async function waitForPageText(driver: Browser, needle: string, timeoutMs
     const source = await driver.getPageSource();
     if (source.includes(needle)) return source;
     if (Date.now() >= deadline) return undefined;
-    await new Promise((r) => setTimeout(r, 2000));
+    await pause(2000);
   }
 }
 
@@ -46,7 +52,7 @@ export async function openLoginFromFirstRun(driver: Browser, ev: Evidence): Prom
   if (!source.includes(LOGIN_BUTTON_RESOURCE_ID)) throw new Error("nextcloud: first-run login button not on screen");
   await (await driver.$(`android=new UiSelector().resourceId("${LOGIN_BUTTON_RESOURCE_ID}")`)).click();
   ev.log("tap nextcloud login button (resource id)");
-  await new Promise((r) => setTimeout(r, 4000));
+  await pause(4000);
 }
 
 /** Types the server address into the first EditText on the server screen, then submits with ENTER. */
@@ -67,7 +73,10 @@ export async function startLoginFlowInWebView(driver: Browser, ev: Evidence): Pr
   ev.log("tap WebView Log in button (coordinate fallback)");
 }
 
-/** Fills the account and password on the WebView login form. The password is typed by adb and never logged. */
+/**
+ * Fills the account and password on the WebView login form. The password is typed in short chunks by adb and is never
+ * logged: a single long input text left the field empty in CI.
+ */
 export async function submitCredentials(
   driver: Browser,
   ev: Evidence,
@@ -80,9 +89,15 @@ export async function submitCredentials(
   await tap(WEBVIEW.accountField.x, WEBVIEW.accountField.y);
   await typeText(account);
   await tap(WEBVIEW.passwordField.x, WEBVIEW.passwordField.y);
-  await typeText(password);
+  await pause(2000);
+  for (let i = 0; i < password.length; i += PASSWORD_CHUNK) {
+    await typeText(password.slice(i, i + PASSWORD_CHUNK));
+    await pause(CHUNK_GAP_MS);
+  }
+  await pause(1000);
+  await ev.capture("nc-password-typed", await driver.getPageSource());
   await keyEvent(66);
-  ev.log(`typed account ${account} and the password (value not logged), submitted with ENTER`);
+  ev.log(`typed account ${account} and the password in chunks (value not logged), submitted with ENTER`);
 }
 
 /** Waits for the account access page and grants access. */

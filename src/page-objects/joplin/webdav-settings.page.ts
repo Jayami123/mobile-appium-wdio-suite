@@ -19,11 +19,23 @@ export const WEBDAV_LABELS = {
   syncTargetDropdown: "(None)",
   webdav: "WebDAV",
   urlHint: "WebDAV URL",
-  usernameHint: "WebDAV username",
 } as const;
 
-/** Sync root used for G2. The probe created it with MKCOL before syncing (harmless precondition, kept in the smoke). */
+/** Sync root used for G2. The precondition script creates it with MKCOL before the smoke runs. */
 export const JOPLIN_WEBDAV_URL_FROM_EMULATOR = "http://10.0.2.2:8080/remote.php/dav/files/qa-owner/Joplin";
+
+const MAIN_LIST_TEXT = "Welcome to Joplin!";
+
+/** Joplin's cold start takes a while on the emulator, so poll for the main list instead of checking once. */
+async function waitForText(driver: Browser, text: string, timeoutMs: number): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const source = await driver.getPageSource();
+    if (source.includes(`text="${text}"`) || source.includes(text)) return source;
+    if (Date.now() >= deadline) throw new Error(`joplin: text not on screen within ${String(timeoutMs)} ms`);
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+}
 
 /** Hides the on-screen keyboard only when it is shown, so Back never navigates away by accident. */
 async function closeKeyboard(driver: Browser): Promise<void> {
@@ -34,22 +46,10 @@ async function clickText(driver: Browser, text: string): Promise<void> {
   await (await driver.$(`android=new UiSelector().text("${text}")`)).click();
 }
 
-async function waitForText(driver: Browser, text: string, timeoutMs: number): Promise<string> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const source = await driver.getPageSource();
-    if (source.includes(`text="${text}"`)) return source;
-    if (Date.now() >= deadline) throw new Error(`joplin: text not on screen within ${String(timeoutMs)} ms`);
-    await new Promise((r) => setTimeout(r, 2000));
-  }
-}
-
 /** Opens the drawer on the main list. Confirms by the first note moving right (x >= 100), as in the probe rounds. */
 export async function openDrawer(driver: Browser, ev: Evidence): Promise<void> {
-  const source = await ev.capture("joplin-main", await driver.getPageSource());
-  if (!/text="1\. Welcome to Joplin!"[^>]*bounds="\[(\d+),/.test(source)) {
-    throw new Error("joplin: main list not on screen");
-  }
+  const source = await waitForText(driver, MAIN_LIST_TEXT, 90_000);
+  await ev.capture("joplin-main", source);
   await tap(DRAWER_TOGGLE.x, DRAWER_TOGGLE.y);
   ev.log("tap drawer toggle (coordinate, top-left node)");
 }
