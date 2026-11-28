@@ -1,5 +1,5 @@
 {
-  "$schema_note": "Pins for the P3 suite. sha256 is computed from the downloaded bytes and cross-checked against githubDigest (same origin, not independent proof). packageName and launchActivity stay null until the Lane 0 spike confirms them with aapt2 and a live dump.",
+  "$schema_note": "Pins for the P3 suite. sha256 is computed from the downloaded bytes and cross-checked against githubDigest (same origin, not independent proof). packageName and launchActivity come from aapt2 dump badging in run 46176424517 (artifact p3-lane0-probe-recon-46176424517). Nextcloud first-run activity observed: com.nextcloud.client/.onboarding.FirstRunActivity.",
   "apps": {
     "nextcloud": {
       "product": "Nextcloud Android",
@@ -11,8 +11,8 @@
       "size": 108451756,
       "sha256": "17a458c0ed45240fcee8633f9268af1496b4ffe5e896b9c6a1f9803c3206affe",
       "githubDigest": "sha256:17a458c0ed45240fcee8633f9268af1496b4ffe5e896b9c6a1f9803c3206affe",
-      "packageName": null,
-      "launchActivity": null
+      "packageName": "com.nextcloud.client",
+      "launchActivity": "com.nmc.android.ui.LauncherActivity"
     },
     "joplin": {
       "product": "Joplin Android",
@@ -24,8 +24,8 @@
       "size": 177188735,
       "sha256": "f5cf596d7ffc62b61c7c98d2f2149e3624f4fd283b09e9acb0cca210745ced79",
       "githubDigest": "sha256:f5cf596d7ffc62b61c7c98d2f2149e3624f4fd283b09e9acb0cca210745ced79",
-      "packageName": null,
-      "launchActivity": null
+      "packageName": "net.cozic.joplin",
+      "launchActivity": "net.cozic.joplin.MainActivity"
     }
   }
 }
