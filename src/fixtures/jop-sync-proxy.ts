@@ -49,8 +49,9 @@ export class JopSyncFaultProxy {
       this.server?.once("error", reject);
       this.server?.listen(port, "127.0.0.1", () => {
         const address = this.server?.address();
-        if (address === null || typeof address === "string") reject(new Error("proxy: no port"));
-        else resolve(address.port);
+        if (address === null || address === undefined || typeof address === "string") {
+          reject(new Error("proxy: no port"));
+        } else resolve(address.port);
       });
     });
   }
