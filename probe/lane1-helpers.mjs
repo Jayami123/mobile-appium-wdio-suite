@@ -226,3 +226,24 @@ export async function uploadFromDownload(driver, snap, tapMatching, fileName, no
   await sleep(1500);
   return exists;
 }
+
+// Round 12+: the app's chunked-upload transfer id is in the logcat as "REQUEST MKCOL /remote.php/dav/uploads/<user>/<id>".
+// The uploads root answers 405 to PROPFIND (round 10), so the transfer directory is read by its id.
+export function currentTransferId(user) {
+  const text = adbRun(["logcat", "-d", "-v", "time"]).out;
+  const ids = [...text.matchAll(new RegExp(`REQUEST MKCOL /remote\\.php/dav/uploads/${user}/([0-9a-f]{16,64})`, "g"))].map((m) => m[1]);
+  return ids.length > 0 ? ids[ids.length - 1] : undefined;
+}
+
+// Staging snapshot of one transfer directory: the chunk entries and their lengths (or 404 before the MKCOL).
+export async function transferSnapshot(origin, user, id, auth, propfind) {
+  const dir = `${origin}/remote.php/dav/uploads/${user}/${id}/`;
+  const r = await propfind(dir, auth);
+  const chunks =
+    r.status === 207
+      ? parseDav(Buffer.from(r.body).toString("utf8"))
+          .filter((e) => !e.href.replace(/\/+$/, "").endsWith(id))
+          .map((e) => ({ name: e.href.split("/").filter(Boolean).pop() ?? "", len: e.len }))
+      : [];
+  return { status: r.status, chunks };
+}
