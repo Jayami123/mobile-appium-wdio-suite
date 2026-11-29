@@ -42,6 +42,7 @@ import {
 import {
   assertConnected,
   enterServerAddress,
+  LOGIN_BUTTON_RESOURCE_ID,
   grantAccess,
   openLoginFromFirstRun,
   startLoginFlowInWebView,
@@ -159,11 +160,10 @@ void describe("lane 1 mid-transfer drop", { concurrency: false }, () => {
     await shell("appops set com.nextcloud.client MANAGE_EXTERNAL_STORAGE allow");
   });
 
-  void it("login through the Lane 0 route, the app on All files, dialogs cleared by id", async () => {
+  void it("the account is connected: the Lane 0 login if first-run, else the connected account from the setup proofs", async () => {
     await pushRawGetRequest(repoRoot, "10.0.2.2:8080", "/status.php");
-    // A clean install state (the earlier spec file may have left the app logged in). pm clear removes the storage
-    // grant, so it is granted again before the upload.
-    await shell("pm clear com.nextcloud.client");
+    // pm clear does not remove the Android system account, so a second spec on the same emulator finds the account
+    // already connected. The setup proofs run first in their own process and do the login (CI run 46236099316).
     await shell("appops set com.nextcloud.client MANAGE_EXTERNAL_STORAGE allow");
     driver = await remote({
       hostname: APPIUM.hostname,
@@ -172,14 +172,17 @@ void describe("lane 1 mid-transfer drop", { concurrency: false }, () => {
       logLevel: "warn",
       capabilities: sessionCapabilities(NEXTCLOUD_APP),
     });
-    // After a data reset the notification prompt covers the first-run screen (run 46235163733): clear it first.
     await dismissPermissionDialogs(driver, ev);
-    await openLoginFromFirstRun(driver, ev);
-    await enterServerAddress(driver, ev, "http://10.0.2.2:8080");
-    await startLoginFlowInWebView(driver, ev);
-    await submitCredentials(driver, ev, OWNER_USER, secrets.ownerPassword);
-    await grantAccess(driver, ev);
-    await assertConnected(driver, ev);
+    const firstRun = (await driver.getPageSource()).includes(LOGIN_BUTTON_RESOURCE_ID);
+    proofs["loginReused"] = !firstRun;
+    if (firstRun) {
+      await openLoginFromFirstRun(driver, ev);
+      await enterServerAddress(driver, ev, "http://10.0.2.2:8080");
+      await startLoginFlowInWebView(driver, ev);
+      await submitCredentials(driver, ev, OWNER_USER, secrets.ownerPassword);
+      await grantAccess(driver, ev);
+      await assertConnected(driver, ev);
+    }
     await shell("am start -n com.nextcloud.client/com.nmc.android.ui.LauncherActivity");
     await sleep(6000);
     await dismissPermissionDialogs(driver, ev);
