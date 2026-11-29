@@ -1,0 +1,129 @@
+import type { Browser } from "webdriverio";
+import type { Evidence } from "../../fixtures/evidence.js";
+
+/**
+ * Lane 4 Joplin note-list, drawer and editor page object. Every selector was observed in a probe artifact of
+ * p3-lane4-probe-round1-46195137450 (main and drawer dumps), round2-46227744465 (speed-dial), round3-46229252275
+ * (editor fields, geolocation dialog) and round4-46230075844 (geolocation dismissal). The evidence doc lists each one.
+ *
+ * Weak selectors (documented, with mitigation): the drawer's first-note x position is the only drawer-open check
+ * (dump before the tap and after it), and the geolocation prompt is matched by its text "Save geolocation?".
+ */
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+const SEL = {
+  addNew: 'android=new UiSelector().description("Add new")',
+  newNote: 'android=new UiSelector().description("New note")',
+  geoNo: 'android=new UiSelector().description("No")',
+  sidebar: 'android=new UiSelector().description("Sidebar")',
+  synchronize: 'android=new UiSelector().description("Synchronize")',
+  editText: 'android=new UiSelector().className("android.widget.EditText")',
+  configuration: 'android=new UiSelector().description("Configuration")',
+  syncStatusEntry: 'android=new UiSelector().description("Tools, Logs, profiles, sync status")',
+} as const;
+
+const MAIN_MARKER = 'content-desc="Add new"';
+const GEO_PROMPT = "Save geolocation?";
+
+/** Back presses until the note list (the Add new control) is in front. Each step is dumped. Bounded at six. */
+export async function ensureMain(driver: Browser, ev: Evidence): Promise<void> {
+  for (let i = 0; i < 6; i++) {
+    const src = await driver.getPageSource();
+    if (src.includes(MAIN_MARKER)) return;
+    await ev.capture(`nav-main-${String(i)}`, src);
+    await driver.back();
+    await sleep(1500);
+  }
+  throw new Error("jop-sync: note list not reached within six back presses");
+}
+
+/** Dismisses the one-time geolocation prompt with "No" when it is in front. Returns true when it was dismissed. */
+export async function dismissGeolocationPrompt(driver: Browser, ev: Evidence): Promise<boolean> {
+  const src = await driver.getPageSource();
+  if (!src.includes(GEO_PROMPT)) return false;
+  await ev.capture("geolocation-prompt", src);
+  await (await driver.$(SEL.geoNo)).click();
+  await sleep(1000);
+  return true;
+}
+
+/**
+ * Creates a note through the UI: Add new, New note, geolocation dismissal, then title and body into the two EditText
+ * fields (polled up to 20 s). Returns to the note list and asserts the title is on it.
+ */
+export async function createNote(driver: Browser, ev: Evidence, title: string, body: string): Promise<void> {
+  await ensureMain(driver, ev);
+  await (await driver.$(SEL.addNew)).click();
+  await sleep(1500);
+  await (await driver.$(SEL.newNote)).click();
+  await sleep(2000);
+  await dismissGeolocationPrompt(driver, ev);
+  let fields: Awaited<ReturnType<Browser["$$"]>> = [];
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+    fields = await driver.$$(SEL.editText);
+    if (fields.length >= 2) break;
+    await sleep(1000);
+  }
+  await ev.capture("editor", await driver.getPageSource());
+  if (fields.length < 2) throw new Error("jop-sync: editor fields not found within 20 s");
+  const [titleField, bodyField] = fields;
+  if (titleField === undefined || bodyField === undefined) throw new Error("jop-sync: editor field handles missing");
+  await titleField.setValue(title);
+  await closeKeyboard(driver);
+  await bodyField.setValue(body);
+  await closeKeyboard(driver);
+  await driver.back();
+  await sleep(2500);
+  await ensureMain(driver, ev);
+  const list = await driver.getPageSource();
+  if (!list.includes(title)) throw new Error("jop-sync: created title is not on the note list");
+}
+
+async function closeKeyboard(driver: Browser): Promise<void> {
+  if (await driver.isKeyboardShown()) await driver.hideKeyboard();
+}
+
+/** Opens the drawer and confirms it by the first note's x position (closed 0, open about 250). */
+export async function openDrawer(driver: Browser, ev: Evidence): Promise<void> {
+  await ensureMain(driver, ev);
+  await (await driver.$(SEL.sidebar)).click();
+  await sleep(2000);
+  const src = await ev.capture("drawer", await driver.getPageSource());
+  const m = /content-desc="1\. Welcome to Joplin!"[^>]*bounds="\[(\d+),/.exec(src);
+  const x = m === null ? null : Number(m[1]);
+  if (x === null || x < 100) throw new Error(`jop-sync: drawer not confirmed (first note x=${String(x)})`);
+}
+
+/** Opens the drawer and taps Synchronize. Returns the time of the tap (ms since epoch). */
+export async function tapSynchronize(driver: Browser, ev: Evidence): Promise<number> {
+  await openDrawer(driver, ev);
+  await (await driver.$(SEL.synchronize)).click();
+  return Date.now();
+}
+
+/**
+ * Waits until the drawer shows Synchronize and not Cancel (Cancel means a sync is running; round 5). Deadline-based.
+ * Returns the ms it took, or null after the deadline (with a dump).
+ */
+export async function waitIdleDrawer(driver: Browser, ev: Evidence, timeoutMs: number): Promise<number | null> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const src = await driver.getPageSource();
+    if (src.includes('content-desc="Synchronize"') && !src.includes('content-desc="Cancel"')) return Date.now() - start;
+    await sleep(1000);
+  }
+  await ev.capture("never-idle", await driver.getPageSource());
+  return null;
+}
+
+/** Opens Configuration then Tools, logs, profiles, sync status (round 4 sync-status-screen path). */
+export async function openSyncStatus(driver: Browser, ev: Evidence): Promise<string> {
+  await openDrawer(driver, ev);
+  await (await driver.$(SEL.configuration)).click();
+  await sleep(2000);
+  await (await driver.$(SEL.syncStatusEntry)).click();
+  await sleep(2000);
+  return ev.capture("sync-status", await driver.getPageSource());
+}
