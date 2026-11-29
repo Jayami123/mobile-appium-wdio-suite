@@ -99,6 +99,9 @@ export async function openDrawer(driver: Browser, ev: Evidence): Promise<void> {
 /** Opens the drawer and taps Synchronize. Returns the time of the tap (ms since epoch). */
 export async function tapSynchronize(driver: Browser, ev: Evidence): Promise<number> {
   await openDrawer(driver, ev);
+  // Round 9: a tap during a running sync finds Cancel instead of Synchronize. Wait for idle first, with a deadline.
+  const idle = await waitIdleDrawer(driver, ev, 120_000);
+  if (idle === null) throw new Error("jop-sync: a sync is still running after 120 s (Cancel shown in the drawer)");
   await (await driver.$(SEL.synchronize)).click();
   return Date.now();
 }
