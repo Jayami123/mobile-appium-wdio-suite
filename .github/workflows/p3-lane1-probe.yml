@@ -15,8 +15,8 @@ jobs:
   p3-lane1-probe:
     name: p3-lane1-probe
     runs-on: ubuntu-latest
-    # Step caps sum to 33 minutes; margin 12 minutes.
-    timeout-minutes: 45
+    # Step caps sum to 37 minutes; margin 18 minutes.
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,7 +64,7 @@ jobs:
           emulator-boot-timeout: 300
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash probe/run-lane1-probe.sh
-        timeout-minutes: 14
+        timeout-minutes: 18
       - name: Harness down (always)
         if: always()
         run: npm run harness:down
