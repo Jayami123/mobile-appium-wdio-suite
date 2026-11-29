@@ -16,7 +16,7 @@ jobs:
     name: p3-lane4-probe
     runs-on: ubuntu-latest
     # Step caps sum to 35 minutes (see below); margin 15 minutes.
-    timeout-minutes: 50
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,10 +55,10 @@ jobs:
       - name: "Precondition: Joplin sync root (MKCOL)"
         run: bash scripts/ci/mkcol-joplin-root.sh
         timeout-minutes: 1
-      - name: Emulator probe round 6
+      - name: Emulator probe round 7
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
-          PROBE_ROUND: "6"
+          PROBE_ROUND: "7"
         with:
           api-level: 34
           arch: x86_64
@@ -82,7 +82,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: p3-lane4-probe-round6-${{ github.run_id }}
+          name: p3-lane4-probe-round7-${{ github.run_id }}
           path: artifacts/
           if-no-files-found: warn
           retention-days: 14
