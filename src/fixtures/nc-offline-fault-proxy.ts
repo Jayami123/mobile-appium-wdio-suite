@@ -148,7 +148,9 @@ export function startFaultProxy(opts: FaultProxyOptions): Promise<FaultProxy> {
   const listen = (server: Server, port: number, host: string): Promise<void> =>
     new Promise((resolve, reject) => {
       server.once("error", reject);
-      server.listen(port, host, () => { resolve(); });
+      server.listen(port, host, () => {
+        resolve();
+      });
     });
 
   return Promise.all([listen(app, opts.listenPort, "127.0.0.1"), listen(control, opts.controlPort, "127.0.0.1")]).then(
@@ -156,9 +158,16 @@ export function startFaultProxy(opts: FaultProxyOptions): Promise<FaultProxy> {
       servers: [app, control],
       policy: () => current,
       stop: () =>
-        Promise.all([app, control].map((s) => new Promise<void>((resolve) => s.close(() => { resolve(); })))).then(
-          () => undefined,
-        ),
+        Promise.all(
+          [app, control].map(
+            (s) =>
+              new Promise<void>((resolve) =>
+                s.close(() => {
+                  resolve();
+                }),
+              ),
+          ),
+        ).then(() => undefined),
     }),
   );
 }
