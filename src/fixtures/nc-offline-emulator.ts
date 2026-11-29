@@ -56,3 +56,8 @@ export async function leaveForcedDeepIdle(): Promise<DeepState> {
   await shell(DEEP_IDLE.disableDeep);
   return deepState();
 }
+
+/** The device's logcat buffer as text. Read only; the caller filters it. */
+export async function readLogcat(): Promise<string> {
+  return (await adb(["logcat", "-d", "-v", "time"])).toString("utf8");
+}

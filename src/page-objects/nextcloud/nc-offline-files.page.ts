@@ -110,3 +110,35 @@ export async function tapAt(x: number, y: number): Promise<void> {
   if (!Number.isInteger(x) || !Number.isInteger(y)) throw new Error("tapAt: coordinates must be integers");
   await tap(x, y);
 }
+
+/** Upload picker (the app's own local browser, opened by "Upload files"). Run 46227877940, artifact p3-lane1-probe-round9-46227877940 (nodes-upload-after-pick.json): folder and file rows use the capital-F Filename id. */
+export const PICKER_ROW_ID = "com.nextcloud.client:id/Filename";
+/** Upload confirm button. Run 46227877940, artifact p3-lane1-probe-round9-46227877940 (nodes-upload-after-pick.json). */
+export const UPLOAD_CONFIRM_ID = "com.nextcloud.client:id/upload_files_btn_upload";
+
+function pickerRow(text: string): string {
+  if (!/^[A-Za-z0-9._-]+$/.test(text)) throw new Error("pickerRow: the text has characters outside the safe set");
+  return `android=new UiSelector().resourceId("${PICKER_ROW_ID}").text("${text}")`;
+}
+
+/** Opens the Download folder in the local browser by its row text (round 9 and round 10 runs). */
+export async function openDownloadFolderInPicker(driver: Browser, ev: Evidence): Promise<void> {
+  await driver.$(pickerRow("Download")).click();
+  ev.log("picker: opened Download (row id Filename, text from dump)");
+  await new Promise((r) => setTimeout(r, 1500));
+}
+
+/** Selects the file row by its exact name in the picker (round 9 and round 10 runs). */
+export async function pickFileInFolder(driver: Browser, ev: Evidence, name: string): Promise<void> {
+  await driver.$(pickerRow(name)).click();
+  ev.log("picker: selected the file row by its exact name");
+  await new Promise((r) => setTimeout(r, 1500));
+}
+
+/** Taps the upload button. The caller asserts it exists first. */
+export async function confirmUpload(driver: Browser, ev: Evidence): Promise<void> {
+  const button = await driver.$(`android=new UiSelector().resourceId("${UPLOAD_CONFIRM_ID}")`);
+  if (!(await button.isExisting())) throw new Error("upload: the upload button is not on screen");
+  await button.click();
+  ev.log("upload: tapped the upload button (resource id)");
+}
