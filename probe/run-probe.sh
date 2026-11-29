@@ -4,7 +4,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-ROUND="${PROBE_ROUND:-4}"
+ROUND="${PROBE_ROUND:-5}"
 ART="$ROOT/artifacts/lane4-probe"
 mkdir -p "$ART"
 log() { printf 'probe: %s\n' "$*" | tee -a "$ART/run.log"; }
