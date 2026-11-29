@@ -25,31 +25,31 @@ function fetchStatus(
   });
 }
 
-void before(async () => {
-  upstream = createServer((req, res) => {
-    res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(`{"installed":true,"host":"${req.headers.host ?? ""}"}`);
-  });
-  await new Promise<void>((resolve) => {
-    upstream.listen(0, "127.0.0.1", () => {
-      resolve();
-    });
-  });
-  const upstreamPort = (upstream.address() as AddressInfo).port;
-  proxy = new JopSyncFaultProxy(upstreamPort);
-  proxyPort = await proxy.start(0);
-});
-
-void after(async () => {
-  await proxy.stop();
-  await new Promise<void>((resolve) => {
-    upstream.close(() => {
-      resolve();
-    });
-  });
-});
-
 void describe("JopSyncFaultProxy", () => {
+  before(async () => {
+    upstream = createServer((req, res) => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(`{"installed":true,"host":"${req.headers.host ?? ""}"}`);
+    });
+    await new Promise<void>((resolve) => {
+      upstream.listen(0, "127.0.0.1", () => {
+        resolve();
+      });
+    });
+    const upstreamPort = (upstream.address() as AddressInfo).port;
+    proxy = new JopSyncFaultProxy(upstreamPort);
+    proxyPort = await proxy.start(0);
+  });
+
+  after(async () => {
+    await proxy.stop();
+    await new Promise<void>((resolve) => {
+      upstream.close(() => {
+        resolve();
+      });
+    });
+  });
+
   void it("passes requests through in pass mode and keeps the Host header", async () => {
     proxy.setMode("pass");
     const r = await fetchStatus(proxyPort);

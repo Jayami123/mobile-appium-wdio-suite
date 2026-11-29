@@ -89,7 +89,9 @@ export function parseJopItem(fileName: string, text: string): JopItem {
 export function propfindNames(multistatusXml: string): string[] {
   const names: string[] = [];
   for (const m of multistatusXml.matchAll(/<d:href>([^<]+)<\/d:href>/g)) {
-    const href = decodeURIComponent(m[1] ?? "");
+    const raw = m[1] ?? "";
+    if (raw.endsWith("/")) continue; // the collection itself and sub-collections are not items
+    const href = decodeURIComponent(raw);
     const name = href
       .split("/")
       .filter((s) => s !== "")

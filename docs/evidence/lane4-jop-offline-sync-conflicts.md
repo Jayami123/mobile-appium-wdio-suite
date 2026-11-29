@@ -4,15 +4,15 @@ All run ids are GitHub Actions runs on the probe branch `chore/2026-11-29-p3-lan
 
 ## Probe ledger (10-run cap)
 
-| Round | Run id | Result in one line |
-| --- | --- | --- |
-| 1 | 46195137450 | Recon: WebDAV route works; airplane command cuts the guest path; svc wifi and data do not; adb root works; run-as refused; Doze deep idle reachable with `enable deep` then `force-idle`. Navigation and sidebar steps were test bugs. |
-| 2 | 46227744465 | Navigation fix works; "Add new" is a speed-dial; the Appium session died in a 240 s idle wait (newCommandTimeout 180 s, test bug). SQLite readable as root (37 tables). |
-| 3 | 46229252275 | Note B created through the UI; note A blocked by the geolocation prompt. Mid-sync cut at 1.8 s after the tap: "Network request failed" about 21 s later, then "Sync: finished" with no on-screen error. |
-| 4 | 46230075844 | Proxy: 200 through 10.0.2.2:18080 with and without a Host rewrite; injected 503 and 429 seen in the proxy log. Mid-sync cut at 1.1 s after the tap: "Network request failed" about 22 s later; no retry in about 2 min. |
-| 5 | 46233410817 | Offline note D not created (editor fields not found: probe gap). Mid-sync cut at 0.3 s after the tap: no failure line; the sync went silent for 30 s and uploaded note E about 6 s after restore, with no second sync start. Retry tap failed (drawer showed Cancel while the sync ran). Proxy stage never reached the proxy (navigation test bug). |
-| 6 | 46239190305 | In progress at the time of writing. Gates: idle-gated retry; terminal-state waits; offline note D and reconnect; cut at 1.0 s; proxy 503 and 429 from the main screen. |
-| 7 to 10 | not run | Planned: both cut timings as separate observations (see below); conflict (SYNC-004, G4); delete versus offline edit (SYNC-006); attachment and missing resource (SYNC-001, SYNC-005); throttle (SYNC-003); batch (SYNC-008); Doze with a queued note (SYNC-009). |
+| Round   | Run id      | Result in one line                                                                                                                                                                                                                                                                                                                                  |
+| ------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1       | 46195137450 | Recon: WebDAV route works; airplane command cuts the guest path; svc wifi and data do not; adb root works; run-as refused; Doze deep idle reachable with `enable deep` then `force-idle`. Navigation and sidebar steps were test bugs.                                                                                                              |
+| 2       | 46227744465 | Navigation fix works; "Add new" is a speed-dial; the Appium session died in a 240 s idle wait (newCommandTimeout 180 s, test bug). SQLite readable as root (37 tables).                                                                                                                                                                             |
+| 3       | 46229252275 | Note B created through the UI; note A blocked by the geolocation prompt. Mid-sync cut at 1.8 s after the tap: "Network request failed" about 21 s later, then "Sync: finished" with no on-screen error.                                                                                                                                             |
+| 4       | 46230075844 | Proxy: 200 through 10.0.2.2:18080 with and without a Host rewrite; injected 503 and 429 seen in the proxy log. Mid-sync cut at 1.1 s after the tap: "Network request failed" about 22 s later; no retry in about 2 min.                                                                                                                             |
+| 5       | 46233410817 | Offline note D not created (editor fields not found: probe gap). Mid-sync cut at 0.3 s after the tap: no failure line; the sync went silent for 30 s and uploaded note E about 6 s after restore, with no second sync start. Retry tap failed (drawer showed Cancel while the sync ran). Proxy stage never reached the proxy (navigation test bug). |
+| 6       | 46239190305 | In progress at the time of writing. Gates: idle-gated retry; terminal-state waits; offline note D and reconnect; cut at 1.0 s; proxy 503 and 429 from the main screen.                                                                                                                                                                              |
+| 7 to 10 | not run     | Planned: both cut timings as separate observations (see below); conflict (SYNC-004, G4); delete versus offline edit (SYNC-006); attachment and missing resource (SYNC-001, SYNC-005); throttle (SYNC-003); batch (SYNC-008); Doze with a queued note (SYNC-009).                                                                                    |
 
 ## Decisions
 
@@ -42,17 +42,17 @@ All run ids are GitHub Actions runs on the probe branch `chore/2026-11-29-p3-lan
 
 Each case is settled only by a pass with its run id, or by DEFERRED with its evidence. Nothing here is a pass yet except the precondition.
 
-| Case | Status | Evidence so far |
-| --- | --- | --- |
-| P3-JOP-SYNC-001 offline note and attachment queue, reconnect | DEFERRED (pending rounds 7 and 8) | Round 5: offline note D not created (probe gap). Attachment picker observed (round 3). |
-| P3-JOP-SYNC-002 mid-sync network drop, restore | DEFERRED (pending rounds 6, 7) | Round 3, round 4: failure after about 21-22 s, no retry. Round 5: silent hang, completed after restore. Two outcomes, timing-dependent. |
-| P3-JOP-SYNC-003 throttled sync | DEFERRED (pending round 8) | Not run. `adb emu network speed gsm` is the planned primitive. |
-| P3-JOP-SYNC-004 two-writer text conflict (G4) | DEFERRED (pending round 7) | Not run. The conflict presentation is unobserved. |
-| P3-JOP-SYNC-005 binary attachment or missing resource | DEFERRED (pending round 8) | Not run. |
-| P3-JOP-SYNC-006 server delete versus offline edit | DEFERRED (pending round 7) | Not run. |
-| P3-JOP-SYNC-007 HTTP 503 or 429 mid-sync | DEFERRED (pending round 6) | Proxy matrix round 4; injected responses seen at the proxy. Real-app effect not yet observed. |
-| P3-JOP-SYNC-008 multi-note offline batch | DEFERRED (pending round 9) | Not run. |
-| P3-JOP-SYNC-009 background sync recovery after Doze | DEFERRED (pending round 9) | Deep idle reached (round 1). Queued-note case not run. |
+| Case                                                         | Status                            | Evidence so far                                                                                                                         |
+| ------------------------------------------------------------ | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| P3-JOP-SYNC-001 offline note and attachment queue, reconnect | DEFERRED (pending rounds 7 and 8) | Round 5: offline note D not created (probe gap). Attachment picker observed (round 3).                                                  |
+| P3-JOP-SYNC-002 mid-sync network drop, restore               | DEFERRED (pending rounds 6, 7)    | Round 3, round 4: failure after about 21-22 s, no retry. Round 5: silent hang, completed after restore. Two outcomes, timing-dependent. |
+| P3-JOP-SYNC-003 throttled sync                               | DEFERRED (pending round 8)        | Not run. `adb emu network speed gsm` is the planned primitive.                                                                          |
+| P3-JOP-SYNC-004 two-writer text conflict (G4)                | DEFERRED (pending round 7)        | Not run. The conflict presentation is unobserved.                                                                                       |
+| P3-JOP-SYNC-005 binary attachment or missing resource        | DEFERRED (pending round 8)        | Not run.                                                                                                                                |
+| P3-JOP-SYNC-006 server delete versus offline edit            | DEFERRED (pending round 7)        | Not run.                                                                                                                                |
+| P3-JOP-SYNC-007 HTTP 503 or 429 mid-sync                     | DEFERRED (pending round 6)        | Proxy matrix round 4; injected responses seen at the proxy. Real-app effect not yet observed.                                           |
+| P3-JOP-SYNC-008 multi-note offline batch                     | DEFERRED (pending round 9)        | Not run.                                                                                                                                |
+| P3-JOP-SYNC-009 background sync recovery after Doze          | DEFERRED (pending round 9)        | Deep idle reached (round 1). Queued-note case not run.                                                                                  |
 
 ## G4 (Joplin two-writer conflict UX)
 
