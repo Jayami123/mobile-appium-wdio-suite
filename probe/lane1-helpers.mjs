@@ -175,3 +175,54 @@ export function logcatRedacted(artDir) {
 }
 
 export { NEXTCLOUD_ORIGIN_FROM_RUNNER, randomBytes };
+
+// ---- Round 10+ helpers: server staging area (runner side, not through the emulator) and the local-browser upload.
+// Round 9 bug fixed here: an empty observed list must not be labelled as a chunk branch.
+export function parseDav(text) {
+  return text.split("<d:response>").slice(1).map((chunk) => ({
+    href: (/<d:href>([^<]+)<\/d:href>/.exec(chunk) ?? [])[1] ?? "",
+    len: Number((/<d:getcontentlength>(\d+)<\/d:getcontentlength>/.exec(chunk) ?? [])[1] ?? -1),
+  }));
+}
+
+// One staging snapshot: the transfer directories under uploads/<user>/ and the chunk entries inside each.
+export async function stagingSnapshot(origin, user, auth, propfind) {
+  const base = `${origin}/remote.php/dav/uploads/${user}/`;
+  const basePath = new URL(base).pathname.replace(/\/+$/, "");
+  const top = await propfind(base, auth);
+  const dirs = parseDav(Buffer.from(top.body).toString("utf8"))
+    .map((e) => e.href)
+    .filter((h) => h.replace(/\/+$/, "") !== basePath);
+  const chunks = [];
+  for (const d of dirs) {
+    const sub = await propfind(`${origin}${d}`, auth);
+    for (const e of parseDav(Buffer.from(sub.body).toString("utf8"))) {
+      if (e.href.replace(/\/+$/, "") === d.replace(/\/+$/, "")) continue;
+      chunks.push({ name: e.href.split("/").filter(Boolean).pop() ?? "", len: e.len });
+    }
+  }
+  return { status: top.status, dirs: dirs.length, chunks };
+}
+
+// Opens the local browser through the FAB, navigates to Download, picks the file and taps the Upload button by id.
+export async function uploadFromDownload(driver, snap, tapMatching, fileName, note) {
+  sh("input swipe 160 200 160 480 400");
+  await sleep(2500);
+  const fab = await driver.$('android=new UiSelector().resourceId("com.nextcloud.client:id/fab_main")');
+  await fab.click();
+  await sleep(1500);
+  const item = await driver.$('android=new UiSelector().resourceId("com.nextcloud.client:id/menu_upload_files")');
+  await item.click();
+  note("[upload] tapped menu_upload_files (id from dump)");
+  await sleep(2500);
+  await snap("upload-local-browser");
+  await tapMatching("upload-open-download", /^Download$/);
+  await tapMatching("upload-pick-file", new RegExp(fileName.replace(/\./g, "\\.")));
+  await snap("upload-after-pick");
+  const confirm = await driver.$('android=new UiSelector().resourceId("com.nextcloud.client:id/upload_files_btn_upload")');
+  const exists = await confirm.isExisting();
+  note(`[upload] upload button (id upload_files_btn_upload) exists=${exists}`);
+  if (exists) await confirm.click();
+  await sleep(1500);
+  return exists;
+}

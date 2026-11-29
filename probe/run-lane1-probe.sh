@@ -32,7 +32,7 @@ log "appium status: $(curl -fsS http://127.0.0.1:4723/status >/dev/null 2>&1 && 
 
 npx tsc -p tsconfig.test.json > "$ART/tsc.log" 2>&1
 log "tsc exit=$?"
-node "${PROBE_FILE:-probe/lane1-round9.probe.mjs}" > "$ART/probe-stdout.txt" 2>&1
+node "${PROBE_FILE:-probe/lane1-round10.probe.mjs}" > "$ART/probe-stdout.txt" 2>&1
 PROBE=$?
 log "probe exit=$PROBE"
 
