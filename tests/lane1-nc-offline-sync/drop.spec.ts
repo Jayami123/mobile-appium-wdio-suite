@@ -194,6 +194,22 @@ void describe("lane 1 mid-transfer drop", { concurrency: false }, () => {
 
   void it("the upload starts from the FAB, Upload files, and the Download picker", async () => {
     assert.ok(driver !== undefined, "the session must be open");
+    // The reused session may be on another tab or a scrolled list; the FAB only shows on All files at the top.
+    const deadline = Date.now() + 30_000;
+    let fabOn = false;
+    while (Date.now() < deadline && !fabOn) {
+      const allFiles = await driver.$('android=new UiSelector().resourceId("com.nextcloud.client:id/nav_all_files")');
+      if (await allFiles.isExisting()) await allFiles.click();
+      await scrollToTop();
+      fabOn = await (
+        await driver.$('android=new UiSelector().resourceId("com.nextcloud.client:id/fab_main")')
+      ).isExisting();
+      if (!fabOn) await sleep(2000);
+    }
+    if (!fabOn) {
+      await ev.capture("no-fab", await driver.getPageSource());
+      assert.fail("the FAB was not on screen within 30 s (screen saved as drop/ no-fab evidence)");
+    }
     await openUploadFilesFromFab(driver, ev);
     await sleep(2500);
     await openDownloadFolderInPicker(driver, ev);
