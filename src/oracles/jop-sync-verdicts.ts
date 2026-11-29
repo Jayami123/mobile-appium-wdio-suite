@@ -3,12 +3,12 @@ import { dirname } from "node:path";
 import { expectedDefect, namedSkip } from "./verdicts.js";
 
 /**
- * Lane 4 verdict wrapper. Uses the shared verdict helpers for pass, expectedDefect and namedSkip, and adds the
- * DEFERRED status the lane needs when its probe budget runs out. DEFERRED is not a pass: it is written with its
- * evidence and reported as an unsettled case. Writes artifacts/lane4-jop-offline-sync-conflicts/verdicts.json.
+ * Lane 4 verdict wrapper. Uses the shared verdict helpers for expectedDefect and namedSkip, and adds the statuses the lane
+ * needs: pass and fail (from a case spec that ran), and deferred (a case the probe budget did not settle; it carries its
+ * probe evidence and is not a pass). Writes artifacts/lane4-jop-offline-sync-conflicts/verdicts.json.
  */
 
-export type LaneVerdictKind = "pass" | "expected-defect" | "named-skip" | "deferred";
+export type LaneVerdictKind = "pass" | "fail" | "expected-defect" | "named-skip" | "deferred";
 
 export interface LaneVerdict {
   readonly caseId: string;
@@ -20,6 +20,12 @@ export function passVerdict(caseId: string, evidence: string): LaneVerdict {
   if (caseId.trim() === "") throw new Error("passVerdict: case id is required");
   if (evidence.trim() === "") throw new Error(`passVerdict(${caseId}): evidence (run id and artifact) is required`);
   return { caseId, kind: "pass", evidence };
+}
+
+export function failVerdict(caseId: string, evidence: string): LaneVerdict {
+  if (caseId.trim() === "") throw new Error("failVerdict: case id is required");
+  if (evidence.trim() === "") throw new Error(`failVerdict(${caseId}): evidence is required`);
+  return { caseId, kind: "fail", evidence };
 }
 
 export function defectVerdict(caseId: string, evidence: string): LaneVerdict {
