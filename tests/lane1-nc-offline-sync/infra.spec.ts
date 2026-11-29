@@ -162,6 +162,8 @@ void describe("lane 1 setup proofs", { concurrency: false }, () => {
   });
 
   void it("login through the Lane 0 route; permission dialogs cleared by id; FAB menu offers Upload files", async () => {
+    // A clean install state: the earlier spec file may have left the app logged in (the first-run screen would be absent).
+    await shell("pm clear com.nextcloud.client");
     driver = await remote({
       hostname: APPIUM.hostname,
       port: APPIUM.port,

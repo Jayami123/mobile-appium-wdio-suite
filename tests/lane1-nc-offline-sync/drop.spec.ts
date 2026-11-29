@@ -161,6 +161,10 @@ void describe("lane 1 mid-transfer drop", { concurrency: false }, () => {
 
   void it("login through the Lane 0 route, the app on All files, dialogs cleared by id", async () => {
     await pushRawGetRequest(repoRoot, "10.0.2.2:8080", "/status.php");
+    // A clean install state (the earlier spec file may have left the app logged in). pm clear removes the storage
+    // grant, so it is granted again before the upload.
+    await shell("pm clear com.nextcloud.client");
+    await shell("appops set com.nextcloud.client MANAGE_EXTERNAL_STORAGE allow");
     driver = await remote({
       hostname: APPIUM.hostname,
       port: APPIUM.port,
