@@ -1,12 +1,12 @@
 # Lane 1 (nc-offline-sync) evidence
 
-All evidence refers to runs on the probe branch (PR #3, chore/2026-11-29-p3-lane1-live-probe). Artifacts are named
-`p3-lane1-probe-roundN-<run id>` and kept 14 days. Probe runs used: 9 of 16 (the owner cap) after round 9 starts.
+Probe evidence refers to runs on the probe branch (draft PR #3, chore/2026-11-29-p3-lane1-live-probe, never merged).
+Probe artifacts are named `p3-lane1-probe-roundN-<run id>`. Probe runs used: 16 of 16 (the owner cap). Lane evidence refers
+to runs on PR #5 (feat/2026-11-29-p3-lane1-nc-offline-sync), artifacts `p3-nc-offline-sync-<run id>`.
 
 ## Base
 
-- origin/main at the start of the extension: eaef73d2acbf47d3fdca27955dc005ec6ad7d615 (merge of PR #1, Lane 0), authored by
-  Jayami Hettigoda <162787205+Jayami123@users.noreply.github.com>.
+- origin/main at the start of the lane: eaef73d (merge of PR #1, Lane 0).
 - Lane 4 (sibling) has a probe branch on origin (chore/2026-11-29-p3-lane4-live-probe) and no merge on main at the time of
   writing. Re-checked before PR A is opened; the rule is to merge main in, never rebase.
 
@@ -16,8 +16,8 @@ All evidence refers to runs on the probe branch (PR #3, chore/2026-11-29-p3-lane
 
 - Proof: a raw GET from the emulator, `toybox nc -w 5 10.0.2.2 8080` with an HTTP/1.0 request file. Ok only for HTTP/1.x 200.
 - Runs: airplane cut fails the GET and recovers in 3.0 to 3.1 s in runs 46195136387, 46196202935, 46196757442,
-  46197332805, 46197957240, 46198567559, 46199144167, 46199668235 and round 9 (46227877940, pending confirmation of its
-  airplane lines).
+  46197332805, 46197957240, 46198567559, 46199144167, 46199668235, 46229551505 and 46231733497 (the lane's own setup proofs
+  repeated the cut in CI, run 46240498087).
 - Rejected: `svc wifi disable` (GET 200 while disabled, run 46195136387). `svc data disable` (route moves eth0 to wlan0,
   GET 200 while disabled; runs 46196202935, 46196757442).
 
@@ -60,7 +60,7 @@ All evidence refers to runs on the probe branch (PR #3, chore/2026-11-29-p3-lane
 - With airplane mode on, the list shows the text "Server not available" (run 46199668235).
 - Long-press on a row opens multi-select (a checkbox per row and "1 selected"), not a context menu (run 46199668235).
 
-## Chunk threshold (source, confirmed by round 9 when its artifact is read)
+## Chunk threshold (source, confirmed by probe runs)
 
 - Source: nextcloud/android-library at tag 2.27.0 (the version pinned by Nextcloud Android 35.1.0, gradle/libs.versions.toml
   androidLibraryVersion = "2.27.0"), file library/src/main/java/com/owncloud/android/lib/resources/files/
@@ -69,17 +69,25 @@ All evidence refers to runs on the probe branch (PR #3, chore/2026-11-29-p3-lane
   max(serverMax, MIN).
 - The app chunks when the file size is larger than chunkSize(...) (Nextcloud Android UploadFileOperation, fork tag 35.1.0,
   lines 692 and 1118).
-- Predicted for a 100,000,000-byte file: Wi-Fi [40960000, 40960000, 18080000]; mobile ten chunks [10240000 x 9, 7840000].
-- Round 9 (run 46227877940) records the observed staging chunk lengths; its probe-results.json names the branch.
+- The server reports `chunked_upload.max_size = 104857600`, so the chunk size is the server maximum (104,857,600 bytes) on
+  Wi-Fi and mobile alike.
+- Confirmed by logcat: a 100,000,000-byte upload logged `normal upload` (run 46227877940, round 9). A 250,000,000-byte upload
+  logged `chunked upload operation will be used` and three chunk PUTs with HTTP 201 of 104,857,600, 104,857,600 and
+  40,284,800 bytes, then `MOVE .file` (runs 46228373586 and 46230187883, rounds 10 and 12).
+- The earlier prediction of 40,960,000-byte chunks was wrong for this server; the source's server-maximum branch applies.
 
-## Gates still open
+## Gates left deferred (probe cap reached)
 
-- Mid-transfer drop (OFF-001, 003, 005): needs an upload in flight and the cut at an observed staging state.
-- 503/500 (OFF-005): the fault proxy is to be built and probed.
-- Offline queue for rename, move and delete (OFF-004, 008): the per-row "More menu" (`content-desc` "More menu") is the
-  likely entry; not yet dumped.
-- Keep-offline (OFF-007): the "Available offline" path is not yet found.
-- Doze resume (OFF-006): deep idle is reproduced; the resume after wake is not yet tested.
+- Offline queue for rename, move and delete (OFF-004, 008): the per-row "More menu" lists Rename, Move or copy and Delete
+  (folder menu), and the app has an "Offline operations" queue. The queued behaviour was never observed, because the rename
+  row was not reached in rounds 11 to 15.
+- Keep-offline (OFF-007): the folder menu's Sync and Sync all items exist, and Sync was tapped (round 15). No server-side
+  outcome was observed.
+- Doze resume (OFF-006): deep idle is reproduced 8 of 8; the resume from idle is not isolated (round 12 ended idle before the
+  restore).
+- 503/500 (OFF-005): the fault proxy is built and unit-tested (15 tests) and was not exercised on the emulator.
+- Throttled link (OFF-003): not measured (gsm shaping inconclusive in round 1).
+- Mid-transfer drop (OFF-001, 002): decided, see the final verdicts below.
 
 ## Weak selectors
 
@@ -95,17 +103,18 @@ All evidence refers to runs on the probe branch (PR #3, chore/2026-11-29-p3-lane
 - Probe-only facts that do not enter the lane: `run-as` is refused (not debuggable), so app-private files are not
   readable; `svc wifi` and `svc data` are rejected as cut primitives.
 
-## Counts (to fill from the logs)
+## Counts
 
-- Lockfile warning ("npm warn reify invalid or damaged lockfile"): not counted yet. The check job prints the grep for it.
-- ensure-harness-dist guard: not counted yet.
+- The lockfile warning ("npm warn reify invalid or damaged lockfile") and the ensure-harness-dist guard were not counted from
+  the logs in this pass. The check job's verbose npm log holds the lockfile grep.
 
-## Timings (to fill from the runs)
+## Timings
 
 - Probe job: round 8 (46199668235) about 4 min 40 s from creation to completion.
-- Lane job: not yet measured.
+- Lane job: green run 46240498087 started 07:59:55 and completed 08:05:48 UTC, about 6 minutes in total. The per-step
+  split was not measured.
 
-## Final verdicts (green CI run 46240498087, head 2c99d46)
+## Final verdicts (green CI run 46240498087, head 2c99d46; confirmed on head 9949173, run 46241212626)
 
 The lane job `p3-nc-offline-sync` passed on this run: the setup proofs exited 0, and the mid-transfer drop exited 0. The artifact `p3-nc-offline-sync-46240498087` holds `verdicts.json`, `drop-proofs.json`, `drop.log` and `infra.log`.
 
@@ -130,3 +139,4 @@ The lane job `p3-nc-offline-sync` passed on this run: the setup proofs exited 0,
 - Run 46234143915: drop passed all eight steps; the job was red on the infrastructure login (fixed later).
 - Runs 46236099316, 46237082907, 46238307943, 46239426061: red; the causes were the account reuse order, the first-run screen covered by the notification prompt, the FAB behind the prompt, and a second deny-button id (`permission_deny_and_dont_ask_again_button`, seen in run 46239426061's `drop/001-no-fab.xml`). All are TEST BUGs (selector and state handling), not product defects.
 - Run 46240498087 (head 2c99d46): green.
+- Run 46241212626 (head 9949173, the evidence-doc commit): the same code, confirming the verdicts.
