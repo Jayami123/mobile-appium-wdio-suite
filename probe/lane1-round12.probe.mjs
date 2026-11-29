@@ -78,6 +78,15 @@ async function step(label, body) {
   }
 }
 
+// newCommandTimeout is 180 s: a WebDriver call every few seconds keeps the session (round 11 lost it at 183 s).
+async function keepAlive() {
+  try {
+    await driver.getPageSource();
+  } catch {
+    note("[keepalive] WebDriver call failed (session may be lost)");
+  }
+}
+
 async function main() {
   const bytes = randomBytes(SIZE);
   const sha = createHash("sha256").update(bytes).digest("hex");
@@ -107,6 +116,10 @@ async function main() {
   sh("am start -n com.nextcloud.client/com.nmc.android.ui.LauncherActivity");
   await sleep(6000);
   await clearPermissionDialogs(driver, log);
+  // Round 11: the app reopened on its last tab (Albums). Move to All files by the nav id seen in round 4.
+  const allFiles = await driver.$('android=new UiSelector().resourceId("com.nextcloud.client:id/nav_all_files")');
+  if (await allFiles.isExisting()) await allFiles.click();
+  await sleep(2000);
 
   const started = await step("upload", () => uploadFromDownload(driver, snap, tapMatching, name, note));
   results.uploadStarted = started === true;
@@ -124,7 +137,10 @@ async function main() {
       const c2 = s.chunks.find((c) => c.name.endsWith("000002"));
       cutReady = c1 !== undefined && c1.len === CHUNK && (c2 === undefined || c2.len < CHUNK);
     }
-    if (!cutReady) await sleep(1000);
+    if (!cutReady) {
+      await keepAlive();
+      await sleep(1000);
+    }
   }
   results.transferId = id ?? null;
   note(`[staging] transfer ${String(id)}; cut ready=${String(cutReady)}`);
@@ -147,6 +163,7 @@ async function main() {
         await snap("cut-5s");
         s5 = true;
       }
+      await keepAlive();
       if (!s20 && Date.now() - tCut >= 20_000) {
         await snap("cut-20s");
         s20 = true;
@@ -167,7 +184,10 @@ async function main() {
       const target = await propfind(davUrl(filesBase, name));
       timeline.push({ phase: "restore", t: Date.now() - t0, id, ...s, targetStatus: target.status });
       if (target.status === 207 || target.status === 200) done = true;
-      else await sleep(2000);
+      else {
+        await keepAlive();
+        await sleep(2000);
+      }
     }
     results.completedAfterRestore = done;
     results.restoreToCompleteMs = done ? Date.now() - tRestore : null;
