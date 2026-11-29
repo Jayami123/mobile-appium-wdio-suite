@@ -45,7 +45,7 @@ export const DOZE_UNFORCE = "cmd deviceidle unforce";
 export function parseDeepState(output: string): "IDLE" | "ACTIVE" {
   const v = output.trim().split(/\s+/).pop() ?? "";
   if (v === "IDLE" || v === "ACTIVE") return v;
-  throw new Error(`parseDeepState: unexpected output`);
+  throw new Error("parseDeepState: unexpected output");
 }
 
 /** The app-standby bucket line from `am get-standby-bucket`, or refuse. */

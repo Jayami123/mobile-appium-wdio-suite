@@ -117,7 +117,7 @@ void describe("lane 4 precondition: UI note reaches the WebDAV root", { concurre
     for (const item of items.filter((i) => i.title.startsWith("l4-"))) {
       await remove(davUrl(root, `${item.id}.md`), auth);
     }
-    const after = await readItems();
-    assert.equal(after.items.filter((i) => i.title.startsWith("l4-")).length, 0, "no lane item may remain on the root");
+    const left = await readItems();
+    assert.equal(left.items.filter((i) => i.title.startsWith("l4-")).length, 0, "no lane item may remain on the root");
   });
 });

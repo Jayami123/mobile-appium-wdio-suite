@@ -59,10 +59,10 @@ export async function createNote(driver: Browser, ev: Evidence, title: string, b
   await (await driver.$(SEL.newNote)).click();
   await sleep(2000);
   await dismissGeolocationPrompt(driver, ev);
-  let fields: Awaited<ReturnType<Browser["$$"]>> = [];
+  let fields: WebdriverIO.Element[] = [];
   const deadline = Date.now() + 20_000;
   while (Date.now() < deadline) {
-    fields = await driver.$$(SEL.editText);
+    fields = Array.from(await driver.$$(SEL.editText));
     if (fields.length >= 2) break;
     await sleep(1000);
   }
