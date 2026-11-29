@@ -42,7 +42,6 @@ SPEC_A=$?
 node --test dist-test/tests/lane1-nc-offline-sync/drop.spec.js > "$ART/drop.log" 2>&1
 SPEC_B=$?
 SPEC=$(( SPEC_A != 0 || SPEC_B != 0 ))
-SPEC=$?
 log "lane1 setup proofs exit=$SPEC_A; mid-transfer drop exit=$SPEC_B"
 
 kill "$APPIUM_PID" 2>/dev/null; wait "$APPIUM_PID" 2>/dev/null
