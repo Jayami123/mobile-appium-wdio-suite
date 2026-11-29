@@ -52,7 +52,7 @@ jobs:
       - name: Export owner and database credentials (masked, in-process)
         run: node scripts/ci/export-credentials.mjs
         timeout-minutes: 1
-      - name: Live probe round 13 (Nextcloud recon, network cut matrix, Doze matrix)
+      - name: Live probe round 14 (Nextcloud recon, network cut matrix, Doze matrix)
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
@@ -77,7 +77,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: p3-lane1-probe-round13-${{ github.run_id }}
+          name: p3-lane1-probe-round14-${{ github.run_id }}
           path: artifacts/
           if-no-files-found: warn
           retention-days: 14
