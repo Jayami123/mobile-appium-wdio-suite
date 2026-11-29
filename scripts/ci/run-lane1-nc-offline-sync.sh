@@ -35,7 +35,7 @@ log "appium status: $(curl -fsS http://127.0.0.1:4723/status >/dev/null 2>&1 && 
 
 npm run build > "$ART/build.log" 2>&1 && npm run test > "$ART/unit.log" 2>&1
 log "unit tests exit=$?"
-node --test dist-test/tests/lane1-nc-offline-sync/infra.spec.js dist-test/tests/lane1-nc-offline-sync/drop.spec.js > "$ART/specs.log" 2>&1
+node --test --test-concurrency=1 dist-test/tests/lane1-nc-offline-sync/infra.spec.js dist-test/tests/lane1-nc-offline-sync/drop.spec.js > "$ART/specs.log" 2>&1
 SPEC=$?
 log "lane1 specs (setup proofs and mid-transfer drop) exit=$SPEC"
 

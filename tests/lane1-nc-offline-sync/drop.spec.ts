@@ -294,6 +294,11 @@ void describe("lane 1 mid-transfer drop", { concurrency: false }, () => {
     if (dropPassed) {
       verdicts.push(passVerdict("P3-NC-OFF-001", `CI run ${RUN_ID}: drop/ oracle (SHA-256, one row, no remnant)`));
       verdicts.push(passVerdict("P3-NC-OFF-002", `CI run ${RUN_ID}: drop/ chunk results 201 in order, one object`));
+    } else {
+      // The run failed before the oracle: the file still needs every case once, and the failure is the job's red result.
+      const failed = `CI run ${RUN_ID}: drop did not reach the oracle; see the failing assertion in specs.log and drop/`;
+      verdicts.push(deferredVerdict("P3-NC-OFF-001", "mid-transfer drop not passed in this CI run", failed));
+      verdicts.push(deferredVerdict("P3-NC-OFF-002", "chunked resume not passed in this CI run", failed));
     }
     const probe = "probe runs 46228373586 (chunk threshold), 46230187883 (cut, resume, round 12)";
     verdicts.push(
