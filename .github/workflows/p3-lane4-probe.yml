@@ -58,7 +58,7 @@ jobs:
       - name: Emulator probe round 1
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
-          PROBE_ROUND: "1"
+          PROBE_ROUND: "2"
         with:
           api-level: 34
           arch: x86_64
@@ -82,7 +82,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: p3-lane4-probe-round1-${{ github.run_id }}
+          name: p3-lane4-probe-round2-${{ github.run_id }}
           path: artifacts/
           if-no-files-found: warn
           retention-days: 14
