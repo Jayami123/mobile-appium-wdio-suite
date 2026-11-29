@@ -95,7 +95,7 @@ void describe("lane 4 precondition: UI note reaches the WebDAV root", { concurre
   });
 
   void it("creates a note through the UI, syncs, and the server item parses as this note", async () => {
-    await createNote(driver as Browser, ev, title, `${marker}`);
+    await createNote(driver as Browser, ev, title, marker);
     await clearLogcat();
     const tapped = await tapSynchronize(driver as Browser, ev);
     const items = await awaitMarker(180_000);
@@ -104,7 +104,7 @@ void describe("lane 4 precondition: UI note reaches the WebDAV root", { concurre
     assert.equal(distinctIdsWithMarker(items, marker), 1, "exactly one note must carry the marker");
     const note = items.find((i) => i.title === title);
     assert.ok(note !== undefined, "the server item must parse with the created title");
-    assert.equal(note?.kind, "note");
+    assert.equal(note.kind, "note");
     assert.ok(log.started, "the logcat must show the sync starting");
     assert.notEqual(syncTerminalState(log), "running", "the sync must reach a terminal state");
     ev.log(`setup: tapped at ${String(tapped)}, idle after ${String(idle)} ms, terminal ${syncTerminalState(log)}`);

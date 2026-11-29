@@ -36,12 +36,14 @@ export class JopSyncFaultProxy {
 
   /** Starts listening. Port 0 picks a free port; the bound port is returned. */
   start(port: number): Promise<number> {
-    this.server = createServer((req, res) => this.handle(req, res));
+    this.server = createServer((req, res) => {
+      this.handle(req, res);
+    });
     return new Promise((resolve, reject) => {
       this.server?.once("error", reject);
       this.server?.listen(port, "127.0.0.1", () => {
         const address = this.server?.address();
-        if (address === null || address === undefined || typeof address === "string") reject(new Error("proxy: no port"));
+        if (address === null || typeof address === "string") reject(new Error("proxy: no port"));
         else resolve(address.port);
       });
     });
@@ -49,8 +51,13 @@ export class JopSyncFaultProxy {
 
   stop(): Promise<void> {
     return new Promise((resolve) => {
-      if (this.server === undefined) return resolve();
-      this.server.close(() => resolve());
+      if (this.server === undefined) {
+        resolve();
+        return;
+      }
+      this.server.close(() => {
+        resolve();
+      });
     });
   }
 
