@@ -104,3 +104,29 @@ All evidence refers to runs on the probe branch (PR #3, chore/2026-11-29-p3-lane
 
 - Probe job: round 8 (46199668235) about 4 min 40 s from creation to completion.
 - Lane job: not yet measured.
+
+## Final verdicts (green CI run 46240498087, head 2c99d46)
+
+The lane job `p3-nc-offline-sync` passed on this run: the setup proofs exited 0, and the mid-transfer drop exited 0. The artifact `p3-nc-offline-sync-46240498087` holds `verdicts.json`, `drop-proofs.json`, `drop.log` and `infra.log`.
+
+| Case          | Verdict  | Evidence                                                                                                                                            |
+| ------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P3-NC-OFF-001 | pass     | CI run 46240498087, `drop/` oracle: one intact 250,000,000-byte object, SHA-256 match, one filecache row, no zero-length remnant.                   |
+| P3-NC-OFF-002 | pass     | CI run 46240498087, `drop/`: chunks of 104,857,600, 104,857,600 and 40,284,800 bytes, each HTTP 201 in order; the transfer directory is gone (404). |
+| P3-NC-OFF-003 | deferred | Throttled link not measured: gsm shaping was inconclusive in probe round 1; no probe runs left. Probe runs 46228373586, 46230187883.                |
+| P3-NC-OFF-004 | deferred | Offline rename, move and delete: the queued behaviour was never reached (rounds 11 to 15). Probe runs 46229551505, 46231733497, 46232390396.        |
+| P3-NC-OFF-005 | deferred | 503/500 route: the fault proxy is built and unit-tested (15 tests), not exercised on the emulator.                                                  |
+| P3-NC-OFF-006 | deferred | Doze: deep idle reproduced 8 of 8; resume from idle not isolated (round 12 ended idle before the restore). Probe run 46230187883.                   |
+| P3-NC-OFF-007 | deferred | Keep-offline: the folder menu's Sync item exists; no server-side outcome observed. Probe runs 46231733497, 46232390396.                             |
+| P3-NC-OFF-008 | deferred | Server delete with a queued offline rename: not reached. Probe runs 46229551505, 46231733497, 46232390396.                                          |
+
+### Deviations (owner accepted)
+
+- **Deferred kind.** The plan's verdicts are pass, expectedDefect and namedSkip. `deferred` is an extra kind for the owner's DONE-WITH-DEFERRALS exit: the probe cap was reached with these gates still open. Each deferred entry carries its reason and probe evidence.
+- **Root-level file name.** The drop file is uploaded at the server root as `lane1-drop-<hex>` (no extension), not in a `lane1-<case>-<hex>` folder. The name matches the lane's sweep pattern, so the final sweep removes any survivor. The upload goes through the local browser from the root, so a per-case folder would need extra navigation that the probes did not exercise.
+
+### CI history for the drop (for the record)
+
+- Run 46234143915: drop passed all eight steps; the job was red on the infrastructure login (fixed later).
+- Runs 46236099316, 46237082907, 46238307943, 46239426061: red; the causes were the account reuse order, the first-run screen covered by the notification prompt, the FAB behind the prompt, and a second deny-button id (`permission_deny_and_dont_ask_again_button`, seen in run 46239426061's `drop/001-no-fab.xml`). All are TEST BUGs (selector and state handling), not product defects.
+- Run 46240498087 (head 2c99d46): green.
