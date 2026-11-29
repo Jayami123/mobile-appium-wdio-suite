@@ -31,7 +31,11 @@ export const STORAGE_DONT_ASK_ID = "android:id/button3";
 export const STORAGE_MEDIA_READ_ONLY_ID = "com.nextcloud.client:id/mediaReadOnly";
 export const STORAGE_ALL_FILES_ID = "com.nextcloud.client:id/allFilesAccess";
 
-const PERMISSION_DENY_IDS = [NOTIFICATION_DENY_ID, STORAGE_DONT_ASK_ID] as const;
+/** The notification prompt has a second deny button on some launches (run 46239426061, drop/001-no-fab.xml). */
+export const NOTIFICATION_DENY_AND_DONT_ASK_ID =
+  "com.android.permissioncontroller:id/permission_deny_and_dont_ask_again_button";
+
+const PERMISSION_DENY_IDS = [NOTIFICATION_DENY_ID, NOTIFICATION_DENY_AND_DONT_ASK_ID, STORAGE_DONT_ASK_ID] as const;
 
 function byResourceId(id: string): string {
   return `android=new UiSelector().resourceId("${id}")`;
