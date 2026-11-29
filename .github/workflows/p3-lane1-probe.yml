@@ -15,7 +15,7 @@ jobs:
   p3-lane1-probe:
     name: p3-lane1-probe
     runs-on: ubuntu-latest
-    # Step caps sum to 31 minutes; margin 14 minutes.
+    # Step caps sum to 33 minutes; margin 12 minutes.
     timeout-minutes: 45
     steps:
       - name: Checkout
@@ -52,7 +52,7 @@ jobs:
       - name: Export owner and database credentials (masked, in-process)
         run: node scripts/ci/export-credentials.mjs
         timeout-minutes: 1
-      - name: Live probe round 8 (Nextcloud recon, network cut matrix, Doze matrix)
+      - name: Live probe round 9 (Nextcloud recon, network cut matrix, Doze matrix)
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
@@ -64,7 +64,7 @@ jobs:
           emulator-boot-timeout: 300
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash probe/run-lane1-probe.sh
-        timeout-minutes: 12
+        timeout-minutes: 14
       - name: Harness down (always)
         if: always()
         run: npm run harness:down
@@ -77,7 +77,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: p3-lane1-probe-round8-${{ github.run_id }}
+          name: p3-lane1-probe-round9-${{ github.run_id }}
           path: artifacts/
           if-no-files-found: warn
           retention-days: 14
