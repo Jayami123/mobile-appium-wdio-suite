@@ -198,6 +198,8 @@ void describe("lane 1 mid-transfer drop", { concurrency: false }, () => {
     const deadline = Date.now() + 30_000;
     let fabOn = false;
     while (Date.now() < deadline && !fabOn) {
+      // The notification prompt re-appears after the reused session restarts the app (run 46238307943): clear it here.
+      await dismissPermissionDialogs(driver, ev);
       const allFiles = await driver.$('android=new UiSelector().resourceId("com.nextcloud.client:id/nav_all_files")');
       if (await allFiles.isExisting()) await allFiles.click();
       await scrollToTop();
