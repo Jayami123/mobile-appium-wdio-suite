@@ -1,12 +1,6 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import {
-  distinctIdsWithMarker,
-  itemsWithMarker,
-  JopItemError,
-  parseJopItem,
-  propfindNames,
-} from "./jop-sync-items.js";
+import { distinctIdsWithMarker, itemsWithMarker, JopItemError, parseJopItem, propfindNames } from "./jop-sync-items.js";
 
 const ID = "0eb9650faca94705b2fc92206a92af15";
 const FILE = `${ID}.md`;
@@ -55,12 +49,18 @@ void describe("parseJopItem", () => {
 
   void it("rejects a truncated item with no metadata block", () => {
     const text = `T\n\nonly a body with no metadata at all\n`;
-    assert.throws(() => parseJopItem(FILE, text), (e: unknown) => e instanceof JopItemError && e.reason === "truncated");
+    assert.throws(
+      () => parseJopItem(FILE, text),
+      (e: unknown) => e instanceof JopItemError && e.reason === "truncated",
+    );
   });
 
   void it("rejects an item cut off inside the metadata (no updated_time)", () => {
     const text = `T\n\nbody\n\nid: ${ID}\ntype_: 1\n`;
-    assert.throws(() => parseJopItem(FILE, text), (e: unknown) => e instanceof JopItemError && e.reason === "truncated");
+    assert.throws(
+      () => parseJopItem(FILE, text),
+      (e: unknown) => e instanceof JopItemError && e.reason === "truncated",
+    );
   });
 
   void it("rejects an id that does not match the file name", () => {
@@ -71,15 +71,24 @@ void describe("parseJopItem", () => {
   });
 
   void it("rejects a file name that is not <32 hex>.md", () => {
-    assert.throws(() => parseJopItem("info.json", note()), (e: unknown) => e instanceof JopItemError && e.reason === "malformed");
+    assert.throws(
+      () => parseJopItem("info.json", note()),
+      (e: unknown) => e instanceof JopItemError && e.reason === "malformed",
+    );
   });
 
   void it("rejects an unknown type_ code instead of guessing", () => {
-    assert.throws(() => parseJopItem(FILE, note({ type_: "9" })), (e: unknown) => e instanceof JopItemError && e.reason === "unknown-type");
+    assert.throws(
+      () => parseJopItem(FILE, note({ type_: "9" })),
+      (e: unknown) => e instanceof JopItemError && e.reason === "unknown-type",
+    );
   });
 
   void it("rejects an empty title line", () => {
-    assert.throws(() => parseJopItem(FILE, `\n\nbody\n\n${note().split("\n").slice(5).join("\n")}`), (e: unknown) => e instanceof JopItemError);
+    assert.throws(
+      () => parseJopItem(FILE, `\n\nbody\n\n${note().split("\n").slice(5).join("\n")}`),
+      (e: unknown) => e instanceof JopItemError,
+    );
   });
 });
 

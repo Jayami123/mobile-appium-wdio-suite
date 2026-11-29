@@ -38,7 +38,10 @@ void describe("guest status probe", () => {
   });
 
   void it("reports an injected 503 as reachable with status 503 (the proxy answered)", () => {
-    assert.deepEqual(parseGuestStatus("HTTP/1.1 503 Service Unavailable\r\n\r\nEXIT=0\n"), { reachable: true, httpStatus: 503 });
+    assert.deepEqual(parseGuestStatus("HTTP/1.1 503 Service Unavailable\r\n\r\nEXIT=0\n"), {
+      reachable: true,
+      httpStatus: 503,
+    });
   });
 });
 

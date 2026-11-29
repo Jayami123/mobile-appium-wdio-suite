@@ -90,7 +90,10 @@ export function propfindNames(multistatusXml: string): string[] {
   const names: string[] = [];
   for (const m of multistatusXml.matchAll(/<d:href>([^<]+)<\/d:href>/g)) {
     const href = decodeURIComponent(m[1] ?? "");
-    const name = href.split("/").filter((s) => s !== "").pop();
+    const name = href
+      .split("/")
+      .filter((s) => s !== "")
+      .pop();
     if (name !== undefined && name !== "") names.push(name);
   }
   return names;

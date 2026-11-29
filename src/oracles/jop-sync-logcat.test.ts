@@ -4,7 +4,8 @@ import { parseSyncLog, syncTerminalState } from "./jop-sync-logcat.js";
 
 void describe("parseSyncLog", () => {
   void it("sees a clean sync: started, finished, no network error", () => {
-    const log = "I ReactNativeJS: 'Sync: starting: Starting'\nI ReactNativeJS: 'Sync: finished: Synchronisation finished'\n";
+    const log =
+      "I ReactNativeJS: 'Sync: starting: Starting'\nI ReactNativeJS: 'Sync: finished: Synchronisation finished'\n";
     assert.deepEqual(parseSyncLog(log), { started: true, finished: true, networkError: false, scheduledStarts: 0 });
     assert.equal(syncTerminalState(parseSyncLog(log)), "finished");
   });

@@ -9,7 +9,9 @@ let upstream: Server;
 let proxy: JopSyncFaultProxy;
 let proxyPort = 0;
 
-function fetchStatus(port: number): Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: string }> {
+function fetchStatus(
+  port: number,
+): Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: string }> {
   return new Promise((resolve, reject) => {
     get({ host: "127.0.0.1", port, path: "/status.php" }, (res) => {
       let body = "";

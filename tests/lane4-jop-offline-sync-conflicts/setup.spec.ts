@@ -20,7 +20,15 @@ import {
   propfindNames,
   type JopItem,
 } from "../../src/oracles/jop-sync-items.js";
-import { basicAuthorization, davUrl, get, ownerFilesBase, propfindDepth1, remove, OWNER_USER } from "../../src/oracles/webdav.js";
+import {
+  basicAuthorization,
+  davUrl,
+  get,
+  ownerFilesBase,
+  propfindDepth1,
+  remove,
+  OWNER_USER,
+} from "../../src/oracles/webdav.js";
 import { parseSyncLog, syncTerminalState } from "../../src/oracles/jop-sync-logcat.js";
 import { dumpLogcat, clearLogcat } from "../../src/oracles/adb.js";
 import { APPIUM, JOPLIN_APP, sessionCapabilities } from "../../wdio.conf.js";
