@@ -172,6 +172,8 @@ void describe("lane 1 mid-transfer drop", { concurrency: false }, () => {
       logLevel: "warn",
       capabilities: sessionCapabilities(NEXTCLOUD_APP),
     });
+    // After a data reset the notification prompt covers the first-run screen (run 46235163733): clear it first.
+    await dismissPermissionDialogs(driver, ev);
     await openLoginFromFirstRun(driver, ev);
     await enterServerAddress(driver, ev, "http://10.0.2.2:8080");
     await startLoginFlowInWebView(driver, ev);
