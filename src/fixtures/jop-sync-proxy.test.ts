@@ -30,7 +30,7 @@ function fetchStatus(
  * Sends one PUT through the proxy. Resolves with the status code, or "no-response" if nothing comes back within the wait
  * (a held request). A held client socket is destroyed after the wait, so a held request never keeps a test open.
  */
-function put(path: string, body: string, waitMs: number): Promise<number | "no-response"> {
+function put(path: string, body: string, waitMs: number): Promise<number | "no-response" | "reset"> {
   return new Promise((resolve) => {
     const req = httpRequest({ host: "127.0.0.1", port: proxyPort, path, method: "PUT" }, (res) => {
       res.resume();
@@ -39,7 +39,7 @@ function put(path: string, body: string, waitMs: number): Promise<number | "no-r
       });
     });
     req.on("error", () => {
-      resolve("no-response");
+      resolve("reset");
     });
     req.setTimeout(waitMs, () => {
       req.destroy();
@@ -50,6 +50,7 @@ function put(path: string, body: string, waitMs: number): Promise<number | "no-r
 }
 
 const NOTE_TITLE = "l4-sync2-unit";
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 before(async () => {
   upstream = createServer((req, res) => {
@@ -163,6 +164,16 @@ void describe("JopSyncFaultProxy", () => {
       201,
       "after one hold, the next matching PUT must pass",
     );
+  });
+
+  void it("dropHeld resets the held connection: the client sees a socket error, never a response", async () => {
+    proxy.setMode("pass");
+    proxy.armHoldFirstMdPut(NOTE_TITLE);
+    const pending = put("/remote.php/dav/files/qa-owner/Joplin/eeee.md", `${NOTE_TITLE}\n\nbody`, 5000);
+    await sleep(300);
+    proxy.dropHeld();
+    assert.equal(await pending, "reset", "a dropped hold must reset the connection, as a real network drop would");
+    assert.equal(proxy.isHeld(), false);
   });
 
   void it("drops a held request without a response and records it", async () => {

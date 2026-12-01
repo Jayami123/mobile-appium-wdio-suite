@@ -19,6 +19,7 @@ import {
   type JopItem,
 } from "../../src/oracles/jop-sync-items.js";
 import { airplaneCommand } from "../../src/oracles/jop-sync-network.js";
+import { type IntervalChoice, postRestoreWaitMs } from "../../src/oracles/jop-sync-interval.js";
 import {
   basicAuthorization,
   davUrl,
@@ -31,6 +32,7 @@ import {
   createNote,
   ensureMain,
   ensureWebDavTarget,
+  setShortestSyncInterval,
   noteListShowing,
   openSyncStatus,
   tapSynchronize,
@@ -72,6 +74,7 @@ const HOLD_DEADLINE_MS = 60_000;
 const proxy = new JopSyncFaultProxy(8080);
 const timeline: Record<string, string> = {};
 let driver: Browser | undefined;
+let interval: IntervalChoice | undefined;
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const mark = (key: string): void => {
@@ -230,6 +233,7 @@ void describe("SYNC-002 mid-sync network drop, then restore", { concurrency: fal
     driver = await openSession();
     await waitForNoteList(driver, ev);
     await ensureWebDavTarget(driver, ev);
+    interval = await setShortestSyncInterval(driver, ev);
     await fillWebDavSettings(driver, ev, PROXY_TARGET, OWNER_USER, secrets.ownerPassword);
     await saveAndVerify(driver, ev, PROXY_TARGET, OWNER_USER);
     await ensureMain(driver, ev);
@@ -261,6 +265,8 @@ void describe("SYNC-002 mid-sync network drop, then restore", { concurrency: fal
       mark("held");
       mark("cutStart");
       await shell(airplaneCommand(true));
+      proxy.dropHeld();
+      mark("dropped");
       ev.log(`cut: airplane mode enabled while the note upload is held (${String(proxy.heldPath())})`);
       await sleep(30000);
     } finally {
@@ -280,12 +286,21 @@ void describe("SYNC-002 mid-sync network drop, then restore", { concurrency: fal
       armedAt,
       cutStart,
       restore: timeline.restore ?? null,
+      droppedAt: timeline.dropped ?? null,
       firstMdPutCompletedBeforeCut: completed.length > 0,
       completedLines: completed,
     };
     writeFileSync(join(specDir, "cut-proof.json"), `${JSON.stringify(proof, null, 2)}\n`, "utf8");
 
-    const copies = await awaitNote(240000);
+    if (interval === undefined) {
+      throw new Error("precondition: the sync interval was not set in before");
+    }
+
+    const waitMs = postRestoreWaitMs(interval);
+
+    writeFileSync(join(specDir, "sync-interval.json"), `${JSON.stringify({ ...interval, waitMs }, null, 2)}\n`, "utf8");
+
+    const copies = await awaitNote(waitMs);
     mark("waitEnd");
     await captureSafe("wait-end", d);
 
