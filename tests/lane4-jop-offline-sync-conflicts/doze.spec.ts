@@ -149,6 +149,14 @@ void describe("SYNC-009 queued note lands after deep idle and relaunch", { concu
     assert.equal(copies, 1, "exactly one note item must carry the marker after the relaunch");
     assert.equal(onServer.length, 1, "the queued note must be on the server once, under its own title");
     ev.log(`doze: note items with marker after relaunch = ${String(copies)}`);
+    const check = await openSession();
+    try {
+      await waitForNoteList(check, ev);
+    } catch (e) {
+      throw new Error("screen leak: note list not showing at the end of the spec", { cause: e });
+    } finally {
+      await check.deleteSession().catch(() => undefined);
+    }
     writeOutcome("pass", `GitHub run ${runRef}: queued note on the server once after deep idle and relaunch`);
   });
 

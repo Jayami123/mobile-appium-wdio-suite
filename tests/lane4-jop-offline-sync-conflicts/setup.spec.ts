@@ -8,6 +8,7 @@ import { readHarnessSecrets } from "../../src/fixtures/harness-secrets.js";
 import { laneBodyMarker, laneTitle } from "../../src/fixtures/jop-sync-titles.js";
 import {
   createNote,
+  noteListShowing,
   tapSynchronize,
   waitForNoteList,
   waitIdleDrawer,
@@ -121,6 +122,11 @@ void describe("lane 4 precondition: UI note reaches the WebDAV root", { concurre
     assert.equal(note.kind, "note");
     assert.ok(log.started, "the logcat must show the sync starting");
     assert.notEqual(syncTerminalState(log), "running", "the sync must reach a terminal state");
+    assert.equal(
+      await noteListShowing(driver as Browser),
+      true,
+      "screen leak: the note list must be showing at the end of the spec",
+    );
     ev.log(`setup: tapped at ${String(tapped)}, idle after ${String(idle)} ms, terminal ${syncTerminalState(log)}`);
   });
 

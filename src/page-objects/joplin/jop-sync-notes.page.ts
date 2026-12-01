@@ -26,6 +26,11 @@ const SEL = {
 const MAIN_MARKER = 'content-desc="Add new"';
 const GEO_PROMPT = "Save geolocation?";
 
+/** True when the note list (the Add new control) is the screen in front. Used for the end-of-spec screen check. */
+export async function noteListShowing(driver: Browser): Promise<boolean> {
+  return (await driver.getPageSource()).includes(MAIN_MARKER);
+}
+
 /**
  * Precondition for every spec: wait for the note list before any other step (probe rounds 8 to 10 waited up to 120 s).
  * No back presses here: if the list does not appear, the screen is saved and the failure names what was on screen.

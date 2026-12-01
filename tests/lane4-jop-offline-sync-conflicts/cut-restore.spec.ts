@@ -29,6 +29,8 @@ import {
 } from "../../src/oracles/webdav.js";
 import {
   createNote,
+  ensureMain,
+  noteListShowing,
   openSyncStatus,
   tapSynchronize,
   waitForNoteList,
@@ -40,12 +42,13 @@ import { APPIUM, JOPLIN_APP, sessionCapabilities } from "../../wdio.conf.js";
  * SYNC-002: a mid-sync network drop, then restore. Probe rounds 3 to 6 and 9 observed the drop in several ways: a
  * "Network request failed" line about 21 to 22 s after the cut (rounds 3 and 4), a silent stall that finished after restore
  * (round 5, and the 1.0 s cut of round 6), and a 60 s timeout during the cut with the note on the server 6.6 s after restore
- * (round 9). CI run 46665440512 failed the assertion below: no note item on the server 240 s after restore.
+ * (round 9). CI run 46665440512 failed the assertion below: no note item on the server 240 s after restore. CI run 46669298485
+ * showed that the sync target was new when the cut hit (no info.json on the root), so this spec now warms the target first.
  *
- * The assertions are unchanged from the case definition. Diagnostic evidence is written on every run, pass or fail:
- * the whole-spec logcat, a sync-log excerpt, the proxy's request log, a timeline, page dumps after restore and at the end of
- * the wait, and the Joplin sync status screen. Joplin's WebDAV target goes through the probe proxy on 127.0.0.1:18080
- * (pass-through, no fault injected) so every WebDAV request is recorded with its status and time.
+ * The SYNC-002 assertions and the 240 s window are unchanged. The warm-up sync is a precondition: its failures are reported
+ * with the prefix "precondition:" and are not SYNC-002 results. Evidence is written on every run: the whole-spec logcat, a
+ * sync-log excerpt, the proxy's request log, a timeline, dumps after restore and at the end of the wait, and the sync status
+ * screen. Joplin's WebDAV target goes through the probe proxy on 127.0.0.1:18080 (pass-through, no fault injected).
  */
 
 const repoRoot = process.cwd();
@@ -62,6 +65,7 @@ const hex = randomBytes(4).toString("hex");
 const title = laneTitle("sync2", hex);
 const marker = laneBodyMarker("sync2", hex);
 const runRef = process.env.GITHUB_RUN_ID ?? "local-run";
+const WARMUP_DEADLINE_MS = 180_000;
 
 const proxy = new JopSyncFaultProxy(8080);
 const timeline: Record<string, string> = {};
@@ -110,6 +114,41 @@ async function awaitNote(deadlineMs: number): Promise<number> {
   }
 }
 
+/**
+ * Precondition: one sync with the link up. The sync target is new on a fresh root, so this is the sync that sets it up.
+ * Three checks, each failing with the prefix "precondition:".
+ */
+async function warmUpSyncTarget(d: Browser): Promise<void> {
+  await shell(airplaneCommand(false));
+  await sleep(4000);
+  await clearLogcat();
+  mark("warmupTap");
+  await tapSynchronize(d, ev);
+  const start = Date.now();
+  let finished = false;
+  let networkError = false;
+  while (Date.now() - start < WARMUP_DEADLINE_MS) {
+    const log = (await dumpLogcat()).toString("utf8");
+    finished = /Sync: finished/.test(log);
+    networkError = /Network request failed/.test(log);
+    if (finished) break;
+    await sleep(2000);
+  }
+  mark("warmupEnd");
+  const info = await get(`http://127.0.0.1:${String(PROXY_PORT)}/remote.php/dav/files/qa-owner/Joplin/info.json`, auth);
+  ev.log(
+    `warm-up: info.json via proxy status=${String(info.status)} finished=${String(finished)} networkError=${String(networkError)}`,
+  );
+  assert.equal(info.status, 200, "precondition: info.json must return 200 through the proxy after the warm-up sync");
+  assert.equal(finished, true, "precondition: the warm-up sync must log Sync: finished");
+  assert.equal(networkError, false, "precondition: the warm-up sync must not log Network request failed");
+}
+
+function writeOutcome(verdict: "pass" | "fail", evidence: string): void {
+  mkdirSync(specDir, { recursive: true });
+  writeFileSync(join(specDir, "outcome.json"), `${JSON.stringify({ verdict, evidence }, null, 2)}\n`, "utf8");
+}
+
 /** Saves a page dump and a screenshot without letting an evidence failure mask the assertion that matters. */
 async function captureSafe(label: string, d: Browser): Promise<void> {
   try {
@@ -119,7 +158,10 @@ async function captureSafe(label: string, d: Browser): Promise<void> {
   }
 }
 
-/** Writes the evidence files for this run. Runs in a finally block, so it is written on every outcome. */
+/**
+ * Writes the evidence files for this run, then returns the app to the note list (bounded) so no later spec starts on the
+ * sync status screen. Runs in a finally block, so it is written on every outcome.
+ */
 async function writeEvidence(d: Browser): Promise<void> {
   try {
     await openSyncStatus(d, ev);
@@ -137,22 +179,20 @@ async function writeEvidence(d: Browser): Promise<void> {
   );
   writeFileSync(
     join(specDir, "proxy-requests.txt"),
-    proxy
+    `${proxy
       .lines()
       .map((l) => `${l.at} ${l.method} ${l.path} ${l.outcome}`)
-      .join("\n") + "\n",
+      .join("\n")}\n`,
     "utf8",
   );
-  writeFileSync(
-    join(specDir, "timeline.json"),
-    `${JSON.stringify({ ...timeline, logcatLines: scrubbed.length }, null, 2)}\n`,
-    "utf8",
-  );
-}
-
-function writeOutcome(verdict: "pass" | "fail", evidence: string): void {
-  mkdirSync(specDir, { recursive: true });
-  writeFileSync(join(specDir, "outcome.json"), `${JSON.stringify({ verdict, evidence }, null, 2)}\n`, "utf8");
+  try {
+    await ensureMain(d, ev);
+    mark("backToNoteList");
+  } catch (e) {
+    timeline.backToNoteListError = e instanceof Error ? e.message : String(e);
+  }
+  timeline.logcatLines = String(scrubbed.length);
+  writeFileSync(join(specDir, "timeline.json"), `${JSON.stringify(timeline, null, 2)}\n`, "utf8");
 }
 
 void describe("SYNC-002 mid-sync network drop, then restore", { concurrency: false }, () => {
@@ -169,6 +209,7 @@ void describe("SYNC-002 mid-sync network drop, then restore", { concurrency: fal
     const d = driver as Browser;
     await clearLogcat();
     mark("specStart");
+    await warmUpSyncTarget(d);
     try {
       // The note is created with the link down, so it can only reach the server through the sync under test.
       await shell(airplaneCommand(true));
@@ -197,6 +238,7 @@ void describe("SYNC-002 mid-sync network drop, then restore", { concurrency: fal
     mark("waitEnd");
     await captureSafe("wait-end", d);
 
+    let leak: boolean;
     try {
       const items = await readItems();
       const onServer = notesOnly(items).filter((i) => i.title === title || i.body.includes(marker));
@@ -213,6 +255,11 @@ void describe("SYNC-002 mid-sync network drop, then restore", { concurrency: fal
       throw e;
     } finally {
       await writeEvidence(d);
+      leak = !(await noteListShowing(d));
+    }
+    if (leak) {
+      writeOutcome("fail", `GitHub run ${runRef}: screen leak: the note list is not showing at the end of the spec`);
+      throw new Error("screen leak: the note list is not showing at the end of the spec");
     }
   });
 
