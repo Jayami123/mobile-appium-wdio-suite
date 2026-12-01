@@ -6,6 +6,7 @@ import { after, before, describe, it } from "node:test";
 import { remote, type Browser } from "webdriverio";
 import { Evidence } from "../../src/fixtures/evidence.js";
 import { readHarnessSecrets } from "../../src/fixtures/harness-secrets.js";
+import { JopSyncFaultProxy } from "../../src/fixtures/jop-sync-proxy.js";
 import { laneBodyMarker, laneTitle } from "../../src/fixtures/jop-sync-titles.js";
 import { writeFragment } from "../../src/oracles/jop-sync-cases.js";
 import { clearLogcat, dumpLogcat, shell } from "../../src/oracles/adb.js";
@@ -18,7 +19,6 @@ import {
   type JopItem,
 } from "../../src/oracles/jop-sync-items.js";
 import { airplaneCommand } from "../../src/oracles/jop-sync-network.js";
-import { parseSyncLog } from "../../src/oracles/jop-sync-logcat.js";
 import {
   basicAuthorization,
   davUrl,
@@ -27,22 +27,25 @@ import {
   propfindDepth1,
   OWNER_USER,
 } from "../../src/oracles/webdav.js";
-import { createNote, tapSynchronize } from "../../src/page-objects/joplin/jop-sync-notes.page.js";
 import {
-  fillWebDavSettings,
-  JOPLIN_WEBDAV_URL_FROM_EMULATOR,
-  saveAndVerify,
-  selectWebDav,
-} from "../../src/page-objects/joplin/webdav-settings.page.js";
+  createNote,
+  openSyncStatus,
+  tapSynchronize,
+  waitForNoteList,
+} from "../../src/page-objects/joplin/jop-sync-notes.page.js";
+import { fillWebDavSettings, saveAndVerify, selectWebDav } from "../../src/page-objects/joplin/webdav-settings.page.js";
 import { APPIUM, JOPLIN_APP, sessionCapabilities } from "../../wdio.conf.js";
 
 /**
  * SYNC-002: a mid-sync network drop, then restore. Probe rounds 3 to 6 and 9 observed the drop in several ways: a
- * "Network request failed" line about 21 to 22 s after the cut (rounds 3 and 4), a silent stall that finished after
- * restore (round 5, and the 1.0 s cut of round 6), and a 60 s timeout during the cut with the note on the server 6.6 s
- * after restore (round 9). This spec does not assert which of those happens. It asserts what every observation agrees on:
- * the note the sync carries reaches the server exactly once after restore (counted over
- * note items only, never revisions), and the note is still on the device. The error line is recorded, not asserted.
+ * "Network request failed" line about 21 to 22 s after the cut (rounds 3 and 4), a silent stall that finished after restore
+ * (round 5, and the 1.0 s cut of round 6), and a 60 s timeout during the cut with the note on the server 6.6 s after restore
+ * (round 9). CI run 46665440512 failed the assertion below: no note item on the server 240 s after restore.
+ *
+ * The assertions are unchanged from the case definition. Diagnostic evidence is written on every run, pass or fail:
+ * the whole-spec logcat, a sync-log excerpt, the proxy's request log, a timeline, page dumps after restore and at the end of
+ * the wait, and the Joplin sync status screen. Joplin's WebDAV target goes through the probe proxy on 127.0.0.1:18080
+ * (pass-through, no fault injected) so every WebDAV request is recorded with its status and time.
  */
 
 const repoRoot = process.cwd();
@@ -53,14 +56,21 @@ const fragmentsDir = join(artifactsDir, "fragments");
 const secrets = readHarnessSecrets(repoRoot);
 const auth = basicAuthorization(OWNER_USER, secrets.ownerPassword);
 const root = davUrl(ownerFilesBase("http://127.0.0.1:8080"), "Joplin");
+const PROXY_PORT = 18080;
+const PROXY_TARGET = `http://10.0.2.2:${String(PROXY_PORT)}/remote.php/dav/files/qa-owner/Joplin`;
 const hex = randomBytes(4).toString("hex");
 const title = laneTitle("sync2", hex);
 const marker = laneBodyMarker("sync2", hex);
 const runRef = process.env.GITHUB_RUN_ID ?? "local-run";
 
+const proxy = new JopSyncFaultProxy(8080);
+const timeline: Record<string, string> = {};
 let driver: Browser | undefined;
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+const mark = (key: string): void => {
+  timeline[key] = new Date().toISOString();
+};
 
 async function openSession(): Promise<Browser> {
   return remote({
@@ -100,6 +110,46 @@ async function awaitNote(deadlineMs: number): Promise<number> {
   }
 }
 
+/** Saves a page dump and a screenshot without letting an evidence failure mask the assertion that matters. */
+async function captureSafe(label: string, d: Browser): Promise<void> {
+  try {
+    await ev.capture(label, await d.getPageSource());
+  } catch (e) {
+    ev.log(`capture ${label} failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/** Writes the evidence files for this run. Runs in a finally block, so it is written on every outcome. */
+async function writeEvidence(d: Browser): Promise<void> {
+  try {
+    await openSyncStatus(d, ev);
+    mark("statusScreen");
+  } catch (e) {
+    timeline.statusScreenError = e instanceof Error ? e.message : String(e);
+  }
+  const lines = (await dumpLogcat()).toString("utf8").split("\n");
+  const scrubbed = lines.filter((l) => !/password|token|secret|authorization/i.test(l));
+  writeFileSync(join(specDir, "logcat-full.txt"), scrubbed.join("\n"), "utf8");
+  writeFileSync(
+    join(specDir, "sync-log-excerpt.txt"),
+    scrubbed.filter((l) => /Sync|Synchroniz|Network request|scheduled sync|Revision|Cancel/.test(l)).join("\n"),
+    "utf8",
+  );
+  writeFileSync(
+    join(specDir, "proxy-requests.txt"),
+    proxy
+      .lines()
+      .map((l) => `${l.at} ${l.method} ${l.path} ${l.outcome}`)
+      .join("\n") + "\n",
+    "utf8",
+  );
+  writeFileSync(
+    join(specDir, "timeline.json"),
+    `${JSON.stringify({ ...timeline, logcatLines: scrubbed.length }, null, 2)}\n`,
+    "utf8",
+  );
+}
+
 function writeOutcome(verdict: "pass" | "fail", evidence: string): void {
   mkdirSync(specDir, { recursive: true });
   writeFileSync(join(specDir, "outcome.json"), `${JSON.stringify({ verdict, evidence }, null, 2)}\n`, "utf8");
@@ -107,14 +157,18 @@ function writeOutcome(verdict: "pass" | "fail", evidence: string): void {
 
 void describe("SYNC-002 mid-sync network drop, then restore", { concurrency: false }, () => {
   before(async () => {
+    await proxy.start(PROXY_PORT);
     driver = await openSession();
+    await waitForNoteList(driver, ev);
     await selectWebDav(driver, ev);
-    await fillWebDavSettings(driver, ev, JOPLIN_WEBDAV_URL_FROM_EMULATOR, OWNER_USER, secrets.ownerPassword);
-    await saveAndVerify(driver, ev, JOPLIN_WEBDAV_URL_FROM_EMULATOR, OWNER_USER);
+    await fillWebDavSettings(driver, ev, PROXY_TARGET, OWNER_USER, secrets.ownerPassword);
+    await saveAndVerify(driver, ev, PROXY_TARGET, OWNER_USER);
   });
 
   void it("a note queued offline survives a cut during its sync: exactly one note on the server after restore, still on the device", async () => {
     const d = driver as Browser;
+    await clearLogcat();
+    mark("specStart");
     try {
       // The note is created with the link down, so it can only reach the server through the sync under test.
       await shell(airplaneCommand(true));
@@ -124,27 +178,32 @@ void describe("SYNC-002 mid-sync network drop, then restore", { concurrency: fal
 
       await shell(airplaneCommand(false));
       await sleep(4000);
-      await clearLogcat();
+      mark("tap");
       await tapSynchronize(d, ev);
+      mark("tapped");
       await sleep(1000);
+      mark("cutStart");
       await shell(airplaneCommand(true));
       ev.log("cut: airplane mode enabled 1.0 s after the Synchronize tap");
       await sleep(30000);
     } finally {
       await shell(airplaneCommand(false));
+      mark("restore");
       ev.log("restore: airplane mode disabled");
+      await captureSafe("after-restore", d);
     }
 
+    const copies = await awaitNote(240000);
+    mark("waitEnd");
+    await captureSafe("wait-end", d);
+
     try {
-      // The finish line is recorded, not asserted: round 6 saw it at restore, round 9 saw the sync still running minutes later.
-      const finished = parseSyncLog((await dumpLogcat()).toString("utf8")).finished;
-      const copies = await awaitNote(240000);
       const items = await readItems();
       const onServer = notesOnly(items).filter((i) => i.title === title || i.body.includes(marker));
       assert.equal(copies, 1, "exactly one note item must carry the marker after the restore");
       assert.equal(onServer.length, 1, "no duplicate or missing note item for this run");
       assert.equal((await d.getPageSource()).includes(title), true, "the note must still be on the device");
-      ev.log(`cut-restore: note items with marker = ${String(copies)}, finished = ${String(finished)}`);
+      ev.log(`cut-restore: note items with marker = ${String(copies)}`);
       writeOutcome(
         "pass",
         `GitHub run ${runRef}: one note item with the marker on the server after restore; note on device`,
@@ -152,11 +211,14 @@ void describe("SYNC-002 mid-sync network drop, then restore", { concurrency: fal
     } catch (e) {
       writeOutcome("fail", `GitHub run ${runRef}: ${e instanceof Error ? e.message : String(e)}`);
       throw e;
+    } finally {
+      await writeEvidence(d);
     }
   });
 
   after(async () => {
     if (driver !== undefined) await driver.deleteSession().catch(() => undefined);
+    await proxy.stop();
     const file = join(specDir, "outcome.json");
     const outcome = existsSync(file)
       ? (JSON.parse(readFileSync(file, "utf8")) as { verdict: "pass" | "fail"; evidence: string })
