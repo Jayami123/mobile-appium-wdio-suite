@@ -1,5 +1,6 @@
 import type { Browser } from "webdriverio";
 import type { Evidence } from "../../fixtures/evidence.js";
+import { shortestInterval, type IntervalChoice } from "../../oracles/jop-sync-interval.js";
 
 /**
  * Lane 4 Joplin note-list, drawer and editor page object. Every selector was observed in a probe artifact of
@@ -198,4 +199,28 @@ export async function ensureWebDavTarget(driver: Browser, ev: Evidence): Promise
     await sleep(1000);
   }
   throw new Error("precondition: WebDAV settings fields did not appear (see sync-settings-after-select dump)");
+}
+
+/**
+ * Sets Joplin's "Synchronization interval" to the shortest option the dropdown offers, on the Synchronization screen (the
+ * screen ensureWebDavTarget leaves open). The options are read from a dump each run, and the applied value is read back.
+ * Source for the interval's existence: the Synchronization screen in probe dumps (label "Synchronization interval").
+ */
+export async function setShortestSyncInterval(driver: Browser, ev: Evidence): Promise<IntervalChoice> {
+  await ev.capture("sync-interval-before", await driver.getPageSource());
+  await (await driver.$('android=new UiSelector().textContains("Synchronization interval")')).click();
+  await sleep(1500);
+  const opened = await driver.getPageSource();
+  await ev.capture("sync-interval-options", opened);
+  const labels = [...opened.matchAll(/text="([^"]*)"/g)].map((m) => m[1] ?? "");
+  const choice = shortestInterval(labels);
+  await (await driver.$(`android=new UiSelector().text("${choice.label}")`)).click();
+  await sleep(1500);
+  const after = await driver.getPageSource();
+  await ev.capture("sync-interval-after", after);
+  if (!after.includes(`text="${choice.label}"`)) {
+    throw new Error(`precondition: sync interval not applied: ${choice.label} is not on the screen after selection`);
+  }
+  ev.log(`sync interval set to ${choice.label} (${String(choice.minutes)} minutes)`);
+  return choice;
 }

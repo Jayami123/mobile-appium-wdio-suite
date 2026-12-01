@@ -124,6 +124,7 @@ void describe("lane 4 precondition: UI note reaches the WebDAV root", { concurre
     assert.equal(note.kind, "note");
     assert.ok(log.started, "the logcat must show the sync starting");
     assert.notEqual(syncTerminalState(log), "running", "the sync must reach a terminal state");
+    await ensureMain(driver as Browser, ev);
     assert.equal(
       await noteListShowing(driver as Browser),
       true,
