@@ -26,6 +26,29 @@ const SEL = {
 const MAIN_MARKER = 'content-desc="Add new"';
 const GEO_PROMPT = "Save geolocation?";
 
+/**
+ * Precondition for every spec: wait for the note list before any other step (probe rounds 8 to 10 waited up to 120 s).
+ * No back presses here: if the list does not appear, the screen is saved and the failure names what was on screen.
+ */
+export async function waitForNoteList(driver: Browser, ev: Evidence, capMs = 120_000): Promise<void> {
+  const start = Date.now();
+  for (;;) {
+    const src = await driver.getPageSource();
+    if (src.includes(MAIN_MARKER)) return;
+    if (Date.now() - start >= capMs) {
+      await ev.capture("precondition-not-note-list", src);
+      const texts = [...src.matchAll(/text="([^"]{1,60})"/g)]
+        .map((m) => m[1] ?? "")
+        .filter((t) => t !== "")
+        .slice(0, 6);
+      throw new Error(
+        `jop-sync precondition: note list not shown within ${String(capMs)} ms; text on screen: ${JSON.stringify(texts)}`,
+      );
+    }
+    await sleep(3000);
+  }
+}
+
 /** Back presses until the note list (the Add new control) is in front. Each step is dumped. Bounded at six. */
 export async function ensureMain(driver: Browser, ev: Evidence): Promise<void> {
   for (let i = 0; i < 6; i++) {

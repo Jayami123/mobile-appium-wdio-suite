@@ -33,7 +33,7 @@ import {
   propfindDepth1,
   OWNER_USER,
 } from "../../src/oracles/webdav.js";
-import { createNote } from "../../src/page-objects/joplin/jop-sync-notes.page.js";
+import { createNote, waitForNoteList } from "../../src/page-objects/joplin/jop-sync-notes.page.js";
 import {
   fillWebDavSettings,
   JOPLIN_WEBDAV_URL_FROM_EMULATOR,
@@ -112,6 +112,7 @@ async function openSession(): Promise<Browser> {
 void describe("SYNC-009 queued note lands after deep idle and relaunch", { concurrency: false }, () => {
   before(async () => {
     driver = await openSession();
+    await waitForNoteList(driver, ev);
     await selectWebDav(driver, ev);
     await fillWebDavSettings(driver, ev, JOPLIN_WEBDAV_URL_FROM_EMULATOR, OWNER_USER, secrets.ownerPassword);
     await saveAndVerify(driver, ev, JOPLIN_WEBDAV_URL_FROM_EMULATOR, OWNER_USER);

@@ -6,7 +6,12 @@ import { remote, type Browser } from "webdriverio";
 import { Evidence } from "../../src/fixtures/evidence.js";
 import { readHarnessSecrets } from "../../src/fixtures/harness-secrets.js";
 import { laneBodyMarker, laneTitle } from "../../src/fixtures/jop-sync-titles.js";
-import { createNote, tapSynchronize, waitIdleDrawer } from "../../src/page-objects/joplin/jop-sync-notes.page.js";
+import {
+  createNote,
+  tapSynchronize,
+  waitForNoteList,
+  waitIdleDrawer,
+} from "../../src/page-objects/joplin/jop-sync-notes.page.js";
 import {
   fillWebDavSettings,
   JOPLIN_WEBDAV_URL_FROM_EMULATOR,
@@ -97,6 +102,7 @@ async function awaitMarker(deadlineMs: number): Promise<JopItem[]> {
 void describe("lane 4 precondition: UI note reaches the WebDAV root", { concurrency: false }, () => {
   before(async () => {
     driver = await openSession();
+    await waitForNoteList(driver, ev);
     await selectWebDav(driver, ev);
     await fillWebDavSettings(driver, ev, JOPLIN_WEBDAV_URL_FROM_EMULATOR, OWNER_USER, secrets.ownerPassword);
     await saveAndVerify(driver, ev, JOPLIN_WEBDAV_URL_FROM_EMULATOR, OWNER_USER);
