@@ -39,8 +39,9 @@ export const CASE_DEFERRED_EVIDENCE: Readonly<Record<CaseId, string>> = {
     "Binary half unproven: probe round 8 run 46240633357 reached the system picker (Show roots, Downloads, the pushed file listed) " +
     "but created no attachment note with that file; the three resources on the server are Welcome images with no SHA-256 match.",
   "P3-JOP-SYNC-002":
-    "Settled by the spec tests/lane4-jop-offline-sync-conflicts/cut-restore.spec.ts (its fragment decides pass or fail). " +
-    "Probe evidence: round 6 run 46239190305 and round 9 run 46243824307, both with the note on the server after restore.",
+    "DEFERRED. CI runs 3 to 6 (46673604089, 46676856963, 46680534971, 46683580856) gave no valid cut-proof: no sync was seen after " +
+    "restore within the wait and the cause is unconfirmed. Run 6 held the PUT but the cut-proof showed held=false and the PUT reached " +
+    "the server 100 ms after the drop. The spec is kept as tests/lane4-jop-offline-sync-conflicts/cut-restore.deferred.ts and is not run.",
   "P3-JOP-SYNC-003":
     "DEFERRED. Probe round 10 run 46245067051: an 8 KB note synced in 4.3 s (sync started 09:01:18, finished 09:01:22 UTC) with " +
     "the full body on the server and one note item. The gsm profile was not shown to apply (the adb command output and the " +

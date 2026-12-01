@@ -1,3 +1,5 @@
+// DEFERRED, not run in CI: the CI step runs only *.spec.js. SYNC-002 has no valid cut-proof in CI runs 3 to 6; see
+// docs/evidence/lane4-jop-offline-sync-conflicts.md. It stays compiled and type-checked so it can be revived with evidence.
 import { strict as assert } from "node:assert";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
