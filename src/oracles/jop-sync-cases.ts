@@ -100,6 +100,39 @@ export function readFragments(dir: string): CaseFragment[] {
   return names.map((n) => validateFragment(JSON.parse(readFileSync(join(dir, n), "utf8")) as unknown));
 }
 
+/** The cut-proof written by the SYNC-002 spec: the cut must have hit a held upload before any upload completed. */
+export interface CutProof {
+  readonly held: boolean;
+  readonly heldAt: string | null;
+  readonly cutStart: string | null;
+  readonly firstMdPutCompletedBeforeCut: boolean;
+}
+
+/** True only when the proof shows the note upload was held before the cut and no note upload completed before it. */
+export function cutProofHolds(proof: unknown): proof is CutProof {
+  if (typeof proof !== "object" || proof === null) return false;
+  const p = proof as Record<string, unknown>;
+  return (
+    p.held === true &&
+    p.firstMdPutCompletedBeforeCut === false &&
+    typeof p.heldAt === "string" &&
+    typeof p.cutStart === "string" &&
+    p.heldAt < p.cutStart
+  );
+}
+
+/**
+ * SYNC-002 may be emitted as pass only when the cut-proof shows the cut hit a held upload. Otherwise the emit step fails
+ * closed: a pass without proof is never written to verdicts.json.
+ */
+export function guardSync002Pass(fragments: readonly CaseFragment[], proof: unknown): void {
+  const f = fragments.find((x) => x.caseId === "P3-JOP-SYNC-002");
+  if (f === undefined || f.verdict !== "pass") return;
+  if (!cutProofHolds(proof)) {
+    throw new Error("precondition: SYNC-002 cannot pass: the cut-proof does not show the cut hit a held upload");
+  }
+}
+
 /** One verdict per case, in catalogue order. A fragment wins; otherwise the case is deferred with its probe evidence. */
 export function buildVerdicts(fragments: readonly CaseFragment[]): LaneVerdict[] {
   const byCase = new Map<CaseId, CaseFragment>();
