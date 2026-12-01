@@ -158,3 +158,44 @@ export async function openSyncStatus(driver: Browser, ev: Evidence): Promise<str
   await sleep(2000);
   return ev.capture("sync-status", await driver.getPageSource());
 }
+
+const SYNC_SETTINGS_ENTRY = 'android=new UiSelector().description("Synchronization, Sync, encryption, proxy")';
+
+/**
+ * Reads the sync-target dropdown on the Synchronization screen, then acts on the value it finds (lane-owned replacement for
+ * the Lane 0 selectWebDav, which assumed the value was "(None)"; run 3 showed it can already be WebDAV):
+ *  - "WebDAV": kept, nothing is tapped.
+ *  - "(None)": WebDAV is selected from the dropdown.
+ *  - anything else: a precondition failure, with the screen dumped.
+ * The screen is dumped every time, before the value is read. Returns the value it found.
+ */
+export async function ensureWebDavTarget(driver: Browser, ev: Evidence): Promise<"WebDAV" | "(None)"> {
+  await openDrawer(driver, ev);
+  await (await driver.$(SEL.configuration)).click();
+  await sleep(2000);
+  await (await driver.$(SYNC_SETTINGS_ENTRY)).click();
+  await sleep(2000);
+  const before = await driver.getPageSource();
+  await ev.capture("sync-settings-dropdown", before);
+  const value: "WebDAV" | "(None)" | undefined = /text="WebDAV"/.test(before)
+    ? "WebDAV"
+    : /text="\(None\)"/.test(before)
+      ? "(None)"
+      : undefined;
+  ev.log(`sync-target dropdown value: ${value ?? "unrecognised"}`);
+  if (value === undefined) {
+    throw new Error("precondition: sync-target dropdown value not recognised (see sync-settings-dropdown dump)");
+  }
+  if (value === "(None)") {
+    await (await driver.$('android=new UiSelector().text("(None)")')).click();
+    await sleep(1000);
+    await (await driver.$('android=new UiSelector().text("WebDAV")')).click();
+    await sleep(2000);
+    await ev.capture("sync-settings-after-select", await driver.getPageSource());
+  }
+  for (let i = 0; i < 10; i++) {
+    if ((await driver.getPageSource()).includes('text="WebDAV URL"')) return value;
+    await sleep(1000);
+  }
+  throw new Error("precondition: WebDAV settings fields did not appear (see sync-settings-after-select dump)");
+}

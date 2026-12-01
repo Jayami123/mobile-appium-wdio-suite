@@ -10,6 +10,8 @@ import {
   createNote,
   noteListShowing,
   tapSynchronize,
+  ensureMain,
+  ensureWebDavTarget,
   waitForNoteList,
   waitIdleDrawer,
 } from "../../src/page-objects/joplin/jop-sync-notes.page.js";
@@ -17,7 +19,6 @@ import {
   fillWebDavSettings,
   JOPLIN_WEBDAV_URL_FROM_EMULATOR,
   saveAndVerify,
-  selectWebDav,
 } from "../../src/page-objects/joplin/webdav-settings.page.js";
 import {
   distinctIdsWithMarker,
@@ -104,9 +105,10 @@ void describe("lane 4 precondition: UI note reaches the WebDAV root", { concurre
   before(async () => {
     driver = await openSession();
     await waitForNoteList(driver, ev);
-    await selectWebDav(driver, ev);
+    await ensureWebDavTarget(driver, ev);
     await fillWebDavSettings(driver, ev, JOPLIN_WEBDAV_URL_FROM_EMULATOR, OWNER_USER, secrets.ownerPassword);
     await saveAndVerify(driver, ev, JOPLIN_WEBDAV_URL_FROM_EMULATOR, OWNER_USER);
+    await ensureMain(driver, ev);
   });
 
   void it("creates a note through the UI, syncs, and the server item parses as this note", async () => {
@@ -131,7 +133,10 @@ void describe("lane 4 precondition: UI note reaches the WebDAV root", { concurre
   });
 
   after(async () => {
-    if (driver !== undefined) await driver.deleteSession().catch(() => undefined);
+    if (driver !== undefined) {
+      await ensureMain(driver, ev).catch(() => undefined);
+      await driver.deleteSession().catch(() => undefined);
+    }
     // Teardown sweep: after the app is closed, remove this lane's items from the root and assert none remain.
     const { items } = await readItems();
     for (const item of items.filter((i) => i.title.startsWith("l4-"))) {

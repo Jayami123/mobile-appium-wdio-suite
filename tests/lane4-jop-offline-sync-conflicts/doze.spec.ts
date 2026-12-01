@@ -33,12 +33,16 @@ import {
   propfindDepth1,
   OWNER_USER,
 } from "../../src/oracles/webdav.js";
-import { createNote, waitForNoteList } from "../../src/page-objects/joplin/jop-sync-notes.page.js";
+import {
+  createNote,
+  ensureMain,
+  ensureWebDavTarget,
+  waitForNoteList,
+} from "../../src/page-objects/joplin/jop-sync-notes.page.js";
 import {
   fillWebDavSettings,
   JOPLIN_WEBDAV_URL_FROM_EMULATOR,
   saveAndVerify,
-  selectWebDav,
 } from "../../src/page-objects/joplin/webdav-settings.page.js";
 import { APPIUM, JOPLIN_APP, sessionCapabilities } from "../../wdio.conf.js";
 
@@ -113,9 +117,10 @@ void describe("SYNC-009 queued note lands after deep idle and relaunch", { concu
   before(async () => {
     driver = await openSession();
     await waitForNoteList(driver, ev);
-    await selectWebDav(driver, ev);
+    await ensureWebDavTarget(driver, ev);
     await fillWebDavSettings(driver, ev, JOPLIN_WEBDAV_URL_FROM_EMULATOR, OWNER_USER, secrets.ownerPassword);
     await saveAndVerify(driver, ev, JOPLIN_WEBDAV_URL_FROM_EMULATOR, OWNER_USER);
+    await ensureMain(driver, ev);
   });
 
   void it("a note created offline reaches the WebDAV root once after the device is held in deep idle and the app relaunched", async () => {
@@ -161,7 +166,10 @@ void describe("SYNC-009 queued note lands after deep idle and relaunch", { concu
   });
 
   after(async () => {
-    if (driver !== undefined) await driver.deleteSession().catch(() => undefined);
+    if (driver !== undefined) {
+      await ensureMain(driver, ev).catch(() => undefined);
+      await driver.deleteSession().catch(() => undefined);
+    }
     const file = join(specDir, "outcome.json");
     const outcome = existsSync(file)
       ? (JSON.parse(readFileSync(file, "utf8")) as { verdict: "pass" | "fail"; evidence: string })
