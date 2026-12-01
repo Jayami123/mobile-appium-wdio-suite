@@ -22,7 +22,7 @@ Nine cases, P3-JOP-SYNC-001 to P3-JOP-SYNC-009, on the Joplin Android app agains
 
 ## Verdicts
 
-The verdict table is in the evidence document. Two cases are PASS when their specs pass in CI (SYNC-002, SYNC-009). The other seven are DEFERRED, each with its probe evidence.
+The verdict table is in the evidence document. SYNC-002 and SYNC-009 are PENDING until a green CI run shows their specs passing (run 1 failed; see the evidence document). The other seven are DEFERRED, each with its probe evidence.
 
 ## Probe rounds
 
