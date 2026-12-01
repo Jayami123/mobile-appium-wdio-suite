@@ -35,33 +35,38 @@ export interface CaseFragment {
  */
 export const CASE_DEFERRED_EVIDENCE: Readonly<Record<CaseId, string>> = {
   "P3-JOP-SYNC-001":
-    "DEFERRED. Notes half observed: round 6 run 46239190305 (offline note not on the server; visible 11.9 s after reconnect). " +
-    "Binary half not proven: round 8 run 46240633357 reached the system picker (Show roots, Downloads, the pushed file listed) " +
+    "DEFERRED. Notes half observed: probe round 6 run 46239190305 (offline note not on the server; visible 11.9 s after reconnect). " +
+    "Binary half unproven: probe round 8 run 46240633357 reached the system picker (Show roots, Downloads, the pushed file listed) " +
     "but created no attachment note with that file; the three resources on the server are Welcome images with no SHA-256 match.",
   "P3-JOP-SYNC-002":
-    "Settled by the spec in tests/lane4-jop-offline-sync-conflicts/cut-restore.spec.ts; see its fragment.",
+    "Settled by the spec tests/lane4-jop-offline-sync-conflicts/cut-restore.spec.ts (its fragment decides pass or fail). " +
+    "Probe evidence: round 6 run 46239190305 and round 9 run 46243824307, both with the note on the server after restore.",
   "P3-JOP-SYNC-003":
-    "DEFERRED. Throttle observed in probe round 10 run RUN10_ID only as far as the notes record; see the round 10 ledger row.",
+    "DEFERRED. Probe round 10 run 46245067051: an 8 KB note synced in 4.3 s (sync started 09:01:18, finished 09:01:22 UTC) with " +
+    "the full body on the server and one note item. The gsm profile was not shown to apply (the adb command output and the " +
+    "network status were not recorded), so no throttle is observed and no throttle spec is claimed.",
   "P3-JOP-SYNC-004":
-    "DEFERRED. Conflict (G4) not settled: round 9 run 46243824307 PUT the server copy (204, marker present) and synced (finished), " +
-    "but the device edit was never applied (test bug: the editor has one EditText for an existing note, so the body edit was " +
-    "skipped). Round 10 run RUN10_ID retried with a title edit; no conflict presentation has been observed on this image.",
+    "DEFERRED. Not settled. Probe round 9 run 46243824307: the server copy was changed (PUT 204, marker present) and the sync " +
+    "finished, but the device edit was never applied (test bug: the existing-note editor has one EditText, the body is a WebView). " +
+    "Probe round 10 run 46245067051 did not reach this gate ('J is not defined', a probe variable bug). No conflict presentation " +
+    "has been observed on this image.",
   "P3-JOP-SYNC-005":
     "DEFERRED. Not run in any probe round: no observation of a note that references an absent resource, and no binary-conflict run.",
   "P3-JOP-SYNC-006":
-    "DEFERRED. Round 9 run 46243824307: the server DELETE returned 204; afterwards the title and the local edit were absent " +
-    "from the screen and no server type_ 1 note remained. The device edit was never applied (same editor test bug), so the " +
-    "data-loss question is not answered. Round 10 run RUN10_ID retried with a title edit.",
+    "DEFERRED. Probe round 9 run 46243824307: the server DELETE returned 204; after the sync the title and the local edit were " +
+    "absent from the screen and no note remained on the server. The device edit was never applied (same editor test bug), so " +
+    "whether local work is lost is not answered. Probe round 10 run 46245067051 did not reach this gate ('Q is not defined').",
   "P3-JOP-SYNC-007":
-    "DEFERRED. Proxy path proven: round 4 run 46230075844 (200 through 10.0.2.2:18080 with and without a Host rewrite; injected " +
-    "503 and 429 recorded by the proxy). Real-app effect not observed: round 6 run 46239190305 stopped at navigation before the " +
-    "proxy was used (test bug), and round 7 run 46239870325 stopped at cold start (test bug).",
+    "DEFERRED. Proxy path proven: probe round 4 run 46230075844 (200 through 10.0.2.2:18080 with and without a Host rewrite; " +
+    "injected 503 and 429 recorded by the proxy). Real-app effect not observed: probe round 6 run 46239190305 stopped at navigation " +
+    "before the proxy was used (test bug), and round 7 run 46239870325 stopped at cold start (test bug).",
   "P3-JOP-SYNC-008":
-    "DEFERRED. Offline batch (create, create, edit, delete) in probe round 10 run RUN10_ID only as far as the notes record; " +
-    "see the round 10 ledger row.",
+    "DEFERRED. Probe round 10 run 46245067051: B1 and B2 were created and B1's title edit synced, one note item each. The delete " +
+    "step found no reachable delete control on the note (no More options entry), so deletion and reappearance are not exercised.",
   "P3-JOP-SYNC-009":
-    "DEFERRED. Deep idle proven on this image: round 1 run 46195137450 (enable deep, then force-idle gives IDLE). Queued-note " +
-    "recovery after idle: round 10 run RUN10_ID only as far as the notes record.",
+    "Settled by the spec tests/lane4-jop-offline-sync-conflicts/doze.spec.ts (its fragment decides pass or fail). Probe evidence: " +
+    "round 1 run 46195137450 (enable deep, then force-idle gives IDLE); round 10 run 46245067051 (IDLE during force-idle; the queued " +
+    "note landed on the server 7.36 s after the app was relaunched).",
 };
 
 export function isCaseId(value: string): value is CaseId {
