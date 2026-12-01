@@ -30,25 +30,26 @@ import {
 import {
   createNote,
   ensureMain,
+  ensureWebDavTarget,
   noteListShowing,
   openSyncStatus,
   tapSynchronize,
   waitForNoteList,
 } from "../../src/page-objects/joplin/jop-sync-notes.page.js";
-import { fillWebDavSettings, saveAndVerify, selectWebDav } from "../../src/page-objects/joplin/webdav-settings.page.js";
+import { fillWebDavSettings, saveAndVerify } from "../../src/page-objects/joplin/webdav-settings.page.js";
 import { APPIUM, JOPLIN_APP, sessionCapabilities } from "../../wdio.conf.js";
 
 /**
  * SYNC-002: a mid-sync network drop, then restore. Probe rounds 3 to 6 and 9 observed the drop in several ways: a
  * "Network request failed" line about 21 to 22 s after the cut (rounds 3 and 4), a silent stall that finished after restore
  * (round 5, and the 1.0 s cut of round 6), and a 60 s timeout during the cut with the note on the server 6.6 s after restore
- * (round 9). CI run 46665440512 failed the assertion below: no note item on the server 240 s after restore. CI run 46669298485
- * showed that the sync target was new when the cut hit (no info.json on the root), so this spec now warms the target first.
+ * (round 9). CI run 46669298485 showed a fresh sync target at the cut; run 46673604089 showed the cut landing 0.3 s after the
+ * note's PUT had completed, so that pass did not test the interruption.
  *
- * The SYNC-002 assertions and the 240 s window are unchanged. The warm-up sync is a precondition: its failures are reported
- * with the prefix "precondition:" and are not SYNC-002 results. Evidence is written on every run: the whole-spec logcat, a
- * sync-log excerpt, the proxy's request log, a timeline, dumps after restore and at the end of the wait, and the sync status
- * screen. Joplin's WebDAV target goes through the probe proxy on 127.0.0.1:18080 (pass-through, no fault injected).
+ * The cut is now triggered by the upload itself. The proxy holds the note's first PUT (no forward, no response). The link is
+ * cut while that request is held, so the upload cannot have completed. A proof file records the hold and the cut, and the
+ * spec asserts that no note upload completed between the arm and the cut. The SYNC-002 assertions and the 240 s window are
+ * unchanged. The warm-up sync is a precondition ("precondition:" messages). Evidence is written on every run.
  */
 
 const repoRoot = process.cwd();
@@ -66,6 +67,7 @@ const title = laneTitle("sync2", hex);
 const marker = laneBodyMarker("sync2", hex);
 const runRef = process.env.GITHUB_RUN_ID ?? "local-run";
 const WARMUP_DEADLINE_MS = 180_000;
+const HOLD_DEADLINE_MS = 60_000;
 
 const proxy = new JopSyncFaultProxy(8080);
 const timeline: Record<string, string> = {};
@@ -121,7 +123,6 @@ async function awaitNote(deadlineMs: number): Promise<number> {
 async function warmUpSyncTarget(d: Browser): Promise<void> {
   await shell(airplaneCommand(false));
   await sleep(4000);
-  await clearLogcat();
   mark("warmupTap");
   await tapSynchronize(d, ev);
   const start = Date.now();
@@ -144,6 +145,34 @@ async function warmUpSyncTarget(d: Browser): Promise<void> {
   assert.equal(networkError, false, "precondition: the warm-up sync must not log Network request failed");
 }
 
+/** Waits for the proxy to hold the note's upload, with a bound. Failing here means no note upload reached the proxy. */
+async function awaitHeld(): Promise<void> {
+  const start = Date.now();
+  while (!proxy.isHeld()) {
+    if (Date.now() - start >= HOLD_DEADLINE_MS) {
+      throw new Error(
+        `precondition: cut missed the upload: no note .md PUT reached the proxy within ${String(HOLD_DEADLINE_MS)} ms of the tap`,
+      );
+    }
+    await sleep(250);
+  }
+}
+
+/** The proxy lines for note .md PUTs that completed (2xx) between the arm and the cut. Must be empty for a valid cut. */
+function completedNoteUploadsBeforeCut(armedAt: string, cutStart: string): string[] {
+  return proxy
+    .lines()
+    .filter(
+      (l) =>
+        l.method === "PUT" &&
+        /\.md$/.test(l.path) &&
+        /^upstream 2/.test(l.outcome) &&
+        l.at >= armedAt &&
+        l.at < cutStart,
+    )
+    .map((l) => `${l.at} ${l.method} ${l.path} ${l.outcome}`);
+}
+
 function writeOutcome(verdict: "pass" | "fail", evidence: string): void {
   mkdirSync(specDir, { recursive: true });
   writeFileSync(join(specDir, "outcome.json"), `${JSON.stringify({ verdict, evidence }, null, 2)}\n`, "utf8");
@@ -159,8 +188,8 @@ async function captureSafe(label: string, d: Browser): Promise<void> {
 }
 
 /**
- * Writes the evidence files for this run, then returns the app to the note list (bounded) so no later spec starts on the
- * sync status screen. Runs in a finally block, so it is written on every outcome.
+ * Writes the evidence files for this run, then returns the app to the note list (bounded). Runs in a finally block, so it
+ * is written on every outcome.
  */
 async function writeEvidence(d: Browser): Promise<void> {
   try {
@@ -200,12 +229,13 @@ void describe("SYNC-002 mid-sync network drop, then restore", { concurrency: fal
     await proxy.start(PROXY_PORT);
     driver = await openSession();
     await waitForNoteList(driver, ev);
-    await selectWebDav(driver, ev);
+    await ensureWebDavTarget(driver, ev);
     await fillWebDavSettings(driver, ev, PROXY_TARGET, OWNER_USER, secrets.ownerPassword);
     await saveAndVerify(driver, ev, PROXY_TARGET, OWNER_USER);
+    await ensureMain(driver, ev);
   });
 
-  void it("a note queued offline survives a cut during its sync: exactly one note on the server after restore, still on the device", async () => {
+  void it("a note queued offline survives a cut during its upload: exactly one note on the server after restore, still on the device", async () => {
     const d = driver as Browser;
     await clearLogcat();
     mark("specStart");
@@ -217,15 +247,21 @@ void describe("SYNC-002 mid-sync network drop, then restore", { concurrency: fal
       await createNote(d, ev, title, marker);
       assert.equal(await awaitNote(0), 0, "the offline note must not be on the server before the sync");
 
+      // Arm the hold on this note's upload (matched by its title line), then bring the link up and sync.
       await shell(airplaneCommand(false));
       await sleep(4000);
+      proxy.armHoldFirstMdPut(title);
+      mark("armed");
       mark("tap");
       await tapSynchronize(d, ev);
       mark("tapped");
-      await sleep(1000);
+
+      // The cut is triggered by the held upload, not by a timer.
+      await awaitHeld();
+      mark("held");
       mark("cutStart");
       await shell(airplaneCommand(true));
-      ev.log("cut: airplane mode enabled 1.0 s after the Synchronize tap");
+      ev.log(`cut: airplane mode enabled while the note upload is held (${String(proxy.heldPath())})`);
       await sleep(30000);
     } finally {
       await shell(airplaneCommand(false));
@@ -234,12 +270,38 @@ void describe("SYNC-002 mid-sync network drop, then restore", { concurrency: fal
       await captureSafe("after-restore", d);
     }
 
+    const armedAt = timeline.armed ?? "";
+    const cutStart = timeline.cutStart ?? "";
+    const completed = completedNoteUploadsBeforeCut(armedAt, cutStart);
+    const proof = {
+      held: proxy.isHeld() || (proxy.heldAt() ?? "") !== "",
+      heldAt: proxy.heldAt() ?? null,
+      heldPath: proxy.heldPath() ?? null,
+      armedAt,
+      cutStart,
+      restore: timeline.restore ?? null,
+      firstMdPutCompletedBeforeCut: completed.length > 0,
+      completedLines: completed,
+    };
+    writeFileSync(join(specDir, "cut-proof.json"), `${JSON.stringify(proof, null, 2)}\n`, "utf8");
+
     const copies = await awaitNote(240000);
     mark("waitEnd");
     await captureSafe("wait-end", d);
 
     let leak: boolean;
     try {
+      assert.equal(proof.held, true, "precondition: cut missed the upload: the note upload was never held");
+      assert.equal(
+        completed.length,
+        0,
+        `precondition: cut missed the upload: a note .md PUT completed before the cut (${completed.join(" | ")})`,
+      );
+      assert.ok(
+        (proxy.heldAt() ?? "") < cutStart,
+        "precondition: cut missed the upload: the hold must be recorded before the cut",
+      );
+
       const items = await readItems();
       const onServer = notesOnly(items).filter((i) => i.title === title || i.body.includes(marker));
       assert.equal(copies, 1, "exactly one note item must carry the marker after the restore");
@@ -248,7 +310,7 @@ void describe("SYNC-002 mid-sync network drop, then restore", { concurrency: fal
       ev.log(`cut-restore: note items with marker = ${String(copies)}`);
       writeOutcome(
         "pass",
-        `GitHub run ${runRef}: one note item with the marker on the server after restore; note on device`,
+        `GitHub run ${runRef}: cut hit the held note upload; one note item with the marker on the server after restore; note on device`,
       );
     } catch (e) {
       writeOutcome("fail", `GitHub run ${runRef}: ${e instanceof Error ? e.message : String(e)}`);
@@ -264,7 +326,10 @@ void describe("SYNC-002 mid-sync network drop, then restore", { concurrency: fal
   });
 
   after(async () => {
-    if (driver !== undefined) await driver.deleteSession().catch(() => undefined);
+    if (driver !== undefined) {
+      await ensureMain(driver, ev).catch(() => undefined);
+      await driver.deleteSession().catch(() => undefined);
+    }
     await proxy.stop();
     const file = join(specDir, "outcome.json");
     const outcome = existsSync(file)
