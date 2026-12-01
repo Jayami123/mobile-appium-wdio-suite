@@ -32,7 +32,7 @@ import {
   createNote,
   ensureMain,
   ensureWebDavTarget,
-  setShortestSyncInterval,
+  readSyncInterval,
   noteListShowing,
   openSyncStatus,
   tapSynchronize,
@@ -50,8 +50,9 @@ import { APPIUM, JOPLIN_APP, sessionCapabilities } from "../../wdio.conf.js";
  *
  * The cut is now triggered by the upload itself. The proxy holds the note's first PUT (no forward, no response). The link is
  * cut while that request is held, so the upload cannot have completed. A proof file records the hold and the cut, and the
- * spec asserts that no note upload completed between the arm and the cut. The SYNC-002 assertions and the 240 s window are
- * unchanged. The warm-up sync is a precondition ("precondition:" messages). Evidence is written on every run.
+ * spec asserts that no note upload completed between the arm and the cut. The SYNC-002 assertions are unchanged. The wait after
+ * restore is the Synchronization interval (5 minutes, read from the screen, never changed) plus a 120 s margin: 420 s. Run 5's
+ * interval evidence is in src/oracles/jop-sync-interval.ts. The warm-up sync is a precondition ("precondition:" messages). Evidence is written on every run.
  */
 
 const repoRoot = process.cwd();
@@ -233,7 +234,7 @@ void describe("SYNC-002 mid-sync network drop, then restore", { concurrency: fal
     driver = await openSession();
     await waitForNoteList(driver, ev);
     await ensureWebDavTarget(driver, ev);
-    interval = await setShortestSyncInterval(driver, ev);
+    interval = await readSyncInterval(driver, ev);
     await fillWebDavSettings(driver, ev, PROXY_TARGET, OWNER_USER, secrets.ownerPassword);
     await saveAndVerify(driver, ev, PROXY_TARGET, OWNER_USER);
     await ensureMain(driver, ev);

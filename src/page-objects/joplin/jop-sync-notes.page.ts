@@ -1,6 +1,6 @@
 import type { Browser } from "webdriverio";
 import type { Evidence } from "../../fixtures/evidence.js";
-import { shortestInterval, type IntervalChoice } from "../../oracles/jop-sync-interval.js";
+import { EXPECTED_INTERVAL, type IntervalChoice } from "../../oracles/jop-sync-interval.js";
 
 /**
  * Lane 4 Joplin note-list, drawer and editor page object. Every selector was observed in a probe artifact of
@@ -202,25 +202,24 @@ export async function ensureWebDavTarget(driver: Browser, ev: Evidence): Promise
 }
 
 /**
- * Sets Joplin's "Synchronization interval" to the shortest option the dropdown offers, on the Synchronization screen (the
- * screen ensureWebDavTarget leaves open). The options are read from a dump each run, and the applied value is read back.
- * Source for the interval's existence: the Synchronization screen in probe dumps (label "Synchronization interval").
+ * Reads the "Synchronization interval" shown on the Synchronization screen (the screen ensureWebDavTarget leaves open).
+ * The value is read and never changed: the dropdown is not opened, because a tap on the row opened the option list over the
+ * WebDAV form in run 5. Fails unless the displayed value is exactly "5 minutes" (EXPECTED_INTERVAL); the failure names the
+ * interval labels that were on the screen.
  */
-export async function setShortestSyncInterval(driver: Browser, ev: Evidence): Promise<IntervalChoice> {
-  await ev.capture("sync-interval-before", await driver.getPageSource());
-  await (await driver.$('android=new UiSelector().textContains("Synchronization interval")')).click();
-  await sleep(1500);
-  const opened = await driver.getPageSource();
-  await ev.capture("sync-interval-options", opened);
-  const labels = [...opened.matchAll(/text="([^"]*)"/g)].map((m) => m[1] ?? "");
-  const choice = shortestInterval(labels);
-  await (await driver.$(`android=new UiSelector().text("${choice.label}")`)).click();
-  await sleep(1500);
-  const after = await driver.getPageSource();
-  await ev.capture("sync-interval-after", after);
-  if (!after.includes(`text="${choice.label}"`)) {
-    throw new Error(`precondition: sync interval not applied: ${choice.label} is not on the screen after selection`);
+export async function readSyncInterval(driver: Browser, ev: Evidence): Promise<IntervalChoice> {
+  const src = await driver.getPageSource();
+  await ev.capture("sync-interval-value", src);
+  if (!src.includes(`content-desc="${EXPECTED_INTERVAL.label}"`)) {
+    const seen = [
+      ...new Set(
+        [...src.matchAll(/(?:content-desc|text)="((?:Disabled|\d+ (?:minutes?|hours?|days?)))"/g)].map(
+          (m) => m[1] ?? "",
+        ),
+      ),
+    ];
+    throw new Error(`precondition: sync interval is not 5 minutes (labels on the screen: ${JSON.stringify(seen)})`);
   }
-  ev.log(`sync interval set to ${choice.label} (${String(choice.minutes)} minutes)`);
-  return choice;
+  ev.log(`sync interval read: ${EXPECTED_INTERVAL.label}`);
+  return EXPECTED_INTERVAL;
 }

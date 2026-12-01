@@ -1,7 +1,11 @@
 /**
- * Lane 4: chooses the shortest Joplin "Synchronization interval" option from the labels on the dropdown's dump. The labels
- * are read at run time, so the spec never assumes an option exists. Observed labels: "5 minutes" was the value shown on the
- * Synchronization screen in earlier probe dumps. "Disabled" and labels this function does not recognise are not candidates.
+ * Lane 4: the Joplin "Synchronization interval" that the SYNC-002 wait is sized from.
+ *
+ * The spec reads the displayed value and never opens the dropdown. Run 5 (46680534971) showed why: a tap on the interval row
+ * opened the option list over the WebDAV form. Evidence for the option set and the value: the Synchronization screen dump of
+ * CI run 46680534971, artifact cut-restore/006-sync-interval-after, lists Disabled, 5 minutes, 10 minutes and 30 minutes, and
+ * "5 minutes" is the value shown (the shortest recognised option and the default). The pinned Joplin source could not be read
+ * from this session (HTTP 403), so the interval's scheduling behaviour is not confirmed from source.
  */
 
 export interface IntervalChoice {
@@ -9,33 +13,10 @@ export interface IntervalChoice {
   readonly minutes: number;
 }
 
-const UNIT_MINUTES: Readonly<Record<string, number>> = {
-  minute: 1,
-  minutes: 1,
-  hour: 60,
-  hours: 60,
-  day: 1440,
-  days: 1440,
-};
+/** The only interval value this lane accepts. Any other displayed value fails the precondition. */
+export const EXPECTED_INTERVAL: IntervalChoice = { label: "5 minutes", minutes: 5 };
 
-/** The shortest recognised interval among the labels. Throws when none is recognised (fail closed, no guessing). */
-export function shortestInterval(labels: readonly string[]): IntervalChoice {
-  let best: IntervalChoice | undefined;
-  for (const raw of labels) {
-    const label = raw.trim();
-    const m = /^(\d+) (minute|minutes|hour|hours|day|days)$/.exec(label);
-    if (m === null) continue;
-    const minutes = Number(m[1]) * (UNIT_MINUTES[m[2] ?? ""] ?? 0);
-    if (minutes <= 0) continue;
-    if (best === undefined || minutes < best.minutes) best = { label, minutes };
-  }
-  if (best === undefined) {
-    throw new Error("precondition: no recognised Synchronization interval option on the dropdown");
-  }
-  return best;
-}
-
-/** Wait after restore: the chosen interval plus a fixed margin for the scheduled sync to fire and finish. */
+/** Wait after restore: the interval plus a fixed margin for the scheduled sync to fire and finish (5 min + 120 s = 420 s). */
 export function postRestoreWaitMs(choice: IntervalChoice, marginMs = 120_000): number {
   return choice.minutes * 60_000 + marginMs;
 }
