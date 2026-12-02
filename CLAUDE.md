@@ -5,7 +5,7 @@ Rules for working in this repo. Written for the maintainer's workflow; the maint
 ## Scope
 
 - P3 mobile suite: Nextcloud Android and Joplin Android, Appium 3 + UiAutomator2 + WebdriverIO 10, on the Android emulator.
-- Backend: `qa-portfolio-harness` at tag `v0.6.14` (`github:Jayami123/qa-portfolio-harness#v0.6.14`). Nextcloud only. Never Outline, Penpot, Mattermost, LibreChat, OpenClaw, LiteLLM or Twenty.
+- Backend: `qa-portfolio-harness` at tag `v0.6.15` (`github:Jayami123/qa-portfolio-harness#v0.6.15`). Nextcloud only. Never Outline, Penpot, Mattermost, LibreChat, OpenClaw, LiteLLM or Twenty.
 - `P4_MAIL` and `P4_SECOND_IDENTITY` stay unset.
 
 ## Hard rules
