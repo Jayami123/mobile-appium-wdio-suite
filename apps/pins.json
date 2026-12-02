@@ -1,5 +1,5 @@
 {
-  "$schema_note": "Pins for the P3 suite. sha256 is computed from the downloaded bytes and cross-checked against githubDigest (same origin, not independent proof). packageName and launchActivity come from aapt2 dump badging in run 46176424517 (artifact p3-lane0-probe-recon-46176424517). Nextcloud first-run activity observed: com.nextcloud.client/.onboarding.FirstRunActivity.",
+  "$schema_note": "Pins for the P3 suite. sha256 is computed from the downloaded bytes and cross-checked against githubDigest (same origin, not independent proof). packageName and launchActivity for nextcloud and joplin come from aapt2 dump badging in run 46176424517 (artifact p3-lane0-probe-recon-46176424517); for elementx, opentodo and artefact they stay null until the spike fills them from aapt2 dump badging. Nextcloud first-run activity observed: com.nextcloud.client/.onboarding.FirstRunActivity.",
   "apps": {
     "nextcloud": {
       "product": "Nextcloud Android",
@@ -26,6 +26,45 @@
       "githubDigest": "sha256:f5cf596d7ffc62b61c7c98d2f2149e3624f4fd283b09e9acb0cca210745ced79",
       "packageName": "net.cozic.joplin",
       "launchActivity": "net.cozic.joplin.MainActivity"
+    },
+    "elementx": {
+      "product": "Element X Android",
+      "version": "26.11.1",
+      "sourceRepo": "https://github.com/element-hq/element-x-android",
+      "tag": "v26.11.1",
+      "assetName": "app-fdroid-x86_64-release-signed.apk",
+      "downloadUrl": "https://github.com/element-hq/element-x-android/releases/download/v26.11.1/app-fdroid-x86_64-release-signed.apk",
+      "size": 136940162,
+      "sha256": "9da04411a2b6cd0b2bef7e3208e7ac8f3bf72276265894b9476757e2ace3e91a",
+      "githubDigest": "sha256:9da04411a2b6cd0b2bef7e3208e7ac8f3bf72276265894b9476757e2ace3e91a",
+      "packageName": null,
+      "launchActivity": null
+    },
+    "opentodo": {
+      "product": "OpenTodo Android",
+      "version": "1.11.0",
+      "sourceRepo": "https://github.com/OpenTodoApp/OpenTodo",
+      "tag": "v1.11.0",
+      "assetName": "opentodo-android-1.11.0.apk",
+      "downloadUrl": "https://github.com/OpenTodoApp/OpenTodo/releases/download/v1.11.0/opentodo-android-1.11.0.apk",
+      "size": 1150008,
+      "sha256": "c70b95bf01b7f1704063919600db75dcc90121170e88e3ebccc9fe645a9d73bb",
+      "githubDigest": "sha256:c70b95bf01b7f1704063919600db75dcc90121170e88e3ebccc9fe645a9d73bb",
+      "packageName": null,
+      "launchActivity": null
+    },
+    "artefact": {
+      "product": "Artefact",
+      "version": "3.0.0-beta.11",
+      "sourceRepo": "https://github.com/Chethan616/Artefact",
+      "tag": "v3.0.0-beta.11",
+      "assetName": "Artefact-v3.0.0-beta.11-x86_64.apk",
+      "downloadUrl": "https://github.com/Chethan616/Artefact/releases/download/v3.0.0-beta.11/Artefact-v3.0.0-beta.11-x86_64.apk",
+      "size": 109474047,
+      "sha256": "a382bdf1632db730ffbf1162a79de1ee880c71aaaa2d2c87ec684761fa6cea0a",
+      "githubDigest": "sha256:a382bdf1632db730ffbf1162a79de1ee880c71aaaa2d2c87ec684761fa6cea0a",
+      "packageName": null,
+      "launchActivity": null
     }
   }
 }
