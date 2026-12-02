@@ -12,7 +12,7 @@ never merged). Only observed text is recorded here. No credential values, no unr
 | G2 Joplin identity               | PASS: package `net.cozic.joplin`, launch `net.cozic.joplin.MainActivity`                                                       | run 46176424517 `joplin-v3.7.12.badging.txt`                                                                                                                                 |
 | G2 Joplin WebDAV path            | PASS: `/remote.php/dav/files/qa-owner/Joplin`                                                                                  | run 46184982762 (round 11): `g2/mkcol.txt` 201, `round11/logcat-joplin-sync.txt` (`Sync: finished`, `createRemote: 9`), `round11/propfind-1.xml` lists `info.json` at poll 1 |
 | G3 selector map                  | Partial: Nextcloud first-run ids are stable; WebView and Joplin settings need text or coordinates                              | see "Selector reliability"                                                                                                                                                   |
-| G4 Joplin conflict UX            | OPEN, deferred to Lane 1                                                                                                       | run 46185675472 (round 12), see "G4 OPEN"                                                                                                                                    |
+| G4 Joplin conflict UX            | OPEN, deferred to Lane 4                                                                                                       | run 46185675472 (round 12), see "G4 OPEN"                                                                                                                                    |
 | G5 primitives and manifest flags | Partial, observed only                                                                                                         | run 46181035155 `g5-*.txt`; see "Primitives"                                                                                                                                 |
 | G6 default vs google_apis        | Not needed: no launch or flow crash on the default image                                                                       | runs 46176424517 onward; no FATAL EXCEPTION in app processes                                                                                                                 |
 
@@ -32,7 +32,7 @@ never merged). Only observed text is recorded here. No credential values, no unr
 - Joplin does not expose the drawer state in the UI hierarchy: drawer items keep their bounds when the drawer is closed.
   The drawer is confirmed open only when the first note moves from x=16 to x=266 (round 4 dumps).
 
-## G4: Joplin conflict UX (OPEN, deferred to Lane 1)
+## G4: Joplin conflict UX (OPEN, deferred to Lane 4)
 
 - Run 46185675472 (round 12, last allowed probe run). The server-side change was accepted: `PUT` on the Welcome note
   `1. Welcome to Joplin!` returned HTTP 204, and the server title became `1. Welcome to Joplin (remote edit)`.
@@ -42,7 +42,7 @@ never merged). Only observed text is recorded here. No credential values, no unr
   note content, which Joplin hands to Android. This is a hypothesis from the chooser contents; the note body was not
   inspected. The second sync never ran, so no conflict was observed.
 - Probe budget: 12 of 12 runs used. No conflict copy, no `Conflicts` notebook observed.
-- Lane 1 must open the note through an element with a stable id (or the edit action), confirm the editor is shown before
+- Lane 4 must open the note through an element with a stable id (or the edit action), confirm the editor is shown before
   typing, and then assert the conflict presentation.
 
 ## Lane 0 smoke (CI, p3-foundation-spike job)
