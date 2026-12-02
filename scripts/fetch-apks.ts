@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { selectPins } from "../src/apks/select.js";
 import { parsePins, sha256Hex, verifyAgainstPin, type ApkPin } from "../src/apks/verify.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -60,7 +61,7 @@ async function fetchOne(pin: ApkPin): Promise<void> {
 async function main(): Promise<void> {
   const pinsText = await readFile(join(ROOT, "apps", "pins.json"), "utf8");
   const pins = parsePins(pinsText);
-  for (const pin of Object.values(pins.apps)) {
+  for (const pin of selectPins(pins, process.env["APKS_ONLY"])) {
     await fetchOne(pin);
   }
 }
