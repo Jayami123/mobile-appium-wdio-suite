@@ -1,0 +1,226 @@
+// PROBE ONLY (never merged). Shared helpers for the spike probe scripts (ot, af, ex).
+// Imports come from dist/ (run `npm run build` first). Nothing here prints a credential value.
+import { mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { remote } from "webdriverio";
+import { Evidence } from "../dist/src/fixtures/evidence.js";
+import { APPIUM, sessionCapabilities } from "../dist/wdio.conf.js";
+
+export const ROOT = process.cwd();
+export const RUN_ID = process.env.GITHUB_RUN_ID ?? "local";
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
+
+/** Every script calls this right after its imports: `PROBE_DRY=1 node probe/<lane>-probe.mjs` proves the imports resolve. */
+export function dryExit(name) {
+  if (process.env.PROBE_DRY === "1") {
+    console.log(`dry run ok (${name})`);
+    process.exit(0);
+  }
+}
+
+// ---------- adb ----------
+export function adbRaw(args, timeoutMs = 60000) {
+  try {
+    const out = execFileSync("adb", args, { timeout: timeoutMs, maxBuffer: 256 * 1024 * 1024 });
+    return { ok: true, out };
+  } catch (e) {
+    return { ok: false, out: Buffer.concat([Buffer.from(e.stdout ?? ""), Buffer.from(e.stderr ?? "")]) };
+  }
+}
+export function adbText(args, timeoutMs) {
+  const r = adbRaw(args, timeoutMs);
+  return { ok: r.ok, out: r.out.toString("utf8") };
+}
+export const sh = (cmd, timeoutMs) => adbText(["shell", cmd], timeoutMs);
+export const scrub = (t) =>
+  t.split("\n").filter((l) => !/password|token|secret|authorization|cookie/i.test(l)).join("\n");
+
+/** True if logcat shows a crash or ANR of the package since the last `logcat -c`. */
+export function crashCheck(pkg) {
+  const lines = adbText(["logcat", "-d"], 60000).out.split("\n");
+  const crash = lines.some((l, i) => /FATAL EXCEPTION/.test(l) && lines.slice(i, i + 5).some((x) => x.includes(`Process: ${pkg}`)));
+  const anr = lines.some((l) => /ANR in /.test(l) && l.includes(pkg));
+  return { crash, anr };
+}
+export const clearLogcat = () => adbRaw(["logcat", "-c"]);
+
+// ---------- page source ----------
+const ENT = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'", "&#10;": "\n", "&#13;": "\r" };
+const decode = (s) => s.replace(/&(amp|lt|gt|quot|apos|#10|#13);/g, (m) => ENT[m] ?? m);
+
+/** Parses the UiAutomator2 page source into plain objects (no XML library needed). */
+export function parseNodes(xml) {
+  const nodes = [];
+  for (const m of xml.matchAll(/<(?!\/|\?|hierarchy)([A-Za-z0-9_.$]+)\b([^>]*?)\/?>/g)) {
+    const attrs = {};
+    for (const a of m[2].matchAll(/([A-Za-z][A-Za-z0-9_-]*)="([^"]*)"/g)) attrs[a[1]] = decode(a[2]);
+    const b = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/.exec(attrs.bounds ?? "");
+    nodes.push({
+      cls: attrs.class ?? m[1],
+      pkg: attrs.package ?? "",
+      id: attrs["resource-id"] ?? "",
+      text: attrs.text ?? "",
+      desc: attrs["content-desc"] ?? "",
+      clickable: attrs.clickable === "true",
+      scrollable: attrs.scrollable === "true",
+      password: attrs.password === "true",
+      boundsRaw: attrs.bounds ?? "",
+      bounds: b ? [Number(b[1]), Number(b[2]), Number(b[3]), Number(b[4])] : null,
+    });
+  }
+  return nodes;
+}
+export const nameOf = (n) => (n.text !== "" ? n.text : n.desc);
+export const area = (n) => (n.bounds ? Math.max(0, n.bounds[2] - n.bounds[0]) * Math.max(0, n.bounds[3] - n.bounds[1]) : 0);
+export const names = (xml, cap = 80) => [...new Set(parseNodes(xml).map(nameOf).filter((s) => s !== ""))].slice(0, cap);
+export const fingerprint = (xml) => names(xml, 400).sort();
+export const hasText = (xml, re) => parseNodes(xml).some((n) => re.test(n.text) || re.test(n.desc));
+export const byId = (id) => (n) => n.id.includes(id);
+export const byName = (re) => (n) => re.test(n.text) || re.test(n.desc);
+export const firstEdit = () => (n) => /EditText/.test(n.cls);
+export const isInteractive = (n) => n.clickable || /EditText/.test(n.cls);
+
+/** Interactive nodes with area, split into named and unnamed (for SP-2). */
+export function interactiveStats(xml) {
+  const inter = parseNodes(xml).filter((n) => isInteractive(n) && area(n) > 0 && !n.scrollable);
+  const unnamed = inter.filter((n) => nameOf(n) === "");
+  return { interactive: inter.length, named: inter.length - unnamed.length, unnamed: unnamed.map((n) => `${n.cls} ${n.boundsRaw}`).slice(0, 30) };
+}
+
+// ---------- lane recorder ----------
+export class Lane {
+  constructor(name) {
+    this.name = name;
+    this.dir = join(ROOT, "artifacts", "p3-probe", name);
+    mkdirSync(this.dir, { recursive: true });
+    this.ev = new Evidence(join(this.dir, "ui"));
+    this.results = [];
+  }
+  note(line) {
+    appendFileSync(join(this.dir, "notes.txt"), `${new Date().toISOString()} ${line}\n`);
+    console.log(line);
+  }
+  save(file, text) {
+    writeFileSync(join(this.dir, file), text, "utf8");
+  }
+  /** status: PASS | FAIL | PARTIAL | NOT_REACHED | INFO | SCRIPT_ERROR | NOT_RUN. facts must hold no secret value. */
+  rec(id, status, facts = {}, note = "") {
+    this.results = this.results.filter((r) => r.id !== id);
+    this.results.push({ id, status, facts, note, at: new Date().toISOString() });
+    this.save("results.json", JSON.stringify({ lane: this.name, runId: RUN_ID, results: this.results }, null, 2));
+    this.note(`RESULT ${id} ${status} ${note}`);
+  }
+  status(id) {
+    return this.results.find((r) => r.id === id)?.status;
+  }
+  async dump(driver, label) {
+    return this.ev.capture(label, await driver.getPageSource());
+  }
+}
+
+/** Runs a check. A blocker with FAIL or NOT_REACHED makes this check NOT_REACHED. A thrown error is SCRIPT_ERROR, not a verdict. */
+export async function guard(L, id, blockers, fn) {
+  const blocked = blockers.find((b) => ["FAIL", "NOT_REACHED"].includes(L.status(b)));
+  if (blocked) return L.rec(id, "NOT_REACHED", { blocker: blocked }, `blocked by ${blocked}`);
+  try {
+    await fn();
+  } catch (e) {
+    if (L.status(id) === undefined) L.rec(id, "SCRIPT_ERROR", { error: String(e?.message ?? e).slice(0, 300) }, "script error, not a product verdict");
+  }
+}
+
+// ---------- Appium ----------
+export function openSession(app) {
+  return remote({ ...APPIUM, logLevel: "warn", capabilities: sessionCapabilities(app) });
+}
+
+export function tapNode(n) {
+  if (!n?.bounds) throw new Error("tapNode: node has no bounds");
+  const x = Math.round((n.bounds[0] + n.bounds[2]) / 2);
+  const y = Math.round((n.bounds[1] + n.bounds[3]) / 2);
+  sh(`input tap ${x} ${y}`);
+}
+
+/** Dumps, finds the first node matching, taps it. Returns { xml, node } (node is null when nothing matched). */
+export async function tapMatching(L, driver, label, matcher, waitMs = 1500) {
+  const xml = await L.dump(driver, label);
+  const node = parseNodes(xml).find(matcher) ?? null;
+  if (node) {
+    tapNode(node);
+    L.note(`tap ${label}: "${nameOf(node) || node.id}"`);
+    await sleep(waitMs);
+  } else L.note(`tap ${label}: nothing matched`);
+  return { xml, node };
+}
+
+const KEYS = { "-": [69], ".": [56], "@": [77], "/": [76], ":": ["S", 74], _: ["S", 69] };
+function typeKeys(text) {
+  for (const ch of text) {
+    if (/[a-z]/.test(ch)) sh(`input keyevent ${29 + ch.charCodeAt(0) - 97}`);
+    else if (/[A-Z]/.test(ch)) sh(`input keycombination 59 ${29 + ch.charCodeAt(0) - 65}`);
+    else if (/[0-9]/.test(ch)) sh(`input keyevent ${7 + Number(ch)}`);
+    else if (KEYS[ch]) KEYS[ch][0] === "S" ? sh(`input keycombination 59 ${KEYS[ch][1]}`) : sh(`input keyevent ${KEYS[ch][0]}`);
+    else throw new Error("typeKeys: character outside the supported set");
+  }
+}
+/** Taps the node, clears it, types `text` (first with `input text`, then key by key if the field does not show it). */
+export async function typeInto(L, driver, label, node, text, secret = false) {
+  if (!/^[A-Za-z0-9@._:/-]+$/.test(text)) throw new Error("typeInto: text outside the supported set");
+  const shown = secret ? `<${text.length} chars hidden>` : text;
+  let method = "input-text";
+  for (const attempt of [0, 1]) {
+    tapNode(node);
+    await sleep(600);
+    sh("input keycombination 113 29"); // CTRL+A
+    sh("input keyevent 67"); // DEL
+    if (attempt === 0) adbRaw(["shell", "input", "text", text]);
+    else {
+      method = "key-events";
+      typeKeys(text);
+    }
+    await sleep(600);
+    const after = parseNodes(await driver.getPageSource()).find((n) => n.boundsRaw === node.boundsRaw);
+    const ok = after && (secret ? after.text.length === text.length : after.text === text);
+    if (ok) {
+      L.note(`typed into ${label}: ${shown} via ${method} (verified)`);
+      return { method, verified: true };
+    }
+  }
+  L.note(`typed into ${label}: ${shown} via ${method} (NOT verified)`);
+  return { method, verified: false };
+}
+
+// ---------- files and HTTP ----------
+export function readBadging(path) {
+  const t = readFileSync(path, "utf8");
+  const pick = (re) => (re.exec(t) ?? [])[1] ?? null;
+  return {
+    pkg: pick(/^package: name='([^']*)'/m),
+    versionName: pick(/versionName='([^']*)'/),
+    activity: pick(/^launchable-activity: name='([^']*)'/m),
+    permissions: [...t.matchAll(/^uses-permission: name='([^']*)'/gm)].map((m) => m[1]),
+    nativeCode: pick(/^native-code: (.*)$/m),
+  };
+}
+export function readSeedJson(product) {
+  const file = join(ROOT, "node_modules", "qa-portfolio-harness", ".harness", product, "seed.json");
+  if (!existsSync(file)) throw new Error(`seed file for ${product} not found`);
+  const seed = JSON.parse(readFileSync(file, "utf8"));
+  if (seed.version !== 1 || seed.product !== product) throw new Error(`seed file for ${product} has an unexpected header`);
+  return seed;
+}
+/** fetch wrapper that returns status and parsed JSON (or null). Never logs a body. */
+export async function http(method, url, { headers = {}, body } = {}) {
+  const res = await fetch(url, { method, headers: { ...(body ? { "content-type": "application/json" } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20000) });
+  let json = null;
+  try {
+    json = await res.json();
+  } catch {
+    json = null;
+  }
+  return { status: res.status, json, setCookie: res.headers.getSetCookie?.() ?? [] };
+}
+export const keysOf = (o) => (o && typeof o === "object" ? Object.keys(o) : []);

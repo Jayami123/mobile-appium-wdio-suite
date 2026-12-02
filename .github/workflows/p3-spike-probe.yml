@@ -1,0 +1,253 @@
+name: p3-spike-probe
+
+# PROBE ONLY. Lives on the never-merged probe branch. Triggers: pull_request only (no push, no dispatch, no schedule).
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: p3-spike-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    # Step caps sum to 2 minutes; margin 10.
+    timeout-minutes: 12
+    outputs:
+      ot: ${{ steps.lanes.outputs.ot }}
+      af: ${{ steps.lanes.outputs.af }}
+      ex: ${{ steps.lanes.outputs.ex }}
+      ex_proxy: ${{ steps.lanes.outputs.ex_proxy }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+        timeout-minutes: 1
+      - name: Read probe/lanes.json
+        id: lanes
+        run: |
+          for k in ot af ex ex_proxy; do
+            echo "$k=$(jq -r ".$k // false" probe/lanes.json)" >> "$GITHUB_OUTPUT"
+          done
+          cat probe/lanes.json
+        timeout-minutes: 1
+
+  probe-ot:
+    name: probe-ot
+    needs: plan
+    if: ${{ needs.plan.outputs.ot == 'true' }}
+    runs-on: ubuntu-latest
+    # Step caps: 1+1+4+1+5+5+30+3+2+2 = 54; margin 16.
+    timeout-minutes: 70
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+        timeout-minutes: 1
+      - name: Setup Node 22.23.5
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.23.5"
+        timeout-minutes: 1
+      - name: Install dependencies
+        run: |
+          npm ci --ignore-scripts=false
+          bash scripts/ci/ensure-harness-dist.sh
+        timeout-minutes: 4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+        timeout-minutes: 1
+      - name: Build and fetch the pinned APK (size and SHA-256 checked)
+        env:
+          APKS_ONLY: opentodo
+        run: npm run build && npm run apks:fetch
+        timeout-minutes: 5
+      - name: Harness OpenTodo up, readiness, masks
+        run: |
+          npm run harness:up:opentodo
+          node node_modules/qa-portfolio-harness/scripts/ready.mjs opentodo
+          node scripts/ci/export-masks.mjs opentodo
+        timeout-minutes: 5
+      - name: Emulator probe (OpenTodo)
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          ram-size: 4096M
+          cores: 2
+          disable-animations: true
+          emulator-boot-timeout: 300
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash probe/run-lane.sh ot
+        timeout-minutes: 30
+      - name: Harness down (always)
+        if: always()
+        run: npm run harness:down:opentodo
+        timeout-minutes: 3
+      - name: Scan artifacts for credential values (fail closed, before upload)
+        if: always()
+        env:
+          SCAN_PRODUCTS: opentodo
+        run: npm run scan:artifacts -- artifacts
+        timeout-minutes: 2
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: p3-probe-ot-${{ github.run_id }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+        timeout-minutes: 2
+
+  probe-ex:
+    name: probe-ex
+    needs: plan
+    if: ${{ needs.plan.outputs.ex == 'true' }}
+    runs-on: ubuntu-latest
+    env:
+      EX_PROXY: ${{ needs.plan.outputs.ex_proxy }}
+    # Step caps: 1+1+4+1+5+7+30+3+2+2 = 56; margin 14.
+    timeout-minutes: 70
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+        timeout-minutes: 1
+      - name: Setup Node 22.23.5
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.23.5"
+        timeout-minutes: 1
+      - name: Install dependencies
+        run: |
+          npm ci --ignore-scripts=false
+          bash scripts/ci/ensure-harness-dist.sh
+        timeout-minutes: 4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+        timeout-minutes: 1
+      - name: Build and fetch the pinned APK (size and SHA-256 checked)
+        env:
+          APKS_ONLY: elementx
+        run: npm run build && npm run apks:fetch
+        timeout-minutes: 5
+      - name: Harness Synapse up, readiness, masks
+        run: |
+          if [ "$EX_PROXY" = "true" ]; then export SYNAPSE_PUBLIC_BASEURL=http://10.0.2.2:8018; fi
+          npm run harness:up:synapse
+          node node_modules/qa-portfolio-harness/scripts/ready.mjs synapse
+          node scripts/ci/export-masks.mjs synapse
+        timeout-minutes: 7
+      - name: Emulator probe (Element X)
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          ram-size: 4096M
+          cores: 2
+          disable-animations: true
+          emulator-boot-timeout: 300
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash probe/run-lane.sh ex
+        timeout-minutes: 30
+      - name: Harness down (always)
+        if: always()
+        run: npm run harness:down:synapse
+        timeout-minutes: 3
+      - name: Scan artifacts for credential values (fail closed, before upload)
+        if: always()
+        env:
+          SCAN_PRODUCTS: synapse
+        run: npm run scan:artifacts -- artifacts
+        timeout-minutes: 2
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: p3-probe-ex-${{ github.run_id }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+        timeout-minutes: 2
+
+  probe-af:
+    name: probe-af
+    needs: plan
+    if: ${{ needs.plan.outputs.af == 'true' }}
+    runs-on: ubuntu-latest
+    # Step caps: 1+1+4+1+5+30+2+2 = 46; margin 24.
+    timeout-minutes: 70
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+        timeout-minutes: 1
+      - name: Setup Node 22.23.5
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.23.5"
+        timeout-minutes: 1
+      - name: Install dependencies
+        run: |
+          npm ci --ignore-scripts=false
+          bash scripts/ci/ensure-harness-dist.sh
+        timeout-minutes: 4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+        timeout-minutes: 1
+      - name: Build and fetch the pinned APK (size and SHA-256 checked)
+        env:
+          APKS_ONLY: artefact
+        run: npm run build && npm run apks:fetch
+        timeout-minutes: 5
+      - name: Emulator probe (Artefact)
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          ram-size: 4096M
+          cores: 2
+          disable-animations: true
+          emulator-boot-timeout: 300
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash probe/run-lane.sh af
+        timeout-minutes: 30
+      - name: Scan artifacts for credential values (fail closed, before upload)
+        if: always()
+        env:
+          SCAN_PRODUCTS: none
+        run: npm run scan:artifacts -- artifacts
+        timeout-minutes: 2
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: p3-probe-af-${{ github.run_id }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+        timeout-minutes: 2
