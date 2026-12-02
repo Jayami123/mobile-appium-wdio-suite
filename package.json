@@ -12,6 +12,10 @@
   "scripts": {
     "harness:up": "node node_modules/qa-portfolio-harness/scripts/up.mjs nextcloud",
     "harness:down": "node node_modules/qa-portfolio-harness/scripts/down.mjs nextcloud",
+    "harness:up:synapse": "node node_modules/qa-portfolio-harness/scripts/up.mjs synapse",
+    "harness:down:synapse": "node node_modules/qa-portfolio-harness/scripts/down.mjs synapse",
+    "harness:up:opentodo": "node node_modules/qa-portfolio-harness/scripts/up.mjs opentodo",
+    "harness:down:opentodo": "node node_modules/qa-portfolio-harness/scripts/down.mjs opentodo",
     "apks:fetch": "node dist/scripts/fetch-apks.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint .",
