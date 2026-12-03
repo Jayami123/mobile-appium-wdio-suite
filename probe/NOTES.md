@@ -29,3 +29,10 @@ Lane budget (corrected): push 1 = OT, AF, EX (3 lane-runs). Push 2 = OT, AF, EX 
 - Reason: SP-10 failed on a known root cause (run 2 read a system permission dialog as the app; fixed in a4aa227 with a dialog dismissal step and an app-in-front check). Rule 20 allows a third run for a known-root-cause fix.
 - Budget used before this push: OT 2 of 2, AF 2 of 1 (AF ran in run 2 by mistake), EX 2 of 2. Total 6 before this push, 7 of 5 after it.
 - This push is EX only (`probe/lanes.json`: ot false, af false, ex true). No further runs, whatever the result.
+
+## Run 3 (EX only, 47174411635, head aae370f): result and E9
+
+- SP-12 PASS (size and SHA-256 match the pin, install Success).
+- SP-10 FAIL. The keyboard's contacts dialog was dismissed ("DON'T ALLOW" tapped in sp10-post). `appInFront` is true (the Element X package is in the dump). The screen is still "Enter your account provider" with the server field showing http://10.0.2.2:8008 and "Continue" visible. The login-continue tap did not move the flow, and no error text appeared. Cause not established; this run was the last one allowed.
+- SP-11, SP-13a, SP-13b-direct NOT_REACHED (blocked by SP-10). SP-14 PARTIAL (no link opened the app).
+- Gates after run 3: OT SP-1 FAIL (cause inconclusive, lane dropped). EX SP-10 FAIL. Both fail, so E9 applies: stop and report. No further probe runs.
