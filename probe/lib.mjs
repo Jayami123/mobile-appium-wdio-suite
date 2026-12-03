@@ -133,8 +133,9 @@ export async function guard(L, id, blockers, fn) {
 }
 
 // ---------- Appium ----------
-export function openSession(app) {
-  return remote({ ...APPIUM, logLevel: "warn", capabilities: sessionCapabilities(app) });
+/** `extra` overrides capabilities, for example { "appium:autoLaunch": false } so the probe controls the first launch. */
+export function openSession(app, extra = {}) {
+  return remote({ ...APPIUM, logLevel: "warn", capabilities: { ...sessionCapabilities(app), ...extra } });
 }
 
 export function tapNode(n) {
@@ -224,3 +225,105 @@ export async function http(method, url, { headers = {}, body } = {}) {
   return { status: res.status, json, setCookie: res.headers.getSetCookie?.() ?? [] };
 }
 export const keysOf = (o) => (o && typeof o === "object" ? Object.keys(o) : []);
+
+// ---------- rescue helpers (bounded polls, focus, logcat, system dialogs) ----------
+/** Polls `fn` every intervalMs until it returns a truthy value or timeoutMs passes. Returns the last observation. Never unbounded. */
+export async function pollUntil(fn, { timeoutMs, intervalMs = 2000 }) {
+  const started = Date.now();
+  let last = null;
+  for (;;) {
+    last = await fn();
+    if (last) return { ok: true, value: last, elapsedMs: Date.now() - started };
+    if (Date.now() - started + intervalMs >= timeoutMs) return { ok: false, value: last, elapsedMs: Date.now() - started };
+    await sleep(intervalMs);
+  }
+}
+
+const COMP = /([A-Za-z][A-Za-z0-9_.]*)\/([A-Za-z0-9_.$]+)/;
+const compOf = (line) => {
+  const m = COMP.exec(line ?? "");
+  return m ? { pkg: m[1], activity: m[2] } : null;
+};
+const lineWith = (text, re) => text.split("\n").find((l) => re.test(l)) ?? "";
+
+/** Reads which package and activity are in front. Saves both raw dumps to dumpsys-<label>-{window,activity}.txt under `dir`. */
+export function focusedApp(dir, label) {
+  mkdirSync(dir, { recursive: true });
+  const win = sh("dumpsys window windows", 60000).out;
+  const act = sh("dumpsys activity activities", 60000).out;
+  writeFileSync(join(dir, `dumpsys-${label}-window.txt`), win, "utf8");
+  writeFileSync(join(dir, `dumpsys-${label}-activity.txt`), act, "utf8");
+  const focusLine = lineWith(win, /mCurrentFocus=/);
+  const focusedAppLine = lineWith(win, /mFocusedApp=/);
+  const resumedLine = lineWith(act, /topResumedActivity=|mResumedActivity/);
+  const focus = compOf(focusLine) ?? compOf(resumedLine) ?? compOf(focusedAppLine);
+  return {
+    pkg: focus?.pkg ?? null,
+    activity: focus?.activity ?? null,
+    mCurrentFocus: focusLine.trim().slice(0, 240),
+    mFocusedApp: focusedAppLine.trim().slice(0, 240),
+    resumed: resumedLine.trim().slice(0, 240),
+  };
+}
+
+/** Takes logcat -c once, before a launch (call this, then launch). */
+export const logcatBeforeLaunch = () => clearLogcat();
+
+/** Saves the full logcat, a package-filtered file (pid first, package name as fallback) and the crash buffer. Returns the file names and the app pid. */
+export async function grabLogcat(dir, label, pkg) {
+  mkdirSync(dir, { recursive: true });
+  const full = adbText(["logcat", "-d", "-v", "threadtime"], 120000).out;
+  writeFileSync(join(dir, `logcat-${label}.txt`), full, "utf8");
+  const crash = adbText(["logcat", "-b", "crash", "-d", "-v", "threadtime"], 60000).out;
+  writeFileSync(join(dir, `logcat-${label}-crash.txt`), crash, "utf8");
+  const pidPoll = await pollUntil(() => sh(`pidof ${pkg}`).out.trim().split(/\s+/)[0] || null, { timeoutMs: 20000, intervalMs: 2000 });
+  let app = "";
+  let how = "";
+  if (pidPoll.ok) {
+    app = adbText(["logcat", "-d", "-v", "threadtime", `--pid=${pidPoll.value}`], 120000).out;
+    how = "pid";
+  }
+  if (app === "") {
+    app = full.split("\n").filter((l) => l.includes(pkg)).join("\n");
+    how = how === "" ? "package-grep (process absent)" : "package-grep (pid log empty)";
+  }
+  writeFileSync(join(dir, `logcat-${label}-app.txt`), app, "utf8");
+  return { pid: pidPoll.ok ? pidPoll.value : null, how, fullLines: full.split("\n").length, appLines: app.split("\n").length, crashLines: crash.split("\n").length };
+}
+export const lastLines = (file, n) => {
+  try {
+    return readFileSync(file, "utf8").split("\n").slice(-n);
+  } catch {
+    return [];
+  }
+};
+
+const DENY = /^(deny|don.?t allow|not now)$/i;
+const ALLOWISH = /^(allow|while using the app)$/i;
+const SYSTEM_PKG = /permissioncontroller|inputmethod|keyboard/i;
+/**
+ * Dismisses system dialogs that are not the app's own (permission controller, keyboard). Denies; never grants.
+ * Bounded: at most 6 rounds, each with a fresh dump. A dialog from `appPkg` itself is left alone.
+ * Returns the dialogs it saw: { pkg, text, action }.
+ */
+export async function dismissSystemDialogs(L, driver, step, appPkg) {
+  const seen = [];
+  for (let i = 0; i < 6; i += 1) {
+    const xml = await L.dump(driver, `${step}-sysdialog-${String(i)}`);
+    const nodes = parseNodes(xml);
+    const foreign = nodes.filter((n) => n.pkg !== "" && (n.pkg !== appPkg || SYSTEM_PKG.test(n.pkg)));
+    const deny = foreign.find((n) => n.id.endsWith("permission_deny_button") || n.id.endsWith("permission_deny_and_dont_ask_again_button") || DENY.test(nameOf(n)));
+    const hasAllow = foreign.some((n) => n.id.endsWith("permission_allow_button") || ALLOWISH.test(nameOf(n)));
+    if (!deny) {
+      if (hasAllow) seen.push({ pkg: foreign[0]?.pkg ?? "", text: "", action: "allow-only dialog left alone" });
+      break;
+    }
+    const message = foreign.find((n) => n.id.endsWith("permission_message") || (nameOf(n).length > 25 && !n.clickable));
+    const entry = { pkg: deny.pkg, text: nameOf(message ?? {text: "", desc: ""}).slice(0, 200), action: `tapped ${nameOf(deny)}` };
+    seen.push(entry);
+    L.note(`dismiss system dialog ${step}: ${entry.pkg} "${entry.text}" -> ${entry.action}`);
+    tapNode(deny);
+    await sleep(2000);
+  }
+  return seen;
+}

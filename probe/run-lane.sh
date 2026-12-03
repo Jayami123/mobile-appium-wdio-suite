@@ -60,6 +60,11 @@ if [ "$LANE" = "af" ]; then
   log "sample files pushed: $(adb shell ls /sdcard/Download | tr -d '\r' | tr '\n' ' ')"
 fi
 
+if [ "$LANE" = "ex" ]; then
+  bash probe/lib/install-ca.sh "$ART" > "$ART/install-ca.log" 2>&1
+  log "install-ca: $(tail -1 "$ART/install-ca.log")"
+fi
+
 timeout 1380 node "probe/${LANE}-probe.mjs" > "$ART/probe.log" 2>&1
 RC=$?
 log "probe script exit=$RC (124 means the 23-minute cap was hit)"
