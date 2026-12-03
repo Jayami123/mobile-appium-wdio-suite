@@ -43,7 +43,8 @@ const ROOM_NAME = `p3-probe-${RUN_ID}`;
 /** Types the login form on the provider screen and then the credentials. Returns the screens it went through. */
 async function signInAsAlice(driver, step) {
   let xml = await L.dump(driver, `${step}-start`);
-  const manual = parseNodes(xml).find((n) => n.clickable && /^sign in manually$/i.test(nameOf(n)));
+  // The TextView is clickable="false" inside a clickable parent; tapNode uses bounds, so match by text only.
+  const manual = parseNodes(xml).find((n) => /^sign in manually$/i.test(nameOf(n)));
   if (manual) {
     tapNode(manual);
     await sleep(3000);
@@ -116,12 +117,14 @@ async function main() {
       S.afterLogin = xml;
       const stillLogin = parseNodes(xml).some((n) => ["login-password", "login-continue", "change_server-server"].includes(n.id.split("/").pop()) || /enter your account provider/i.test(nameOf(n)));
       const errors = names(xml, 200).filter((t) => ERROR_TEXT.test(t)).slice(0, 3);
-      const pass = !stillLogin && errors.length === 0;
+      // Welcome and provider screens must be gone too; a welcome screen is not a successful login.
+      const onWelcome = parseNodes(xml).some((n) => /^(Be in your element|Sign in manually|Sign in with QR code|Create account)$/i.test(nameOf(n)));
+      const pass = !stillLogin && !onWelcome && errors.length === 0;
       L.rec(
         "SP-10",
         pass ? "PASS" : "FAIL",
-        { stillOnLoginOrProvider: stillLogin, errorTexts: errors, screenTitles: names(xml, 6), serverFieldSentPublicAddress: PUBLIC },
-        pass ? "" : "still on the provider or login form, or an error text was shown",
+        { stillOnLoginOrProvider: stillLogin, onWelcomeScreen: onWelcome, errorTexts: errors, screenTitles: names(xml, 6), serverFieldSentPublicAddress: PUBLIC },
+        pass ? "" : "still on the welcome, provider or login form, or an error text was shown",
       );
     });
 
@@ -265,9 +268,9 @@ async function main() {
       }
       L.rec(
         "SP-14",
-        equal ? "PASS" : "PARTIAL",
+        equal && linkFacts.every((f) => f.opensInApp) ? "PASS" : "PARTIAL",
         { appLinks, linkFacts, screenshotRepeatStable: equal, screenshots: shots.map((s) => ({ bytes: s.bytes, sha256: s.sha256 })), maestroOverlap: "NOT_RUN in CI: done by reading .maestro/tests at the tag" },
-        equal ? "" : "screenshots of the home screen did not repeat",
+        !linkFacts.every((f) => f.opensInApp) ? "no link resolved to the app (opensInApp false); the screenshots show the same screen, not a link open" : equal ? "" : "screenshots of the home screen did not repeat",
       );
     });
   } finally {

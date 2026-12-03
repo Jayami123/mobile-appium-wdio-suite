@@ -19,7 +19,8 @@ const SIGNIN = /sign in|log in|login/i;
 const L = new Lane("ot");
 const readOr = (file) => (existsSync(file) ? readFileSync(file, "utf8") : "");
 const signerDigest = (text) => {
-  const m = /Signer #1 certificate SHA-256 digest:\s*([0-9a-f]{64})/i.exec(text);
+  // apksigner prints "V2 Signer: certificate SHA-256 digest: <hex>" (no "#1"), so match the first digest line.
+  const m = /certificate SHA-256 digest:\s*([0-9a-f]{64})/i.exec(text);
   return m ? m[1].toLowerCase() : null;
 };
 const hasEditOrPassword = (xml) => parseNodes(xml).some((n) => /EditText/.test(n.cls) || n.password);
@@ -117,8 +118,9 @@ async function main() {
       const doc = await documentedDigest();
       const expected = doc.digests.length === 1 ? doc.digests[0] : PINNED_SIGNER;
       const certMatches = digest !== null && digest === expected;
-      sh(`am start -W -n ${PKG}/${badging.activity}`);
+      const startOut = sh(`am start -W -n ${PKG}/${badging.activity}`).out.trim().slice(0, 400);
       await sleep(15000);
+      const topActivity = sh("dumpsys activity activities | grep -m1 mResumedActivity").out.trim().slice(0, 200);
       const xml = await L.dump(driver, "sp1-launch");
       const nodePresent = parseNodes(xml).some((n) => n.pkg === PKG);
       const anr = /isn't responding|has stopped|keeps stopping/i.test(xml);
@@ -130,6 +132,8 @@ async function main() {
         pass ? "PASS" : "FAIL",
         {
           package: PKG,
+          launchOutput: startOut,
+          topActivity,
           versionName: badging.versionName,
           installOk,
           nodePresent,

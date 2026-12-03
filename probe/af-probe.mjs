@@ -60,9 +60,11 @@ async function main() {
         clearLogcat();
         const out = viewFile(file, mime).out;
         await sleep(6000);
-        await L.dump(driver, `sp6-intent-${file.replace(/[^a-z0-9]/gi, "-")}`);
+        const intentXml = await L.dump(driver, `sp6-intent-${file.replace(/[^a-z0-9]/gi, "-")}`);
         const c = crashCheck(PKG);
-        actions.push({ kind: "intent", file, refused: /Error:/.test(out), crash: c.crash, anr: c.anr });
+        // The app shows "This one won't open" (EACCES on sdcard) when it cannot read the file: that is a refusal, not an open.
+        const uiRefused = /won't open|EACCES|Permission denied/i.test(intentXml);
+        actions.push({ kind: "intent", file, refused: /Error:/.test(out) || uiRefused, uiRefused, crash: c.crash, anr: c.anr });
         clearLogcat();
       }
       const crashes = actions.filter((a) => a.crash || a.anr).length;
