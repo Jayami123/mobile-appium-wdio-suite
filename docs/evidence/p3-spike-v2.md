@@ -4,11 +4,11 @@ Status: **E9 stop.** Both OpenTodo and Element X fail their lane gates. Part C (
 
 ## Runs
 
-| Run id | Head | Lanes | Lane-runs | Outcome |
-|---|---|---|---|---|
-| 47049995751 | 245651f | OT, AF, EX | 3 | Probe bugs found (signer regex, sign-in tap, verdicts). |
-| 47050922498 | ab91f73 | OT, AF, EX | 3 | AF ran by mistake (not in the plan). OT SP-1 still FAIL. EX SP-10 read a system dialog as the app. |
-| 47174411635 | aae370f | EX | 1 | EX SP-10 FAIL: the app is in front, but the provider screen does not advance. |
+| Run id      | Head    | Lanes      | Lane-runs | Outcome                                                                                            |
+| ----------- | ------- | ---------- | --------- | -------------------------------------------------------------------------------------------------- |
+| 47049995751 | 245651f | OT, AF, EX | 3         | Probe bugs found (signer regex, sign-in tap, verdicts).                                            |
+| 47050922498 | ab91f73 | OT, AF, EX | 3         | AF ran by mistake (not in the plan). OT SP-1 still FAIL. EX SP-10 read a system dialog as the app. |
+| 47174411635 | aae370f | EX         | 1         | EX SP-10 FAIL: the app is in front, but the provider screen does not advance.                      |
 
 Budget used: OT 2 of 2, AF 2 of 1, EX 3 of 2. Total 7 of 5.
 
@@ -44,22 +44,22 @@ Artifacts: `p3-probe-<lane>-<run id>/p3-probe/<lane>/results.json` in the run's 
 
 ## Decision table
 
-| SP | Run 1 | Run 2 | Run 3 | Final | Consequence |
-|---|---|---|---|---|---|
-| SP-1 | FAIL (probe bug) | FAIL (cause inconclusive) | not run | FAIL | OpenTodo lane dropped. |
-| SP-2 | NOT_REACHED | NOT_REACHED | not run | NOT_REACHED | Blocked by SP-1. |
-| SP-3 | NOT_REACHED | NOT_REACHED | not run | NOT_REACHED | Blocked by SP-1. |
-| SP-4 | INFO | INFO | not run | INFO | Cannot be read in app context. |
-| SP-6 | PASS (wrong) | PARTIAL | not run | PARTIAL | AF is kept. |
-| SP-7 | PASS | PASS | not run | PASS | AF is kept. |
-| SP-8 | INFO | INFO | not run | INFO | AF is kept. |
-| SP-9 | INFO | INFO | not run | INFO | AF is kept. |
-| SP-10 | PASS (INVALID) | PASS (INVALID) | FAIL | FAIL | EX gate failed. |
-| SP-11 | FAIL | FAIL | NOT_REACHED | NOT_REACHED | Blocked by SP-10. |
-| SP-12 | PASS | PASS | PASS | PASS | EX pin verified. |
-| SP-13a | NOT_REACHED | NOT_REACHED | NOT_REACHED | NOT_REACHED | Blocked by SP-11. |
-| SP-13b-direct | NOT_REACHED | NOT_REACHED | NOT_REACHED | NOT_REACHED | Blocked by SP-11. |
-| SP-14 | PASS (wrong) | PARTIAL | PARTIAL | PARTIAL | EX link handling unproven. |
+| SP            | Run 1            | Run 2                     | Run 3       | Final       | Consequence                    |
+| ------------- | ---------------- | ------------------------- | ----------- | ----------- | ------------------------------ |
+| SP-1          | FAIL (probe bug) | FAIL (cause inconclusive) | not run     | FAIL        | OpenTodo lane dropped.         |
+| SP-2          | NOT_REACHED      | NOT_REACHED               | not run     | NOT_REACHED | Blocked by SP-1.               |
+| SP-3          | NOT_REACHED      | NOT_REACHED               | not run     | NOT_REACHED | Blocked by SP-1.               |
+| SP-4          | INFO             | INFO                      | not run     | INFO        | Cannot be read in app context. |
+| SP-6          | PASS (wrong)     | PARTIAL                   | not run     | PARTIAL     | AF is kept.                    |
+| SP-7          | PASS             | PASS                      | not run     | PASS        | AF is kept.                    |
+| SP-8          | INFO             | INFO                      | not run     | INFO        | AF is kept.                    |
+| SP-9          | INFO             | INFO                      | not run     | INFO        | AF is kept.                    |
+| SP-10         | PASS (INVALID)   | PASS (INVALID)            | FAIL        | FAIL        | EX gate failed.                |
+| SP-11         | FAIL             | FAIL                      | NOT_REACHED | NOT_REACHED | Blocked by SP-10.              |
+| SP-12         | PASS             | PASS                      | PASS        | PASS        | EX pin verified.               |
+| SP-13a        | NOT_REACHED      | NOT_REACHED               | NOT_REACHED | NOT_REACHED | Blocked by SP-11.              |
+| SP-13b-direct | NOT_REACHED      | NOT_REACHED               | NOT_REACHED | NOT_REACHED | Blocked by SP-11.              |
+| SP-14         | PASS (wrong)     | PARTIAL                   | PARTIAL     | PARTIAL     | EX link handling unproven.     |
 
 ## Outcome
 
