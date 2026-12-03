@@ -42,3 +42,12 @@ Lane budget (corrected): push 1 = OT, AF, EX (3 lane-runs). Push 2 = OT, AF, EX 
 - The probe workflow runs on `pull_request` with `types: [labeled]` only. A push to this branch starts nothing. The `gate` job fails unless `probe/lanes.json` is exactly `ex` true, `ot` true, `af` false, `ex_proxy` false. The Artefact job is removed from the file.
 - The owner adds the label `probe-run-ex-ot` to the draft PR **once**. Never remove and re-add it, and never add another `probe-*` label: every `labeled` event starts a run.
 - Budget: this run adds OT 1 and EX 1, so the total ends at **9 of 5** (OT 3, AF 2, EX 4). This is a declared exception approved by the owner. It is the last probe run, whatever the result.
+
+### Rescue run checks (changes against the spike)
+
+- SP-15 (new): the harness CA is written into the emulator's user certificate store by `probe/lib/install-ca.sh` (root write into `/data/misc/user/0/cacerts-added`, method unverified). PASS means the file is present with owner system and mode 644. Effective trust shows only in the https attempt's logcat. The system store and `adb remount` are not used.
+- SP-16 (new): host-side facts, `wellknown-host.txt`: the http and https `/.well-known/matrix/client` status and body, and whether the login flows list `m.login.password`.
+- SP-10 (positive rule): PASS only when Element X is the focused package and a login-form element is visible after the server step. Both attempts (https first, then http) are recorded under `attempt-https/` and `attempt-http/`. The INVALID verdicts of runs 1 and 2 stay recorded as invalid.
+- SP-1 (positive rule): PASS only when `app.opentodo` is the focused app after a bounded 90 s readiness poll. The Appium session starts without auto-launch, so the probe's single `am start -W` is the first launch. Full logcat, pid-filtered logcat, crash buffer and focus dumps are saved.
+- Every wait is a bounded poll (`pollUntil`). SP-13a, SP-13b-direct and SP-14 run only if Chats is reached, once, in the attempt that reached it.
+- Not run locally: no emulator is available where these scripts were written. They were checked with `node --check`, `bash -n` and the dry runs (`PROBE_DRY=1`).
