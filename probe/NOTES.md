@@ -23,3 +23,9 @@ Lane budget (corrected): push 1 = OT, AF, EX (3 lane-runs). Push 2 = OT, AF, EX 
 **EX SP-10 from run 2: INVALID, not PASS.** The dump after login shows the Android keyboard's contacts-permission dialog ("Allow Android Keyboard (AOSP) to access your contacts?", ALLOW, DON'T ALLOW), not Element X. The old pass rule only rejected known login and welcome screens, so it passed on a system dialog. Fix in this commit: a bounded `dismissSystemDialogs` step (up to three taps on DON'T ALLOW, each with a fresh dump) runs before the sign-in flow, before SP-10's post-login read, and before SP-11 and SP-14. SP-10 passes only if `appInFront` (a node of Element X's package is in the dump and no DON'T ALLOW text is) and the welcome, login and error checks all pass.
 
 **Budget and stop.** After run 2, lane-runs used: OT 2 of 2, AF 2 of 1, EX 2 of 2. A third run for EX would be EX 3 of 2 and would take the total past the budget of 5, so it needs an owner decision before the push.
+
+## Declared budget overrun: EX 3 of 2 (owner approved)
+
+- Reason: SP-10 failed on a known root cause (run 2 read a system permission dialog as the app; fixed in a4aa227 with a dialog dismissal step and an app-in-front check). Rule 20 allows a third run for a known-root-cause fix.
+- Budget used before this push: OT 2 of 2, AF 2 of 1 (AF ran in run 2 by mistake), EX 2 of 2. Total 6 before this push, 7 of 5 after it.
+- This push is EX only (`probe/lanes.json`: ot false, af false, ex true). No further runs, whatever the result.
