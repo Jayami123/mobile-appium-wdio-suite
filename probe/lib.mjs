@@ -2,7 +2,7 @@
 // Imports come from dist/ (run `npm run build` first). Nothing here prints a credential value.
 import { mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { remote } from "webdriverio";
 import { Evidence } from "../dist/src/fixtures/evidence.js";
@@ -309,21 +309,171 @@ const SYSTEM_PKG = /permissioncontroller|inputmethod|keyboard/i;
 export async function dismissSystemDialogs(L, driver, step, appPkg) {
   const seen = [];
   for (let i = 0; i < 6; i += 1) {
-    const xml = await L.dump(driver, `${step}-sysdialog-${String(i)}`);
-    const nodes = parseNodes(xml);
+    const raw = await driver.getPageSource();
+    const nodes = parseNodes(raw);
     const foreign = nodes.filter((n) => n.pkg !== "" && (n.pkg !== appPkg || SYSTEM_PKG.test(n.pkg)));
     const deny = foreign.find((n) => n.id.endsWith("permission_deny_button") || n.id.endsWith("permission_deny_and_dont_ask_again_button") || DENY.test(nameOf(n)));
     const hasAllow = foreign.some((n) => n.id.endsWith("permission_allow_button") || ALLOWISH.test(nameOf(n)));
+    if (!deny && !hasAllow) break;
+    await L.dump(driver, `${step}-sysdialog-${String(i)}`); // evidence, saved only when a dialog is present
     if (!deny) {
-      if (hasAllow) seen.push({ pkg: foreign[0]?.pkg ?? "", text: "", action: "allow-only dialog left alone" });
+      seen.push({ pkg: foreign[0]?.pkg ?? "", text: "", action: "allow-only dialog left alone" });
       break;
     }
     const message = foreign.find((n) => n.id.endsWith("permission_message") || (nameOf(n).length > 25 && !n.clickable));
-    const entry = { pkg: deny.pkg, text: nameOf(message ?? {text: "", desc: ""}).slice(0, 200), action: `tapped ${nameOf(deny)}` };
+    const entry = { pkg: deny.pkg, text: nameOf(message ?? { text: "", desc: "" }).slice(0, 200), action: `tapped ${nameOf(deny)}` };
     seen.push(entry);
     L.note(`dismiss system dialog ${step}: ${entry.pkg} "${entry.text}" -> ${entry.action}`);
     tapNode(deny);
     await sleep(2000);
   }
   return seen;
+}
+
+// ---------- exact matchers, guarded actions (rescue run 2) ----------
+/** A check failed because the probe script did something wrong or could not confirm the expected screen: label TEST BUG. */
+export class TestBug extends Error {
+  constructor(step, detail) {
+    super(`TEST BUG at ${step}: ${detail}`);
+    this.step = step;
+    this.detail = detail;
+  }
+}
+/** Exact resource-id equality. Ids are taken from real dumps (for example "change_server-server", "app.opentodo:id/connect"). */
+export const idIs = (id) => (n) => n.id === id;
+export const textIs = (t) => (n) => n.text === t || n.desc === t;
+export const inPkg = (pkg) => (n) => n.pkg === pkg;
+export const hasNode = (nodes, pkg, pred) => nodes.some((n) => n.pkg === pkg && pred(n));
+export const isPasswordField = (n) => /EditText/.test(n.cls) && n.password;
+export const hasSpinner = (nodes, pkg) => nodes.some((n) => n.pkg === pkg && /ProgressBar/.test(n.cls));
+
+/**
+ * Turns off the keyboard's contacts prompt up front, as far as adb allows, and records what worked.
+ * The dialog guard still runs before every action, whatever this returns.
+ */
+export function disableImeContactsPrompt(L) {
+  const ime = sh("settings get secure default_input_method").out.trim();
+  const pkg = ime.includes("/") ? ime.split("/")[0] : null;
+  const rec = { ime: ime.slice(0, 120), pkg, steps: [] };
+  if (pkg) {
+    const run = (label, cmd) => {
+      const r = sh(cmd, 30000);
+      rec.steps.push({ label, ok: r.ok, out: r.out.trim().slice(0, 200) });
+    };
+    run("pm revoke READ_CONTACTS", `pm revoke ${pkg} android.permission.READ_CONTACTS`);
+    run("pm set-permission-flags user-fixed", `pm set-permission-flags ${pkg} android.permission.READ_CONTACTS user-fixed`);
+    run("appops READ_CONTACTS ignore", `appops set ${pkg} READ_CONTACTS ignore`);
+    rec.after = sh(`dumpsys package ${pkg} | grep -m4 READ_CONTACTS`, 30000).out.trim().slice(0, 400);
+  }
+  L.save("ime-contacts.json", JSON.stringify(rec, null, 2));
+  L.note(`ime contacts prompt: ${rec.steps.map((x) => `${x.label}=${x.ok ? "ok" : "failed"}`).join(", ") || "no ime package found"}`);
+  return rec;
+}
+
+/** Dialog guard, then dump. Use this instead of L.dump for any screen you will act on. */
+export async function guardedDump(L, driver, step, appPkg) {
+  const dialogs = await dismissSystemDialogs(L, driver, `${step}-g`, appPkg);
+  return { xml: await L.dump(driver, step), dialogs };
+}
+
+/**
+ * Finds a node with an exact matcher, taps it, then asserts the expected next screen with a bounded poll.
+ * `expect(nodes)` must be true within expect.timeoutMs, otherwise this throws TestBug. Dialog guard before and after the tap.
+ */
+export async function guardedTap(L, driver, step, appPkg, find, expectFn, { timeoutMs = 20000, intervalMs = 2000, describe = "" } = {}) {
+  const { xml } = await guardedDump(L, driver, `${step}-before`, appPkg);
+  const node = parseNodes(xml).find((n) => n.pkg === appPkg && find(n));
+  if (!node) throw new TestBug(step, `element to tap not found in ${appPkg} (${describe || "exact matcher"}); titles: ${names(xml, 6).join(" / ")}`);
+  tapNode(node);
+  L.note(`tap ${step}: id="${node.id}" text="${nameOf(node)}"`);
+  const r = await pollUntil(async () => {
+    await dismissSystemDialogs(L, driver, `${step}-after`, appPkg);
+    const x = await driver.getPageSource();
+    return expectFn(parseNodes(x)) ? x : null;
+  }, { timeoutMs, intervalMs });
+  if (!r.ok) {
+    await L.dump(driver, `${step}-expectation-missed`);
+    throw new TestBug(step, `expected next screen not seen within ${String(timeoutMs / 1000)} s`);
+  }
+  return { xml: r.value, ms: r.elapsedMs };
+}
+
+/**
+ * Types into a field found by an exact matcher. Guard before the tap, after the keyboard appears, and after typing.
+ * Up to 3 rounds (input text, key events, input text); verifies the field text (exact for plain, length for secrets).
+ */
+export async function guardedType(L, driver, step, appPkg, find, text, secret = false) {
+  if (!/^[A-Za-z0-9@._:/-]+$/.test(text)) throw new TestBug(step, "text outside the supported set");
+  const shown = secret ? `<${String(text.length)} chars hidden>` : text;
+  const dialogs = [];
+  for (let round = 0; round < 3; round += 1) {
+    dialogs.push(...(await dismissSystemDialogs(L, driver, `${step}-r${String(round)}-a`, appPkg)));
+    let node = parseNodes(await driver.getPageSource()).find((n) => n.pkg === appPkg && find(n));
+    if (!node) {
+      await L.dump(driver, `${step}-field-missing`);
+      throw new TestBug(step, "field not found (exact matcher)");
+    }
+    tapNode(node);
+    await sleep(1000);
+    dialogs.push(...(await dismissSystemDialogs(L, driver, `${step}-r${String(round)}-b`, appPkg))); // the keyboard prompt appears when it opens
+    node = parseNodes(await driver.getPageSource()).find((n) => n.pkg === appPkg && find(n)) ?? node;
+    tapNode(node);
+    await sleep(500);
+    sh("input keycombination 113 29");
+    sh("input keyevent 67");
+    if (round === 1) typeKeys(text);
+    else adbRaw(["shell", "input", "text", text]);
+    await sleep(800);
+    dialogs.push(...(await dismissSystemDialogs(L, driver, `${step}-r${String(round)}-c`, appPkg))); // and again after typing
+    const xml = await L.dump(driver, `${step}-typed-r${String(round)}`);
+    const after = parseNodes(xml).find((n) => n.pkg === appPkg && find(n));
+    if (after && (secret ? after.text.length === text.length : after.text === text)) {
+      L.note(`typed into ${step}: ${shown} (verified, round ${String(round)})`);
+      return { verified: true, rounds: round + 1, dialogs };
+    }
+  }
+  throw new TestBug(step, `typed text not verified after 3 rounds (${shown})`);
+}
+
+/** Reads container logs since a time, for harness containers only. Lines with credentials are dropped; access_token values are cut. Names and counts only in facts. */
+export function harnessLogs(sinceIso, nameIncludes = "") {
+  const list = spawnSync("docker", ["ps", "-a", "--filter", "name=qa-harness", "--format", "{{.Names}}"], { encoding: "utf8", timeout: 30000 });
+  const names = (list.stdout ?? "").split("\n").map((x) => x.trim()).filter((x) => x && x.includes(nameIncludes));
+  const out = {};
+  for (const name of names) {
+    const r = spawnSync("docker", ["logs", "--since", sinceIso, name], { encoding: "utf8", timeout: 60000, maxBuffer: 64 * 1024 * 1024 });
+    const lines = `${r.stdout ?? ""}\n${r.stderr ?? ""}`.split("\n").filter((l) => l.trim() !== "");
+    out[name] = scrub(lines.map((l) => l.replace(/access_token=[^&\s"]+/g, "access_token=[cut]")).join("\n")).split("\n").filter(Boolean).slice(-600);
+  }
+  return { names, logs: out };
+}
+
+/** WebView page URLs through two routes: Appium's mobile: getContexts, and the devtools socket via adb forward. Best effort, never throws. */
+export async function webViewPages(driver, pkg) {
+  const res = { appium: null, devtools: null };
+  try {
+    const ctx = await driver.execute("mobile: getContexts", { waitForWebviewMs: 3000 });
+    res.appium = (Array.isArray(ctx) ? ctx : []).map((c) => ({ name: c.webviewName ?? c.id ?? null, pages: (c.webviewPages ?? []).map((pg) => ({ url: pg.url ?? null, title: pg.title ?? null })) }));
+  } catch (e) {
+    res.appium = { error: String(e?.message ?? e).slice(0, 160) };
+  }
+  try {
+    const pid = sh(`pidof ${pkg}`).out.trim().split(/\s+/)[0];
+    const sockets = sh("cat /proc/net/unix").out.split("\n").map((l) => /@(webview_devtools_remote_\d+)/.exec(l)?.[1]).filter((x) => x && (!pid || x.endsWith(`_${pid}`)));
+    res.devtools = { pid: pid || null, sockets: [...new Set(sockets)], pages: [] };
+    for (const sock of res.devtools.sockets.slice(0, 2)) {
+      adbRaw(["forward", "tcp:9333", `localabstract:${sock}`]);
+      try {
+        const r = await fetch("http://127.0.0.1:9333/json", { signal: AbortSignal.timeout(5000) });
+        const pages = await r.json();
+        res.devtools.pages.push(...pages.map((pg) => ({ url: pg.url ?? null, title: pg.title ?? null, type: pg.type ?? null })));
+      } catch (e) {
+        res.devtools.error = String(e?.message ?? e).slice(0, 120);
+      }
+      adbRaw(["forward", "--remove", "tcp:9333"]);
+    }
+  } catch (e) {
+    res.devtools = { error: String(e?.message ?? e).slice(0, 160) };
+  }
+  return res;
 }
