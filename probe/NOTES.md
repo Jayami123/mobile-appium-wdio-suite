@@ -12,4 +12,14 @@ Run 1 verdicts that were wrong or overstated, and the fix:
 - EX SP-14: no link resolved to the app (opensInApp false for all three), and the screenshots show the same home screen. Verdict is PARTIAL unless every link opens in the app.
 - AF SP-6: the app showed "This one won't open" (EACCES on sdcard) for the intents. These are now counted as refused, so the verdict is PARTIAL, not PASS.
 
-Lane budget: push 1 used one run each in OT, AF and EX (3 of 5 lane-runs). Push 2 uses the remaining OT and EX runs (5 of 5). AF gets no further run.
+Lane budget (corrected): push 1 = OT, AF, EX (3 lane-runs). Push 2 = OT, AF, EX (3 more). Per lane: OT 2 of 2, AF 2 of 1, EX 2 of 2. Run 2 included AF by mistake (see the review below).
+
+## Run 2 review (47050922498, head ab91f73)
+
+**AF ran in run 2 by mistake.** The workflow ran all three lanes; the plan allows AF one run only. AF's run 2 results are kept as they are (SP-6 PARTIAL, SP-7 PASS, SP-8 INFO, SP-9 INFO). The lane filter now skips AF (`probe/lanes.json` af: false).
+
+**OT SP-1 root cause: not established.** Evidence line: `am start -W` printed "Warning: Activity not started, intent has been delivered to currently running top-most instance" with LaunchState UNKNOWN, while the 15-second dump lists only com.android.launcher3 (22 nodes) and com.android.quicksearchbox (4 nodes). The data directory exists (sp5-data-dir: /data/data/app.opentodo, 06:35). No logcat was captured in the artifact, the Appium log has no app lines, and `dumpsys ... mResumedActivity` returned nothing. These do not separate the three candidates (wrong window, dump too early, web-view shell reporting another package), so the cause is inconclusive. SP-1 stays FAIL (cause inconclusive). Its drop rule applies: the OpenTodo lane is dropped and is not run again.
+
+**EX SP-10 from run 2: INVALID, not PASS.** The dump after login shows the Android keyboard's contacts-permission dialog ("Allow Android Keyboard (AOSP) to access your contacts?", ALLOW, DON'T ALLOW), not Element X. The old pass rule only rejected known login and welcome screens, so it passed on a system dialog. Fix in this commit: a bounded `dismissSystemDialogs` step (up to three taps on DON'T ALLOW, each with a fresh dump) runs before the sign-in flow, before SP-10's post-login read, and before SP-11 and SP-14. SP-10 passes only if `appInFront` (a node of Element X's package is in the dump and no DON'T ALLOW text is) and the welcome, login and error checks all pass.
+
+**Budget and stop.** After run 2, lane-runs used: OT 2 of 2, AF 2 of 1, EX 2 of 2. A third run for EX would be EX 3 of 2 and would take the total past the budget of 5, so it needs an owner decision before the push.

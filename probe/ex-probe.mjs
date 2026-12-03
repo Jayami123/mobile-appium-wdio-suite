@@ -41,7 +41,26 @@ const MARK = `p3probe${RUN_ID}`;
 const ROOM_NAME = `p3-probe-${RUN_ID}`;
 
 /** Types the login form on the provider screen and then the credentials. Returns the screens it went through. */
+// Dismisses system permission dialogs (for example the keyboard's contacts prompt, "DON'T ALLOW") so they
+// cannot be mistaken for the app. Bounded: at most three taps, each followed by a fresh dump.
+async function dismissSystemDialogs(driver, step) {
+  let xml = "";
+  for (let i = 0; i < 3; i += 1) {
+    xml = await L.dump(driver, `${step}-sysdialog-${String(i)}`);
+    const dont = parseNodes(xml).find((n) => /^don.?t allow$/i.test(nameOf(n)));
+    if (!dont) break;
+    L.note(`dismiss system dialog ${step}: "${nameOf(dont)}" tapped`);
+    tapNode(dont);
+    await sleep(2000);
+  }
+  return xml;
+}
+
+// The app is in front only when a node of Element X's own package is in the dump and no system dialog text is.
+const appInFront = (xml) => parseNodes(xml).some((n) => n.pkg === PKG) && !parseNodes(xml).some((n) => /^don.?t allow$/i.test(nameOf(n)));
+
 async function signInAsAlice(driver, step) {
+  await dismissSystemDialogs(driver, `${step}-pre`);
   let xml = await L.dump(driver, `${step}-start`);
   // The TextView is clickable="false" inside a clickable parent; tapNode uses bounds, so match by text only.
   const manual = parseNodes(xml).find((n) => /^sign in manually$/i.test(nameOf(n)));
@@ -113,23 +132,27 @@ async function main() {
     // SP-10 --------------------------------------------------------------------------------------
     await guard(L, "SP-10", ["SP-12"], async () => {
       if (!driver) throw new Error("no driver session");
-      const xml = await signInAsAlice(driver, "sp10");
+      const xml0 = await signInAsAlice(driver, "sp10");
+      const xml = await dismissSystemDialogs(driver, "sp10-post");
       S.afterLogin = xml;
+      const front = appInFront(xml);
       const stillLogin = parseNodes(xml).some((n) => ["login-password", "login-continue", "change_server-server"].includes(n.id.split("/").pop()) || /enter your account provider/i.test(nameOf(n)));
       const errors = names(xml, 200).filter((t) => ERROR_TEXT.test(t)).slice(0, 3);
       // Welcome and provider screens must be gone too; a welcome screen is not a successful login.
       const onWelcome = parseNodes(xml).some((n) => /^(Be in your element|Sign in manually|Sign in with QR code|Create account)$/i.test(nameOf(n)));
-      const pass = !stillLogin && !onWelcome && errors.length === 0;
+      // PASS needs Element X's own package in front (a system dialog is not the app) and no login, welcome or error screen.
+      const pass = front && !stillLogin && !onWelcome && errors.length === 0;
       L.rec(
         "SP-10",
         pass ? "PASS" : "FAIL",
-        { stillOnLoginOrProvider: stillLogin, onWelcomeScreen: onWelcome, errorTexts: errors, screenTitles: names(xml, 6), serverFieldSentPublicAddress: PUBLIC },
-        pass ? "" : "still on the welcome, provider or login form, or an error text was shown",
+        { appInFront: front, stillOnLoginOrProvider: stillLogin, onWelcomeScreen: onWelcome, errorTexts: errors, screenTitles: names(xml, 6), serverFieldSentPublicAddress: PUBLIC, firstDumpTitles: names(xml0, 6) },
+        pass ? "" : "app not in front, or still on the welcome, provider or login form, or an error text was shown",
       );
     });
 
     // SP-11 --------------------------------------------------------------------------------------
     await guard(L, "SP-11", ["SP-10"], async () => {
+      await dismissSystemDialogs(driver, "sp11-pre");
       const steps = [];
       let reached = false;
       for (let i = 1; i <= 12; i += 1) {
@@ -240,6 +263,7 @@ async function main() {
 
     // SP-14 --------------------------------------------------------------------------------------
     await guard(L, "SP-14", ["SP-12"], async () => {
+      await dismissSystemDialogs(driver, "sp14-pre");
       const links = ["https://matrix.to/#/@qa-bob:p3.test", "https://app.element.io/#/room/%23x:p3.test", "matrix:u/qa-bob:p3.test"];
       const appLinks = sh(`pm get-app-links ${PKG}`).out.trim().slice(0, 400);
       const linkFacts = [];
