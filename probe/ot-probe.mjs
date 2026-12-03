@@ -6,6 +6,7 @@ import {
   Lane, guard, openSession, dryExit, readBadging, readSeedJson, parseNodes, nameOf, interactiveStats,
   typeInto, tapNode, sh, sleep, ROOT, keysOf, http,
   pollUntil, focusedApp, grabLogcat, lastLines, logcatBeforeLaunch, dismissSystemDialogs, scrub,
+  TestBug, idIs, hasNode, isPasswordField, guardedDump, guardedTap, guardedType, disableImeContactsPrompt, harnessLogs, webViewPages,
 } from "./lib.mjs";
 
 dryExit("ot");
@@ -95,6 +96,7 @@ async function main() {
     // No auto-launch: the first launch of the app is the one SP-1 controls (U5: a session start may have launched it before).
     driver = await openSession(app, { "appium:autoLaunch": false });
     L.note("driver session opened (autoLaunch false)");
+    disableImeContactsPrompt(L);
   } catch (e) {
     L.note(`driver session failed: ${String(e?.message ?? e).slice(0, 200)}`);
   }
@@ -206,88 +208,94 @@ async function main() {
     });
 
     // SP-3 -------------------------------------------------------------------------------------------
+    // The real setup flow (ids from run 47188211827, ot/ui/003-*, 004-*): SetupActivity, app.opentodo:id/address,
+    // app.opentodo:id/connect. The notice link app.opentodo:id/home_only_link is NEVER tapped (it opened the docs site).
     await guard(L, "SP-3", ["SP-1"], async () => {
       if (!driver) throw new Error("no driver session");
-      const dumps = [];
-      const shot = (label) => {
-        dumps.push(label);
-        return L.dump(driver, label);
-      };
-      async function attempt(addr, tag) {
-        const initial = await shot(`sp3-${tag}-start`);
-        const field = parseNodes(initial).find((n) => /EditText/.test(n.cls));
-        if (!field) return { initial, hadField: false, stillAddress: false, warnings: [], refusal: [] };
-        const typed = await typeInto(L, driver, `${tag}-address`, field, addr);
-        let xml = await shot(`sp3-${tag}-typed`);
-        const btn = parseNodes(xml).find((n) => n.clickable && CONNECT.test(nameOf(n)));
-        if (btn) {
-          tapNode(btn);
-          L.note(`tap ${tag}: "${nameOf(btn)}"`);
-        } else L.note(`tap ${tag}: no connect-like button`);
-        await sleep(2500);
-        xml = await shot(`sp3-${tag}-after-connect`);
-        let nodes = parseNodes(xml);
-        const warnings = nodes.map(nameOf).filter((t) => t && t.length < 400 && WARN.test(t));
-        if (warnings.length > 0 && dumps.length < 8) {
-          const acc = nodes.find((n) => n.clickable && ACCEPT.test(nameOf(n)));
-          if (acc) {
-            tapNode(acc);
-            L.note(`tap ${tag} warning: "${nameOf(acc)}"`);
-          }
-          await sleep(2500);
-          xml = await shot(`sp3-${tag}-after-warning`);
-          nodes = parseNodes(xml);
+      const ID_ADDR = "app.opentodo:id/address";
+      const ID_CONNECT = "app.opentodo:id/connect";
+      const ID_HOME_ONLY = "app.opentodo:id/home_only";
+      const port = new URL(BASE).port;
+      const ADDR = `http://10.0.2.2:${port}`;
+      const harnessHost = `10.0.2.2:${port}`;
+      const isWebView = (n) => /android\.webkit\.WebView/.test(n.cls);
+      const loginScreen = (nodes) => hasNode(nodes, PKG, isPasswordField);
+      const f = { address: ADDR, label: null, urlObservable: false };
+      let signinXml = null;
+      let listXml = null;
+      try {
+        const { xml: setup } = await guardedDump(L, driver, "sp3-setup", PKG);
+        S.setupXml = setup;
+        const focus0 = focusedApp(L.dir, "sp3-setup");
+        f.setupFocus = { pkg: focus0.pkg, activity: focus0.activity };
+        const sn = parseNodes(setup);
+        if (focus0.pkg !== PKG || !/SetupActivity$/.test(focus0.activity ?? "") || !hasNode(sn, PKG, idIs(ID_ADDR)) || !hasNode(sn, PKG, idIs(ID_CONNECT))) {
+          throw new TestBug("sp3-setup", `not on the setup screen: ${String(focus0.pkg)}/${String(focus0.activity)}`);
         }
-        const refusal = nodes
-          .map(nameOf)
-          .filter((t) => t && /refus|needs? .https|not allowed|not valid|invalid/i.test(t))
-          .slice(0, 3);
-        const stillAddress = nodes.some((n) => /EditText/.test(n.cls) && n.text.includes("10.0.2.2"));
-        return {
-          initial,
-          xml,
-          hadField: true,
-          typed: `${typed.method}:${String(typed.verified)}`,
-          warnings: warnings.slice(0, 3),
-          refusal,
-          stillAddress,
-        };
+        const ty = await guardedType(L, driver, "sp3-address", PKG, idIs(ID_ADDR), ADDR);
+        f.addressTyped = { verified: ty.verified, rounds: ty.rounds };
+        const { xml: typed } = await guardedDump(L, driver, "sp3-typed", PKG);
+        f.homeOnlyNoticeShown = hasNode(parseNodes(typed), PKG, idIs(ID_HOME_ONLY));
+        const sinceIso = new Date(Date.now() - 2000).toISOString();
+        const conn = await guardedTap(L, driver, "sp3-connect", PKG, idIs(ID_CONNECT), (nodes) => hasNode(nodes, PKG, isWebView) || loginScreen(nodes), { timeoutMs: 45000, intervalMs: 3000 });
+        const focus1 = focusedApp(L.dir, "sp3-after-connect");
+        f.afterConnectFocus = { pkg: focus1.pkg, activity: focus1.activity };
+        f.connectScreenAfterMs = conn.ms;
+        if (focus1.pkg !== PKG) throw new TestBug("sp3-connect", `focus left the app: ${String(focus1.pkg)}`);
+        // WebView URL: the host must be the harness, never the docs site.
+        const pages = await webViewPages(driver, PKG);
+        const urls = [
+          ...(Array.isArray(pages.appium) ? pages.appium.flatMap((c) => c.pages.map((pg) => pg.url)) : []),
+          ...(pages.devtools?.pages ?? []).map((pg) => pg.url),
+        ].filter(Boolean);
+        f.webViewProbe = { appium: Array.isArray(pages.appium) ? pages.appium.map((c) => ({ name: c.name, pages: c.pages.length })) : pages.appium, devtools: { sockets: pages.devtools?.sockets ?? null, pages: (pages.devtools?.pages ?? []).length, error: pages.devtools?.error ?? null } };
+        f.webViewUrls = urls.map((u) => u.replace(/[?#].*$/, ""));
+        f.urlObservable = urls.length > 0;
+        f.urlHostIsHarness = urls.some((u) => {
+          try {
+            return new URL(u).host === harnessHost;
+          } catch {
+            return false;
+          }
+        });
+        f.docsSiteOpened = urls.some((u) => /open-todo\.app/.test(u));
+        if (f.docsSiteOpened) throw new TestBug("sp3-connect", "the docs site opened instead of the harness server");
+        // The sign-in form inside the app's own WebView: a password EditText in app.opentodo (structure; no text guess).
+        const formPoll = await pollUntil(async () => {
+          const { xml } = await guardedDump(L, driver, "sp3-wait-form", PKG);
+          return loginScreen(parseNodes(xml)) ? xml : null;
+        }, { timeoutMs: 45000, intervalMs: 3000 });
+        f.signinFormSeen = formPoll.ok;
+        if (!formPoll.ok) throw new TestBug("sp3-form", "no password field in the app within 45 s after Connect");
+        signinXml = formPoll.value;
+        S.signinXml = signinXml;
+        const fields = parseNodes(signinXml).filter((n) => n.pkg === PKG && /EditText/.test(n.cls));
+        f.signinFields = fields.map((n) => ({ id: n.id, password: n.password }));
+        const emailField = fields.find((n) => !n.password);
+        const passField = fields.find((n) => n.password);
+        const same = (ref) => (n) => /EditText/.test(n.cls) && n.password === ref.password && (ref.id !== "" ? n.id === ref.id : n.boundsRaw === ref.boundsRaw);
+        if (!emailField || !passField || !owner.email || !ownerPassword) throw new TestBug("sp3-form", "sign-in fields or seeded account missing");
+        await guardedType(L, driver, "sp3-email", PKG, same(emailField), owner.email);
+        await guardedType(L, driver, "sp3-password", PKG, same(passField), ownerPassword, true);
+        sh("input keyevent 66"); // keyboard action submits the form; no button text is guessed
+        const leave = await pollUntil(async () => {
+          const { xml } = await guardedDump(L, driver, "sp3-after-submit", PKG);
+          const nodes = parseNodes(xml);
+          return !loginScreen(nodes) && hasNode(nodes, PKG, () => true) ? xml : null;
+        }, { timeoutMs: 30000, intervalMs: 3000 });
+        f.leftSigninForm = leave.ok;
+        if (!leave.ok) throw new TestBug("sp3-submit", "the sign-in form did not go away after the keyboard action");
+        const afterNodes = parseNodes(leave.value);
+        listXml = afterNodes.some((n) => n.pkg === PKG && n.clickable) ? leave.value : null;
+        S.listXml = listXml;
+        f.taskListSeen = listXml !== null;
+        f.serverSawApp = Object.fromEntries(Object.entries(harnessLogs(sinceIso, "opentodo").logs).map(([k, ls]) => [k, { lines: ls.length, authLogin: ls.filter((l) => /auth\/login/.test(l)).length }]));
+      } catch (e) {
+        if (e instanceof TestBug) {
+          f.label = "TEST BUG";
+          f.testBug = { step: e.step, detail: e.detail };
+        } else throw e;
       }
-
-      const r1 = await attempt(EMU_ADDR, "try1");
-      S.r1 = r1;
-      if (!r1.hadField) {
-        L.rec("SP-3", "FAIL", { reason: "no address field on the first screen", dumps: dumps.length }, "no address field");
-        return;
-      }
-      let last = r1;
-      if (r1.stillAddress && dumps.length <= 4) {
-        const r2 = await attempt("10.0.2.2:8082", "try2");
-        S.r2 = r2;
-        last = r2;
-      }
-      const pastAddress = last.hadField && !last.stillAddress;
-
-      let signinSeen = false;
-      let listSeen = false;
-      let xml = last.xml;
-      if (pastAddress && hasEditOrPassword(xml)) {
-        signinSeen = true;
-        S.signinXml = xml;
-        const nodes = parseNodes(xml);
-        const passField = nodes.find((n) => n.password);
-        const emailField = nodes.find((n) => /EditText/.test(n.cls) && !n.password);
-        if (emailField) await typeInto(L, driver, "signin-email", emailField, owner.email ?? "");
-        if (passField && ownerPassword) await typeInto(L, driver, "signin-password", passField, ownerPassword, true);
-        xml = await shot("sp3-signin-filled");
-        const go = parseNodes(xml).find((n) => n.clickable && SIGNIN.test(nameOf(n)));
-        if (go) tapNode(go);
-        await sleep(5000);
-        xml = await shot("sp3-after-signin");
-      }
-      if (pastAddress) listSeen = !hasEditOrPassword(xml) && parseNodes(xml).some((n) => n.clickable);
-      S.listXml = listSeen ? xml : null;
-
       const me = bearer ? await http("GET", `${BASE}/api/v1/me`, { headers: auth }) : { status: null };
       const authStatus = await http("GET", `${BASE}/api/v1/auth/status`);
       const logins = {};
@@ -298,35 +306,20 @@ async function main() {
         const r = await http("POST", `${BASE}/api/v1/auth/login`, { headers: { origin }, body: loginBody });
         logins[tag] = { status: r.status, secureCookie: r.setCookie.some((c) => /;\s*secure/i.test(c)) };
       }
-      const pass = pastAddress && (signinSeen || listSeen) && me.status === 200;
+      const harnessOk = f.urlHostIsHarness === true && f.signinFormSeen === true && f.leftSigninForm === true && me.status === 200;
+      const partial = f.label === null && f.urlObservable === false && f.signinFormSeen === true && f.leftSigninForm === true && me.status === 200;
       L.rec(
         "SP-3",
-        pass ? "PASS" : "FAIL",
-        {
-          attempts: [r1, S.r2].filter(Boolean).map((a) => ({
-            hadField: a.hadField,
-            typed: a.typed ?? null,
-            stillAddress: a.stillAddress,
-            warnings: a.warnings,
-            refusal: a.refusal,
-          })),
-          pastAddress,
-          signinFormSeen: signinSeen,
-          taskListSeen: listSeen,
-          bearerMeStatus: me.status,
-          authStatusKeys: keysOf(authStatus.json),
-          loginStatuses: logins,
-          loginBodyKeys: keysOf(loginBody),
-          dumps: dumps.length,
-        },
-        pass ? "" : "app did not reach a sign-in form or task list with the bearer check passing",
+        harnessOk ? "PASS" : partial ? "PARTIAL" : "FAIL",
+        { ...f, bearerMeStatus: me.status, authStatusKeys: keysOf(authStatus.json), loginStatuses: logins, loginBodyKeys: keysOf(loginBody) },
+        harnessOk ? "" : partial ? "WebView URL not observable (no devtools page, no Appium context); everything else passed" : f.label === "TEST BUG" ? `TEST BUG at ${f.testBug.step}: ${f.testBug.detail}` : "see facts",
       );
     });
 
     // SP-2 -------------------------------------------------------------------------------------------
     await guard(L, "SP-2", ["SP-1", "SP-3"], async () => {
       const screens = {
-        setup: S.r1?.initial ?? null,
+        setup: S.setupXml ?? null,
         signin: S.signinXml ?? null,
         tasks: S.listXml ?? null,
         addTask: null,
