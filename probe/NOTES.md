@@ -36,3 +36,9 @@ Lane budget (corrected): push 1 = OT, AF, EX (3 lane-runs). Push 2 = OT, AF, EX 
 - SP-10 FAIL. The keyboard's contacts dialog was dismissed ("DON'T ALLOW" tapped in sp10-post). `appInFront` is true (the Element X package is in the dump). The screen is still "Enter your account provider" with the server field showing http://10.0.2.2:8008 and "Continue" visible. The login-continue tap did not move the flow, and no error text appeared. Cause not established; this run was the last one allowed.
 - SP-11, SP-13a, SP-13b-direct NOT_REACHED (blocked by SP-10). SP-14 PARTIAL (no link opened the app).
 - Gates after run 3: OT SP-1 FAIL (cause inconclusive, lane dropped). EX SP-10 FAIL. Both fail, so E9 applies: stop and report. No further probe runs.
+
+## Rescue run: one run, started by a label (declared exception)
+
+- The probe workflow runs on `pull_request` with `types: [labeled]` only. A push to this branch starts nothing. The `gate` job fails unless `probe/lanes.json` is exactly `ex` true, `ot` true, `af` false, `ex_proxy` false. The Artefact job is removed from the file.
+- The owner adds the label `probe-run-ex-ot` to the draft PR **once**. Never remove and re-add it, and never add another `probe-*` label: every `labeled` event starts a run.
+- Budget: this run adds OT 1 and EX 1, so the total ends at **9 of 5** (OT 3, AF 2, EX 4). This is a declared exception approved by the owner. It is the last probe run, whatever the result.
