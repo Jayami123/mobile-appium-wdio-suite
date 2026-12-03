@@ -1,16 +1,17 @@
 # P3 spike v2: live emulator probe for OpenTodo, Artefact and Element X
 
-Status: **E9 stop.** Both OpenTodo and Element X fail their lane gates. Part C (the smokes, the page objects and the CI split) has not started. The repo text is unchanged.
+Status: **E13 stop (the rescue run, 47188211827, also failed both lane gates).** Part C (the smokes, the page objects and the CI split) has not started. The repo text is unchanged.
 
 ## Runs
 
-| Run id      | Head    | Lanes      | Lane-runs | Outcome                                                                                            |
-| ----------- | ------- | ---------- | --------- | -------------------------------------------------------------------------------------------------- |
-| 47049995751 | 245651f | OT, AF, EX | 3         | Probe bugs found (signer regex, sign-in tap, verdicts).                                            |
-| 47050922498 | ab91f73 | OT, AF, EX | 3         | AF ran by mistake (not in the plan). OT SP-1 still FAIL. EX SP-10 read a system dialog as the app. |
-| 47174411635 | aae370f | EX         | 1         | EX SP-10 FAIL: the app is in front, but the provider screen does not advance.                      |
+| Run id      | Head    | Lanes      | Lane-runs | Outcome                                                                                                     |
+| ----------- | ------- | ---------- | --------- | ----------------------------------------------------------------------------------------------------------- |
+| 47049995751 | 245651f | OT, AF, EX | 3         | Probe bugs found (signer regex, sign-in tap, verdicts).                                                     |
+| 47050922498 | ab91f73 | OT, AF, EX | 3         | AF ran by mistake (not in the plan). OT SP-1 still FAIL. EX SP-10 read a system dialog as the app.          |
+| 47174411635 | aae370f | EX         | 1         | EX SP-10 FAIL: the app is in front, but the provider screen does not advance.                               |
+| 47188211827 | 98febd0 | OT, EX     | 2         | Rescue run, started by the label `probe-run-ex-ot`. OT SP-1 PASS, SP-2 FAIL. EX SP-10 FAIL (both attempts). |
 
-Budget used: OT 2 of 2, AF 2 of 1, EX 3 of 2. Total 7 of 5.
+Budget used before the rescue run: OT 2 of 2, AF 2 of 1, EX 3 of 2. Total 7 of 5. With the rescue run (OT +1, EX +1) the declared total is OT 3, AF 2, EX 4 = **9 of 5**, a declared exception approved by the owner. Two more `probe-ex` jobs ran on pushes before the label gate existed and are not in that count: run 47175428318 (head 2376d21, completed) and run 47177101446 (head e933f7a, cancelled). Whether they count is the owner's decision.
 
 **Declared overrun.** The EX third run went past the lane budget. The owner approved it as a known-root-cause fix for SP-10 (rule 20). Run 2 showed that SP-10 had read a system permission dialog as the app. The fix (dialog dismissal and an app-in-front check) was made in a4aa227. Run 2 also ran AF by mistake, which is the reason for the second overrun on AF. Both are recorded in `probe/NOTES.md`.
 
@@ -61,9 +62,45 @@ Artifacts: `p3-probe-<lane>-<run id>/p3-probe/<lane>/results.json` in the run's 
 | SP-13b-direct | NOT_REACHED      | NOT_REACHED               | NOT_REACHED | NOT_REACHED | Blocked by SP-11.              |
 | SP-14         | PASS (wrong)     | PARTIAL                   | PARTIAL     | PARTIAL     | EX link handling unproven.     |
 
+## Rescue run (47188211827, head 98febd0, event `pull_request` labeled, jobs gate, probe-ex, probe-ot, no af job)
+
+Run URL: https://github.com/Jayami123/mobile-appium-wdio-suite/actions/runs/47188211827. All jobs concluded `success`; that only means the probe scripts ran. The verdicts are below. The artifact scan passed in CI, and a local scan of the downloaded artifacts found no key or credential value (the only match was public example data in OpenTodo's `openapi.json`).
+
+| Check                  | Lane | Rule                                    | Verdict           | Evidence file                                 | Note                                                                   |
+| ---------------------- | ---- | --------------------------------------- | ----------------- | --------------------------------------------- | ---------------------------------------------------------------------- |
+| SP-15                  | EX   | CA file present, owner system, mode 644 | PASS              | `ex/sp15.json`, `ex/sp15.txt`                 | Hash 7d6fca86. Effective trust was not shown (see U2).                 |
+| SP-16                  | EX   | host-side well-known on http and https  | INFO              | `ex/wellknown-host.txt`                       | Answers U1.                                                            |
+| SP-12                  | EX   | APK size and SHA-256 match the pin      | PASS              | `ex/results.json`                             |                                                                        |
+| SP-10 (https)          | EX   | positive rule                           | FAIL              | `ex/attempt-https/result.json`, `ex/ui/005-*` | TEST BUG. The keyboard contacts dialog covered the form; see below.    |
+| SP-10 (http)           | EX   | positive rule                           | FAIL              | `ex/attempt-http/result.json`, `ex/ui/029-*`  | Spinner on the provider screen for the whole 45 s poll. Cause unknown. |
+| SP-11                  | EX   | Chats visible                           | NOT_REACHED       | `ex/results.json`                             | Blocked by SP-10.                                                      |
+| SP-13a, 13b-direct, 14 | EX   | as spike                                | NOT_REACHED       | `ex/results.json`                             | Blocked by SP-11. Not retried.                                         |
+| SP-1                   | OT   | `app.opentodo` focused after the poll   | PASS              | `ot/results.json`, `ot/dumpsys-sp1-final-*`   | Focused `.SetupActivity` after 1 s. COLD start. No crash lines.        |
+| SP-3                   | OT   | as spike                                | PASS, but INVALID | `ot/ui/005-*`, `ot/ui/006-*`                  | False pass; see below.                                                 |
+| SP-2                   | OT   | as spike                                | FAIL              | `ot/results.json`                             | Task list, add-task and settings screens not reached.                  |
+| SP-4                   | OT   | INFO                                    | INFO (unknown)    | `ot/results.json`                             | No cookie file, no token pref keys, apps count 0 before and after.     |
+
+**Lane gates.** EX needs SP-12, SP-10 and SP-11 PASS: SP-10 failed, so EX fails. OT needs SP-1, SP-2 and SP-3 PASS: SP-2 failed, and SP-3's pass is invalid, so OT fails. **Both lanes fail: E13.** No further run, no second look.
+
+**U1 answered.** Synapse already served the client well-known on port 8008 before the front existed: `HTTP/1.1 200`, body `{"m.homeserver":{"base_url":"http://10.0.2.2:8008/"}}` (`Server: Synapse/1.166.0`). The https front answers `200` with `{"m.homeserver":{"base_url":"https://10.0.2.2:8448"}}` (`Server: nginx/1.28.3`). So the decision PDF's premise (no well-known on 8008) was wrong, and a missing well-known does not explain the earlier runs.
+
+**U2 not answered.** The https attempt never entered the address (see below), so whether Element X v26.11.1 honours the user CA is still unknown. The https attempt's app log has no TLS or certificate lines (the system resolver's DNS-over-TLS line is not Element X). Element X's own SDK logs do not appear in logcat, so logcat cannot answer U2 for this app.
+
+**U3 partly answered.** The root write into `/data/misc/user/0/cacerts-added` worked (SP-15 PASS: owner system, mode 644). Whether the app trusts it is untested.
+
+**EX causes.**
+
+- https attempt: **TEST BUG.** Typing into the provider field makes the keyboard show its contacts permission dialog. The probe looked for Continue before dismissing the dialog (`continueFound` false, `fieldKept` false, typing "NOT verified"), then polled 45 s without dismissing it. Only the post-poll step dismissed it. The attempt never tested the product.
+- http attempt: no dialog was showing. The provider screen showed `http://10…` in the field, a spinner, and Continue greyed out (screenshot `ex/ui/029-attempt-http-provider-typed.png`). The page source stayed identical for the whole 45 s. So the app was waiting on something. The probe did not tap Continue (the dump had no nodes to match), so what started the request is unknown. The cause is still unknown.
+
+**OT cause for the spike's SP-1 failure: still unknown, one hypothesis fits.** This run created the Appium session with `autoLaunch` false and launched once with `am start -W`: `Status: ok`, `LaunchState: COLD`, focused `app.opentodo/.SetupActivity` in 1 s, no already-running text. The spike's session auto-launched the app, and its `am start` then reported "already running". That matches U5's third hypothesis, but the spike's focus was never captured, so this is not proven.
+
+**OT SP-3 false pass.** The probe typed the address ("NOT verified") and its connect matcher tapped the link "USE OPENTODO AWAY FROM HOME". That opened the public docs page `open-todo.app/docs/self-hosting/home-assistant-addon/` in the WebView (page source title "Running as a Home Assistant add-on · OpenTodo docs"). The "sign-in form" was an input on that docs page. The bearer check passing (HTTP 200) only proves the server works, not that the app reached it. SP-3 is therefore INVALID, like SP-10 in runs 1 and 2. Label: TEST BUG.
+
 ## Outcome
 
-- **E9 applies.** OpenTodo fails SP-1 and is dropped. Element X fails SP-10. Both gates fail, so the rule says stop and report. Nothing is invented as a replacement.
+- **E9 applied after run 3, and E13 applies after the rescue run.** OpenTodo now passes SP-1 but fails SP-2 (SP-3 is invalid). Element X fails SP-10. Both gates fail, so the rule says stop and report. Nothing is invented as a replacement.
+- Honest reading: neither failure is a proven product bug. The https attempt and OpenTodo's SP-3 are probe test bugs, and OpenTodo's SP-2 follows from the SP-3 bug. The http attempt's spinner is unexplained. The probe budget is spent, so none of this is retried.
 - Element X and OpenTodo are not proven for P3. Artefact is the only lane with usable evidence (SP-7 PASS, SP-6 PARTIAL).
 
 ## Deferred and not done
@@ -71,4 +108,4 @@ Artifacts: `p3-probe-<lane>-<run id>/p3-probe/<lane>/results.json` in the run's 
 - Part C: page objects, smokes, CI job split, helper cleanup, trunk PR body. Not started.
 - Artifact copies to `docs/evidence/p3-spike-v2/`: not done. The artifact names above stay valid for 14 days.
 - Known issue: **actionlint** has not run. Its download was denied. It will run in CI on PR #8.
-- Not verified: the Element X post-login screen, the link handling, and the OpenTodo launch path.
+- Not verified: the Element X post-login screen, the link handling, whether Element X trusts the user CA (U2), and OpenTodo past the setup screen.
