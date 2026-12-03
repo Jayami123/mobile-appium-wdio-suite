@@ -9,6 +9,7 @@ import {
   Lane, guard, openSession, dryExit, readBadging, readSeedJson, parseNodes, nameOf, names, hasText, byId, firstEdit,
   typeInto, tapNode, sh, sleep, adbRaw, http, keysOf, ROOT, RUN_ID,
   pollUntil, focusedApp, grabLogcat, lastLines, logcatBeforeLaunch, dismissSystemDialogs, scrub,
+  TestBug, idIs, hasNode, isPasswordField, hasSpinner, guardedDump, guardedTap, guardedType, disableImeContactsPrompt, harnessLogs,
 } from "./lib.mjs";
 
 dryExit("ex");
@@ -21,7 +22,7 @@ const badging = existsSync(badgingPath)
   : { pkg: null, activity: null, versionName: null, permissions: [], nativeCode: null };
 const PKG = badging.pkg;
 const pins = JSON.parse(readFileSync(join(ROOT, "apps", "pins.json"), "utf8")).apps.elementx;
-const PRIORITY = [/^skip$/i, /not now/i, /maybe later/i, /can.?t confirm/i, /don.?t verify|later/i, /^done$/i, /^continue$/i];
+const PRIORITY = [/^skip$/i, /^not now$/i, /^maybe later$/i, /^can.?t confirm$/i, /^i.ll do it later$/i, /^done$/i, /^continue$/i];
 const ERROR_TEXT = /error|invalid|incorrect|failed|unable|wrong/i;
 
 let seed = null;
@@ -46,8 +47,12 @@ const ROOM_NAME = `p3-probe-${RUN_ID}`;
 const PUBLIC_HTTPS = seed?.tls?.publicHttpsUrl ?? null;
 const CA_PATH = seed?.tls?.caCertPath ?? null;
 const TLS_ERR = /ssl|tls|certificate|cert path|handshake|x509|trust anchor|unable to find valid/i;
-const loginFormNode = (n) => /(^|\/)(login-email_username|login-password)$/.test(n.id) || n.password;
-const loginFormVisible = (xml) => parseNodes(xml).some((n) => n.pkg === PKG && loginFormNode(n));
+// Exact ids seen in the dumps of run 47188211827 (ex/ui/002-*, 004-*): onboarding-sign_in, change_server-server, login-continue.
+const ID_SIGN_IN = "onboarding-sign_in";
+const ID_SERVER = "change_server-server";
+const ID_CONTINUE = "login-continue";
+// The login screen was never captured before, so it is detected by structure: an EditText with the password attribute.
+const loginScreen = (nodes) => hasNode(nodes, PKG, isPasswordField);
 const curl = (args) => {
   try {
     return execFileSync("curl", ["-sS", "-i", "--max-time", "20", ...args], { timeout: 30000 }).toString("utf8");
@@ -56,106 +61,136 @@ const curl = (args) => {
   }
 };
 const flowsOf = (text) => /m\.login\.password/.test(text);
+const countLines = (logs, re) => Object.values(logs).reduce((n, ls) => n + ls.filter((l) => re.test(l)).length, 0);
 
-/** One recorded attempt: relaunch, enter the server, wait for the login form, then sign in. Never prints a credential. */
+/** One recorded attempt. Any step that cannot confirm its expected screen throws TestBug and the attempt is labelled TEST BUG. */
 async function runAttempt(driver, name, address) {
   const dir = join(L.dir, name);
-  const out = { name, address, focusAfterLaunch: null, dialogs: [], fieldKept: null, toastOrDialogAfterContinue: [], loginForm: false, focusAtEnd: null };
   const step = (suffix) => `${name}-${suffix}`;
-  // Fresh state; logcat is cleared once, before the launch.
-  sh(`am force-stop ${PKG}`);
-  sh(`pm clear ${PKG}`);
-  logcatBeforeLaunch();
-  out.launch = sh(`am start -W -n ${PKG}/${badging.activity}`).out.trim().slice(0, 400);
-  const focusPoll = await pollUntil(() => {
-    const f = focusedApp(dir, step("focus-launch"));
-    return f.pkg === PKG ? f : null;
-  }, { timeoutMs: 60000, intervalMs: 3000 });
-  out.focusAfterLaunch = focusPoll.value ?? focusedApp(dir, step("focus-launch-last"));
-  out.appFocusedAfterSeconds = focusPoll.ok ? Math.round(focusPoll.elapsedMs / 1000) : null;
-  out.dialogs.push(...(await dismissSystemDialogs(L, driver, step("pre"), PKG)));
-
-  let xml = await L.dump(driver, step("start"));
-  const manual = parseNodes(xml).find((n) => /^sign in manually$/i.test(nameOf(n)));
-  if (manual) {
-    tapNode(manual);
-    await sleep(3000);
+  const out = { name, address, label: null, steps: [], dialogs: [], sinceIso: new Date().toISOString() };
+  let xml = "";
+  try {
+    // Fresh state; logcat is cleared once, before the launch.
+    sh(`am force-stop ${PKG}`);
+    sh(`pm clear ${PKG}`);
+    logcatBeforeLaunch();
+    out.launch = sh(`am start -W -n ${PKG}/${badging.activity}`).out.trim().slice(0, 400);
+    const focusPoll = await pollUntil(() => {
+      const f = focusedApp(dir, step("focus-launch"));
+      return f.pkg === PKG ? f : null;
+    }, { timeoutMs: 60000, intervalMs: 3000 });
+    out.focusAfterLaunch = focusPoll.value ?? focusedApp(dir, step("focus-launch-last"));
+    if (!focusPoll.ok) throw new TestBug(step("launch"), "Element X did not take the focus within 60 s");
+    // 1. Welcome -> provider screen (exact id onboarding-sign_in; next screen: change_server-server in the app).
+    const t1 = await guardedTap(L, driver, step("sign-in"), PKG, idIs(ID_SIGN_IN), (nodes) => hasNode(nodes, PKG, idIs(ID_SERVER)), { timeoutMs: 20000 });
+    out.steps.push({ step: "sign-in -> provider screen", ms: t1.ms });
+    // 2. Type the address; exact text equality is verified.
+    const ty = await guardedType(L, driver, step("server"), PKG, idIs(ID_SERVER), address);
+    out.fieldKept = ty.verified;
+    out.typeRounds = ty.rounds;
+    out.dialogs.push(...ty.dialogs);
+    // 3. Continue. Expected next screen: a spinner in the app, or the login screen.
+    out.sinceIso = new Date(Date.now() - 2000).toISOString();
+    const tapAt = Date.now();
+    await guardedTap(L, driver, step("continue"), PKG, idIs(ID_CONTINUE), (nodes) => hasSpinner(nodes, PKG) || loginScreen(nodes), { timeoutMs: 15000, intervalMs: 1000 });
+    // 4. Bounded poll for the login screen (45 s). The spinner timeline is recorded.
+    const timeline = [];
+    let spinnerFirst = null;
+    let spinnerLast = null;
+    const form = await pollUntil(async () => {
+      await dismissSystemDialogs(L, driver, step("wait-login"), PKG);
+      const x = await L.dump(driver, step("wait-login"));
+      const nodes = parseNodes(x);
+      const sp = hasSpinner(nodes, PKG);
+      const t = Math.round((Date.now() - tapAt) / 1000);
+      timeline.push({ t, spinner: sp, loginScreen: loginScreen(nodes), titles: names(x, 4) });
+      if (sp) {
+        spinnerFirst ??= t;
+        spinnerLast = t;
+      }
+      xml = x;
+      return loginScreen(nodes) ? x : null;
+    }, { timeoutMs: 45000, intervalMs: 3000 });
+    out.timeline = timeline;
+    out.spinnerSeconds = spinnerFirst === null ? 0 : spinnerLast - spinnerFirst + 1;
+    out.loginForm = form.ok;
+    out.formAfterSeconds = form.ok ? Math.round(form.elapsedMs / 1000) : null;
+    if (form.ok) {
+      const ids = [...new Set(parseNodes(form.value).filter((n) => n.pkg === PKG && n.id).map((n) => n.id))];
+      out.loginScreenIds = ids.slice(0, 30);
+      out.loginScreenEditTexts = parseNodes(form.value).filter((n) => n.pkg === PKG && /EditText/.test(n.cls)).map((n) => ({ id: n.id, password: n.password }));
+    }
+    xml = form.value ?? xml;
+    out.screenTitles = names(xml, 6);
+    out.errorTexts = names(xml, 200).filter((t) => ERROR_TEXT.test(t)).slice(0, 5);
+  } catch (e) {
+    if (e instanceof TestBug) {
+      out.label = "TEST BUG";
+      out.testBug = { step: e.step, detail: e.detail };
+      L.note(`${name}: ${e.message}`);
+    } else throw e;
   }
-  const prov = await pollUntil(async () => hasText(await L.dump(driver, step("wait-provider")), /enter your account provider/i), { timeoutMs: 20000, intervalMs: 2000 });
-  xml = await L.dump(driver, step("provider"));
-  const server = parseNodes(xml).find(byId("change_server-server")) ?? parseNodes(xml).find(firstEdit());
-  if (server) await typeInto(L, driver, step("server"), server, address);
-  xml = await L.dump(driver, step("provider-typed"));
-  out.fieldKept = parseNodes(xml).some((n) => /EditText/.test(n.cls) && n.text === address);
-  const cont = parseNodes(xml).find(byId("login-continue"));
-  out.providerScreenSeen = prov.ok;
-  out.continueFound = Boolean(cont);
-  if (cont) tapNode(cont);
-  const formPoll = await pollUntil(async () => {
-    const x = await L.dump(driver, step("after-continue"));
-    return loginFormVisible(x) ? x : null;
-  }, { timeoutMs: 45000, intervalMs: 3000 });
-  out.loginForm = formPoll.ok;
-  out.formAfterSeconds = formPoll.ok ? Math.round(formPoll.elapsedMs / 1000) : null;
-  xml = formPoll.value ?? (await L.dump(driver, step("after-continue-last")));
-  out.toastOrDialogAfterContinue = names(xml, 200).filter((t) => ERROR_TEXT.test(t)).slice(0, 5);
-  out.dialogs.push(...(await dismissSystemDialogs(L, driver, step("post-continue"), PKG)));
-  out.focusAtEnd = focusedApp(dir, step("focus-after-continue"));
-  out.screenTitles = names(xml, 6);
-  if (!formPoll.ok) await L.ev.capture(step("timeout-last"), xml);
-
-  const lc = await grabLogcat(dir, step("after-continue"), PKG);
-  out.logcat = lc;
-  const tlsLines = scrub(readFileSync(join(dir, `logcat-${step("after-continue")}-app.txt`), "utf8"))
-    .split("\n").filter((l) => TLS_ERR.test(l)).slice(0, 12).map((l) => l.slice(0, 300));
-  out.tlsErrorLines = tlsLines;
+  // Evidence, always: focus, logcat, connectivity, and what the servers saw since just before Continue.
+  out.focusAtEnd = focusedApp(dir, step("focus-end"));
   out.focusedPkg = out.focusAtEnd?.pkg ?? null;
-  // SP-10 positive rule: Element X is the focused package AND a login-form element is visible after the server step.
-  out.sp10 = out.focusedPkg === PKG && out.loginForm;
+  writeFileSync(join(dir, "dumpsys-connectivity.txt"), sh("dumpsys connectivity", 60000).out, "utf8");
+  const lc = await grabLogcat(dir, step("end"), PKG);
+  out.logcat = lc;
+  out.tlsErrorLines = scrub(readFileSync(join(dir, `logcat-${step("end")}-app.txt`), "utf8")).split("\n").filter((l) => TLS_ERR.test(l)).slice(0, 12).map((l) => l.slice(0, 300));
+  const srv = harnessLogs(out.sinceIso);
+  out.serverContainers = srv.names;
+  writeFileSync(join(dir, "server-logs.txt"), Object.entries(srv.logs).map(([n, ls]) => `# ${n}\n${ls.join("\n")}`).join("\n\n") + "\n", "utf8");
+  out.serverWellKnownLines = countLines(srv.logs, /well-known\/matrix\/client/);
+  out.serverMatrixLines = countLines(srv.logs, /\/_matrix\//);
+  // U2/U3 reading. Only an access line that came after Continue counts as "the request reached the server".
+  out.reachedServer = out.serverWellKnownLines > 0 || out.serverMatrixLines > 0;
+  if (/^https:/.test(address)) out.u3 = out.reachedServer ? "request reached the TLS front after Continue: Element X completed the TLS handshake (trusted the user CA)" : out.tlsErrorLines.length ? "TLS or certificate lines in the app log; see tlsErrorLines" : "no request reached the servers; trust of the user CA unknown";
+  // SP-10 positive rule: Element X is the focused package AND the login screen is visible after the server step.
+  out.sp10 = out.focusedPkg === PKG && out.loginForm === true;
   if (!out.sp10) {
-    out.lastLogcatLines = scrub(lastLines(join(dir, `logcat-${step("after-continue")}-app.txt`), 80).join("\n")).split("\n").map((l) => l.slice(0, 300));
-    writeFileSync(join(dir, "last-80-app-log-lines.txt"), out.lastLogcatLines.join("\n") + "\n", "utf8");
+    const last = scrub(lastLines(join(dir, `logcat-${step("end")}-app.txt`), 80).join("\n")).split("\n").map((l) => l.slice(0, 300));
+    writeFileSync(join(dir, "last-80-app-log-lines.txt"), last.join("\n") + "\n", "utf8");
+    await L.ev.capture(step("final"), xml || "<hierarchy/>");
   }
   writeFileSync(join(dir, "result.json"), JSON.stringify(out, null, 2), "utf8");
   return { out, xml };
 }
 
-/** Signs in on the login form, then walks the post-login prompts with bounded polls. Returns { reached, steps }. */
+/** Signs in on the login screen, then walks the post-login prompts with bounded polls. Prompt texts are closed exact lists. */
 async function loginAndReachChats(driver, name, xmlWithForm) {
   const step = (suffix) => `${name}-${suffix}`;
-  const user = parseNodes(xmlWithForm).find(byId("login-email_username"));
-  if (user) {
-    await typeInto(L, driver, step("user"), user, "qa-alice");
-    const pass = parseNodes(await L.dump(driver, step("login-form"))).find(byId("login-password"));
-    if (pass && alicePassword) await typeInto(L, driver, step("password"), pass, alicePassword, true);
-    const go = parseNodes(await L.dump(driver, step("login-filled"))).find(byId("login-continue"));
-    if (go) tapNode(go);
-    await sleep(6000);
-    let after = await L.dump(driver, step("after-login"));
-    if (hasText(after, ERROR_TEXT)) {
-      const u2 = parseNodes(after).find(byId("login-email_username"));
-      if (u2) await typeInto(L, driver, step("user-retry"), u2, aliceId);
-      const go2 = parseNodes(after).find(byId("login-continue"));
-      if (go2) tapNode(go2);
-      await sleep(6000);
-      after = await L.dump(driver, step("after-retry"));
-    }
+  const nodes0 = parseNodes(xmlWithForm).filter((n) => n.pkg === PKG && /EditText/.test(n.cls));
+  const userField = nodes0.find((n) => !n.password);
+  const passField = nodes0.find((n) => n.password);
+  if (!userField || !passField) throw new TestBug(step("login"), "login screen has no plain and password EditText pair");
+  const sameField = (ref) => (n) => /EditText/.test(n.cls) && n.password === ref.password && (ref.id !== "" ? n.id === ref.id : n.boundsRaw === ref.boundsRaw);
+  await guardedType(L, driver, step("user"), PKG, sameField(userField), "qa-alice");
+  if (!alicePassword) throw new TestBug(step("password"), "seeded password not readable");
+  await guardedType(L, driver, step("password"), PKG, sameField(passField), alicePassword, true);
+  // Submit with the keyboard action; the screen must leave the login form.
+  sh("input keyevent 66");
+  let gone = await pollUntil(async () => {
+    await dismissSystemDialogs(L, driver, step("after-enter"), PKG);
+    return !loginScreen(parseNodes(await driver.getPageSource()));
+  }, { timeoutMs: 15000, intervalMs: 3000 });
+  if (!gone.ok) {
+    // Fall back to the exact Continue id, which is on the provider screen (login-continue); only if it is present here.
+    await guardedTap(L, driver, step("login-continue"), PKG, idIs(ID_CONTINUE), (nodes) => !loginScreen(nodes), { timeoutMs: 30000 });
   }
   const steps = [];
   let reached = false;
   let stuck = 0;
   for (let i = 1; i <= 12; i += 1) {
-    await dismissSystemDialogs(L, driver, step(`sp11-${String(i)}`), PKG);
-    const xml = await L.dump(driver, step(`sp11-step-${String(i)}`));
+    const { xml } = await guardedDump(L, driver, step(`sp11-step-${String(i)}`), PKG);
     const nodes = parseNodes(xml);
-    if (nodes.some((n) => n.pkg === PKG && (nameOf(n) === "Chats" || /^no chats yet/i.test(nameOf(n))))) {
+    if (nodes.some((n) => n.pkg === PKG && n.text === "Chats")) {
       reached = true;
       steps.push({ i, reachedChats: true });
       break;
     }
     let chosen = null;
     for (const re of PRIORITY) {
-      chosen = nodes.find((n) => n.clickable && re.test(nameOf(n))) ?? null;
+      chosen = nodes.find((n) => n.pkg === PKG && n.clickable && re.test(nameOf(n))) ?? null;
       if (chosen) break;
     }
     steps.push({ i, titles: names(xml, 6), tapped: chosen ? nameOf(chosen) : null });
@@ -171,7 +206,6 @@ async function loginAndReachChats(driver, name, xmlWithForm) {
   }
   return { reached, steps };
 }
-
 
 /** SP-13a, SP-13b-direct and SP-14: only after SP-11 passed, once, in the attempt that reached Chats. */
 async function runLaterChecks(driver, S) {
@@ -326,10 +360,16 @@ async function main() {
 
     // SP-16: host-side well-known facts (answers U1 with run evidence). No secret in these bodies. ----------------
     await guard(L, "SP-16", [], async () => {
+      const controlSince = new Date(Date.now() - 1000).toISOString();
       const httpOut = curl([`${BASE}/.well-known/matrix/client`]);
       const httpsOut = CA_PATH && seed?.tls ? curl(["--cacert", CA_PATH, `https://127.0.0.1:${String(seed.tls.httpsPort)}/.well-known/matrix/client`]) : "no tls object in seed.json";
       const loginHttp = curl([`${BASE}/_matrix/client/v3/login`]);
       const loginHttps = CA_PATH && seed?.tls ? curl(["--cacert", CA_PATH, `https://127.0.0.1:${String(seed.tls.httpsPort)}/_matrix/client/v3/login`]) : "";
+      // Control: the curl requests above must show up in the harness logs, otherwise the logs cannot prove anything about the app.
+      const ctl = harnessLogs(controlSince);
+      L.save("harness-containers.txt", ctl.names.join("\n") + "\n");
+      L.save("control-logs.txt", Object.entries(ctl.logs).map(([n, ls]) => `# ${n}\n${ls.join("\n")}`).join("\n\n") + "\n");
+      S.control = { containers: ctl.names, wellKnownLines: countLines(ctl.logs, /well-known\/matrix\/client/), matrixLines: countLines(ctl.logs, /\/_matrix\//) };
       L.save("wellknown-host.txt", `# http ${BASE}/.well-known/matrix/client\n${httpOut}\n\n# https (with the harness CA)\n${httpsOut}\n`);
       const status = (t) => (/^HTTP\/\S+ (\d+)/m.exec(t) ?? [])[1] ?? null;
       L.rec(
@@ -338,6 +378,7 @@ async function main() {
         { httpStatus: status(httpOut), httpsStatus: status(httpsOut), httpBody: httpOut.split("\n\n").slice(1).join("\n\n").trim().slice(0, 300), httpsBody: httpsOut.split("\n\n").slice(1).join("\n\n").trim().slice(0, 300), passwordLoginHttp: flowsOf(loginHttp), passwordLoginHttps: flowsOf(loginHttps) },
         "see wellknown-host.txt",
       );
+      L.note(`control: ${JSON.stringify(S.control)}`);
     });
 
     // SP-15: the user CA was written by probe/lib/install-ca.sh (run-lane.sh calls it before this script). ---------
@@ -346,6 +387,8 @@ async function main() {
       const v = existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : { status: "NOT_RUN", reason: "install-ca.sh left no sp15.json" };
       L.rec("SP-15", v.status, { hash: v.hash ?? null, reason: v.reason }, v.reason);
     });
+
+    if (driver) disableImeContactsPrompt(L);
 
     // Attempts: https first, then http. Both are recorded. ---------------------------------------------------------
     const attempts = [
@@ -382,15 +425,19 @@ async function main() {
           }
         }
       } catch (e) {
-        per[name] = { sp10: "SCRIPT_ERROR", sp11: "NOT_REACHED", note: String(e?.message ?? e).slice(0, 200) };
+        per[name] = per[name] ?? { sp10: "SCRIPT_ERROR", sp11: "NOT_REACHED" };
+        if (e instanceof TestBug) {
+          per[name].sp11 = "FAIL";
+          per[name].note = `TEST BUG: ${e.message}`.slice(0, 240);
+        } else per[name].note = String(e?.message ?? e).slice(0, 200);
       }
     }
-    L.save("attempts-summary.json", JSON.stringify(Object.fromEntries(Object.entries(per).map(([k, v]) => [k, { sp10: v.sp10, sp11: v.sp11, note: v.note ?? null, address: v.facts?.address ?? null, tlsErrorLines: v.facts?.tlsErrorLines ?? null, focusedPkg: v.facts?.focusedPkg ?? null, loginForm: v.facts?.loginForm ?? null }])), null, 2));
+    L.save("attempts-summary.json", JSON.stringify(Object.fromEntries(Object.entries(per).map(([k, v]) => [k, { sp10: v.sp10, sp11: v.sp11, note: v.note ?? null, address: v.facts?.address ?? null, label: v.facts?.label ?? null, testBug: v.facts?.testBug ?? null, fieldKept: v.facts?.fieldKept ?? null, spinnerSeconds: v.facts?.spinnerSeconds ?? null, reachedServer: v.facts?.reachedServer ?? null, u3: v.facts?.u3 ?? null, tlsErrorLines: v.facts?.tlsErrorLines ?? null, focusedPkg: v.facts?.focusedPkg ?? null, loginForm: v.facts?.loginForm ?? null }])), null, 2));
     // Aggregates when no attempt reached Chats.
     if (L.status("SP-10") === undefined) {
       const anyForm = Object.values(per).some((v) => v.sp10 === "PASS");
       const allNotRun = Object.values(per).every((v) => ["NOT_RUN", "NOT_REACHED"].includes(v.sp10));
-      L.rec("SP-10", anyForm ? "PASS" : allNotRun ? "NOT_RUN" : "FAIL", { perAttempt: Object.fromEntries(Object.entries(per).map(([k, v]) => [k, v.sp10])) }, anyForm ? "login form reached, Chats not reached (see SP-11)" : "login form not reached in any attempt");
+      L.rec("SP-10", anyForm ? "PASS" : allNotRun ? "NOT_RUN" : "FAIL", { perAttempt: Object.fromEntries(Object.entries(per).map(([k, v]) => [k, { sp10: v.sp10, label: v.facts?.label ?? null, spinnerSeconds: v.facts?.spinnerSeconds ?? null, reachedServer: v.facts?.reachedServer ?? null, u3: v.facts?.u3 ?? null }])) }, anyForm ? "login form reached, Chats not reached (see SP-11)" : "login form not reached in any attempt");
     }
     if (L.status("SP-11") === undefined) {
       const part = Object.values(per).some((v) => v.sp11 === "PARTIAL");
