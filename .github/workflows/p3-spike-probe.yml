@@ -3,10 +3,10 @@ name: p3-spike-probe
 # PROBE ONLY. Lives on the never-merged probe branch.
 # Trigger: pull_request "labeled" only. A push never starts it. The owner adds the label probe-run-ex-ot once.
 # No push, no workflow_dispatch, no schedule (workflow_dispatch cannot run a file that is not on the default branch).
+# No branches filter: PR #9's base is the trunk branch, not main, and a base filter on main would never match it.
 on:
   pull_request:
     types: [labeled]
-    branches: [main]
 
 permissions:
   contents: read
