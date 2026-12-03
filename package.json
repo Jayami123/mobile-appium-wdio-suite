@@ -27,7 +27,7 @@
     "scan:artifacts": "node dist/scripts/scan-artifacts.js artifacts"
   },
   "dependencies": {
-    "qa-portfolio-harness": "github:Jayami123/qa-portfolio-harness#v0.6.15"
+    "qa-portfolio-harness": "github:Jayami123/qa-portfolio-harness#v0.6.16"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -44,6 +44,6 @@
     "webdriverio": "10.2.0"
   },
   "allowScripts": {
-    "github:Jayami123/qa-portfolio-harness#v0.6.15": true
+    "github:Jayami123/qa-portfolio-harness#v0.6.16": true
   }
 }
