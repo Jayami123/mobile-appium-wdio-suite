@@ -51,3 +51,29 @@ Lane budget (corrected): push 1 = OT, AF, EX (3 lane-runs). Push 2 = OT, AF, EX 
 - SP-1 (positive rule): PASS only when `app.opentodo` is the focused app after a bounded 90 s readiness poll. The Appium session starts without auto-launch, so the probe's single `am start -W` is the first launch. Full logcat, pid-filtered logcat, crash buffer and focus dumps are saved.
 - Every wait is a bounded poll (`pollUntil`). SP-13a, SP-13b-direct and SP-14 run only if Chats is reached, once, in the attempt that reached it.
 - Not run locally: no emulator is available where these scripts were written. They were checked with `node --check`, `bash -n` and the dry runs (`PROBE_DRY=1`).
+
+## Final run (owner decision after run 47188211827): fixed scripts, one more run, then lanes are dropped
+
+Budget, recorded honestly. Every run below started at least one lane job; the cancelled one is counted.
+
+| Run id | Lanes started | Note |
+| --- | --- | --- |
+| 47049995751 | OT, AF, EX | spike run 1 |
+| 47050922498 | OT, AF, EX | spike run 2 (AF by mistake) |
+| 47174411635 | EX | spike run 3 (owner-approved exception) |
+| 47175428318 | EX | **unplanned**, started by a push before the label gate existed (completed) |
+| 47177101446 | EX | **unplanned**, started by a push before the label gate existed (cancelled) |
+| 47188211827 | OT, EX | rescue run, started by the label |
+| next | OT, EX | this final run |
+
+After this run the total is OT 4, AF 2, EX 7 = **13 lane-runs against a plan of 5**. Any lane still failing its gate is dropped. No further runs, whatever the result.
+
+Trigger: the label `probe-run-ex-ot` is already on PR #9 from the rescue run. The owner removes it and adds it again **once**. That `labeled` event is the only trigger. A push starts nothing.
+
+What the run 47188211827 evidence showed, and what changed:
+
+- EX https attempt: the keyboard's contacts dialog covered the form (TEST BUG). Now every find, tap and type is wrapped by a dialog guard (`dismissSystemDialogs`: foreign packages, permission controller, the keyboard), also after typing. The keyboard's contacts permission is also revoked, flagged user-fixed and app-ops ignored up front; `ime-contacts.json` records which commands worked. The guard runs whatever they return.
+- Exact matchers only: ids come from the run's dumps (`onboarding-sign_in`, `change_server-server`, `login-continue`, `app.opentodo:id/address`, `app.opentodo:id/connect`). The login screens were never captured, so they are detected by structure (an EditText with the password attribute) and every id on them is recorded. The form is submitted with the keyboard action, so no button text is guessed. Every tap asserts the next screen (package plus a known element) or the attempt fails as TEST BUG.
+- EX http attempt: spinner for 45 s with an unknown cause. Now the spinner timeline, `dumpsys connectivity` and the harness container logs since the Continue tap are saved per attempt, and a control (the host-side curls of SP-16) shows whether the logs can prove anything. For https, `u3` records whether the request reached the TLS front (Element X trusted the user CA).
+- OT SP-3: the old probe tapped `home_only_link` ("USE OPENTODO AWAY FROM HOME"), which opened the docs in `org.chromium.webview_shell`. Now it follows SetupActivity: types `http://10.0.2.2:<port from seed>` into `app.opentodo:id/address`, taps `app.opentodo:id/connect`, asserts the app keeps the focus, and reads the WebView URL (Appium `mobile: getContexts`, then the devtools socket). PASS needs the host to be the harness. If no URL can be read, SP-3 is PARTIAL, not PASS.
+- SP-2 runs as planned after SP-3 (its navigation matchers are the spike's).
