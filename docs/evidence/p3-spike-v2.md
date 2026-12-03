@@ -1,6 +1,6 @@
 # P3 spike v2: live emulator probe for OpenTodo, Artefact and Element X
 
-Status: **E13 stop (the rescue run, 47188211827, also failed both lane gates).** Part C (the smokes, the page objects and the CI split) has not started. The repo text is unchanged.
+Status: **E13 stop (the final run, 47191427051, also failed both lane gates; both lanes are dropped by the owner's rule).** Part C (the smokes, the page objects and the CI split) has not started. The repo text is unchanged.
 
 ## Runs
 
@@ -9,6 +9,8 @@ Status: **E13 stop (the rescue run, 47188211827, also failed both lane gates).**
 | 47049995751 | 245651f | OT, AF, EX | 3         | Probe bugs found (signer regex, sign-in tap, verdicts).                                                     |
 | 47050922498 | ab91f73 | OT, AF, EX | 3         | AF ran by mistake (not in the plan). OT SP-1 still FAIL. EX SP-10 read a system dialog as the app.          |
 | 47174411635 | aae370f | EX         | 1         | EX SP-10 FAIL: the app is in front, but the provider screen does not advance.                               |
+| 47175428318 | 2376d21 | EX         | 1         | Unplanned: started by a push before the label gate existed (completed).                                     |
+| 47177101446 | e933f7a | EX         | 1         | Unplanned: started by a push before the label gate existed (cancelled).                                     |
 | 47188211827 | 98febd0 | OT, EX     | 2         | Rescue run, started by the label `probe-run-ex-ot`. OT SP-1 PASS, SP-2 FAIL. EX SP-10 FAIL (both attempts). |
 
 Budget used before the rescue run: OT 2 of 2, AF 2 of 1, EX 3 of 2. Total 7 of 5. With the rescue run (OT +1, EX +1) the declared total is OT 3, AF 2, EX 4 = **9 of 5**, a declared exception approved by the owner. Two more `probe-ex` jobs ran on pushes before the label gate existed and are not in that count: run 47175428318 (head 2376d21, completed) and run 47177101446 (head e933f7a, cancelled). Whether they count is the owner's decision.
@@ -97,9 +99,45 @@ Run URL: https://github.com/Jayami123/mobile-appium-wdio-suite/actions/runs/4718
 
 **OT SP-3 false pass.** The probe typed the address ("NOT verified") and its connect matcher tapped the link "USE OPENTODO AWAY FROM HOME". That opened the public docs page `open-todo.app/docs/self-hosting/home-assistant-addon/` in the WebView (page source title "Running as a Home Assistant add-on · OpenTodo docs"). The "sign-in form" was an input on that docs page. The bearer check passing (HTTP 200) only proves the server works, not that the app reached it. SP-3 is therefore INVALID, like SP-10 in runs 1 and 2. Label: TEST BUG.
 
+## Final run (47191427051, head 63a5c6b, event `pull_request` labeled, jobs gate, probe-ot, probe-ex)
+
+Run URL: https://github.com/Jayami123/mobile-appium-wdio-suite/actions/runs/47191427051. Fixed scripts: dialog guard around every action, exact ids from run 47188211827, every tap asserts the next screen. All jobs `success` means only that the scripts ran. A local scan of the downloaded artifacts found no key or credential value.
+
+**Budget, all runs that started a lane job (the cancelled one included):** OT 4, AF 2, EX 7 = **13 lane-runs against a plan of 5**. Seven of the thirteen were declared or approved by the owner; 47175428318 and 47177101446 were unplanned push-triggered runs (lesson: a gate must exist before probe code is pushed, and every run id belongs in this table).
+
+| Check                  | Lane | Rule                                    | Verdict         | Evidence file                                                    | Note                                                                 |
+| ---------------------- | ---- | --------------------------------------- | --------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------- |
+| SP-15                  | EX   | CA file present, owner system, mode 644 | PASS            | `ex/sp15.json`                                                   |                                                                      |
+| SP-16                  | EX   | host-side well-known                    | INFO            | `ex/wellknown-host.txt`, `ex/control-logs.txt`                   | Same bodies as the rescue run.                                       |
+| SP-12                  | EX   | APK matches the pin                     | PASS            | `ex/results.json`                                                |                                                                      |
+| SP-10 (https)          | EX   | positive rule                           | **PASS**        | `ex/attempt-https/result.json`, `ex/ui/005-*`                    | Login screen after 4 s (spinner 1 s). Element X trusted the user CA. |
+| SP-10 (http)           | EX   | positive rule                           | FAIL            | `ex/attempt-http/result.json`, `ex/attempt-http/server-logs.txt` | Spinner for the whole 45 s. No request from the app reached Synapse. |
+| SP-11                  | EX   | Chats visible                           | FAIL (TEST BUG) | `ex/ui/007-attempt-https-password-field-missing.*`               | The keyboard hid the password field; see below.                      |
+| SP-13a, 13b-direct, 14 | EX   | as spike                                | NOT_REACHED     | `ex/results.json`                                                | Blocked by SP-11. Not retried.                                       |
+| SP-1                   | OT   | `app.opentodo` focused after the poll   | PASS            | `ot/results.json`                                                | Second PASS: COLD start, `.SetupActivity`, 1 s.                      |
+| SP-3                   | OT   | as spike, real setup flow               | FAIL (TEST BUG) | `ot/ui/005-*`, `ot/ui/006-*`                                     | The app needs a second tap on CONNECT ANYWAY; see below.             |
+| SP-2                   | OT   | as spike                                | NOT_REACHED     | `ot/results.json`                                                | Blocked by SP-3.                                                     |
+| SP-4                   | OT   | INFO                                    | INFO (unknown)  | `ot/results.json`                                                |                                                                      |
+
+**Lane gates.** EX needs SP-12, SP-10 and SP-11 PASS: SP-11 failed, so EX fails. OT needs SP-1, SP-2 and SP-3 PASS: SP-3 failed, so OT fails. **Both lanes fail: E13, and under the owner's decision both are dropped. No further run.** Part C was not started. Nothing was built for Bitwarden.
+
+**U1, U2 and U3 answered (Element X v26.11.1, Synapse v1.166.0).**
+
+- Element X **accepts a user-installed CA**. The https attempt's access logs (`ex/attempt-https/server-logs.txt`) show requests with the user agent `Element X/26.11.1` on the TLS front and on Synapse: `GET /.well-known/matrix/client`, `/_matrix/client/versions`, `/_matrix/client/v1/auth_metadata` (404), `/_matrix/client/v3/login` (200). Issue #3152's claim does not hold for this version and this method (root write into `cacerts-added`).
+- The control shows the logs can prove traffic: the host-side curls of SP-16 appear in `ex/control-logs.txt` (3 well-known and 3 matrix lines).
+- Over http no Element X request reached Synapse or the front in 45 s (`ex/attempt-http/server-logs.txt` has no `Element X` user agent). The ten `well-known` lines in that window are the TLS front's healthcheck (`curl/8.17.0` from 127.0.0.1, every 5 s). The probe's `reachedServer` field counted them, so for the http attempt it reads `true` wrongly: ignore it. Why the app sent nothing over http is **still unknown** (`dumpsys connectivity` is saved in `ex/attempt-http/`).
+- The login screen's ids are now observed: `login-email_username`, `login-password`, `login-continue`.
+- The keyboard's contacts permission was revoked, flagged user-fixed and set to ignore up front (`ex/ime-contacts.json`: all three commands exited 0, `granted=false`). No dialog was dismissed by the guard in this run. A non-modal "Suggest contact names?" bar still shows above the keyboard.
+
+**EX SP-11, TEST BUG.** After the username was typed, the keyboard covered the lower part of the 320x640 screen. UiAutomator lists only visible nodes, so the password field was not in the page source and the exact matcher found nothing (screenshot `ex/ui/007-attempt-https-password-field-missing.png`). The probe should have hidden the keyboard or scrolled before the next field. The product was not tested past the username.
+
+**OT SP-3, TEST BUG.** Typing `http://10.0.2.2:8082` and tapping CONNECT shows the app's own warning: "This address is on your local network and isn't encrypted: others on the same network could read what you send. Tap again to connect anyway." The same button id (`app.opentodo:id/connect`) then reads "CONNECT ANYWAY". The probe expected the WebView after one tap and never made the second tap. This is the app's designed behaviour for a plain-http address, not a defect. WebView URL host, sign-in form and SP-2 were never reached.
+
+**Open items for the maintainer.** Both failures are probe bugs, not product bugs. The evidence now shows how each flow works (Element X over https with the harness CA; OpenTodo's two-tap connect). The owner's rule still drops both lanes. Reopening either needs a new decision and a new budget.
+
 ## Outcome
 
-- **E9 applied after run 3, and E13 applies after the rescue run.** OpenTodo now passes SP-1 but fails SP-2 (SP-3 is invalid). Element X fails SP-10. Both gates fail, so the rule says stop and report. Nothing is invented as a replacement.
+- **E9 applied after run 3, and E13 applies after the rescue run and again after the final run.** OpenTodo now passes SP-1 but fails SP-2 (SP-3 is invalid). Element X fails SP-10. Both gates fail, so the rule says stop and report. Nothing is invented as a replacement.
 - Honest reading: neither failure is a proven product bug. The https attempt and OpenTodo's SP-3 are probe test bugs, and OpenTodo's SP-2 follows from the SP-3 bug. The http attempt's spinner is unexplained. The probe budget is spent, so none of this is retried.
 - Element X and OpenTodo are not proven for P3. Artefact is the only lane with usable evidence (SP-7 PASS, SP-6 PARTIAL).
 
