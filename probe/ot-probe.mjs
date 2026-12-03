@@ -1,10 +1,11 @@
 // PROBE ONLY (never merged). OpenTodo lane: SP-1, SP-3, SP-2, SP-4 (plan v2, section 2.B3).
 // Status comes from the rules in each check; no value of a credential is written to any artifact.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   Lane, guard, openSession, dryExit, readBadging, readSeedJson, parseNodes, nameOf, interactiveStats,
   typeInto, tapNode, sh, sleep, ROOT, keysOf, http,
+  pollUntil, focusedApp, grabLogcat, lastLines, logcatBeforeLaunch, dismissSystemDialogs, scrub,
 } from "./lib.mjs";
 
 dryExit("ot");
@@ -91,8 +92,9 @@ async function main() {
   const app = { appPackage: PKG, appActivity: badging.activity };
   let driver = null;
   try {
-    driver = await openSession(app);
-    L.note("driver session opened");
+    // No auto-launch: the first launch of the app is the one SP-1 controls (U5: a session start may have launched it before).
+    driver = await openSession(app, { "appium:autoLaunch": false });
+    L.note("driver session opened (autoLaunch false)");
   } catch (e) {
     L.note(`driver session failed: ${String(e?.message ?? e).slice(0, 200)}`);
   }
@@ -118,22 +120,74 @@ async function main() {
       const doc = await documentedDigest();
       const expected = doc.digests.length === 1 ? doc.digests[0] : PINNED_SIGNER;
       const certMatches = digest !== null && digest === expected;
-      const startOut = sh(`am start -W -n ${PKG}/${badging.activity}`).out.trim().slice(0, 400);
-      await sleep(15000);
-      const topActivity = sh("dumpsys activity activities | grep -m1 mResumedActivity").out.trim().slice(0, 200);
-      const xml = await L.dump(driver, "sp1-launch");
+      const installOk = /Success/.test(readOr(join(L.dir, "install.txt")));
+      // Fresh start: stop, clear logcat once, launch once with am start -W (the launcher activity from aapt2 badging).
+      sh(`am force-stop ${PKG}`);
+      logcatBeforeLaunch();
+      let startOut = sh(`am start -W -n ${PKG}/${badging.activity}`).out.trim();
+      let launcher = "am start -W";
+      if (!/Status:\s*ok/i.test(startOut)) {
+        const mk = sh(`monkey -p ${PKG} -c android.intent.category.LAUNCHER 1`).out.trim();
+        startOut = `${startOut}\n--- monkey fallback ---\n${mk}`;
+        launcher = "am start -W, then monkey";
+      }
+      L.save("sp1-launch-output.txt", startOut.slice(0, 2000) + "\n");
+      // Bounded readiness poll: 90 s, every 3 s. Each round records focus, pid and whether the page source has content.
+      const rounds = [];
+      let dialogs = [];
+      const ready = await pollUntil(async () => {
+        dialogs = dialogs.concat(await dismissSystemDialogs(L, driver, `sp1-r${String(rounds.length)}`, PKG));
+        const f = focusedApp(L.dir, `sp1-poll-${String(rounds.length)}`);
+        const pid = sh(`pidof ${PKG}`).out.trim();
+        const x = await L.dump(driver, `sp1-poll-${String(rounds.length)}`);
+        const nodes = parseNodes(x);
+        const webView = nodes.some((n) => /android\.webkit\.WebView/.test(n.cls));
+        const content = nodes.some((n) => n.pkg === PKG && nameOf(n) !== "");
+        rounds.push({ round: rounds.length, focusedPkg: f.pkg, focusedActivity: f.activity, pid: pid || null, webView, content });
+        return f.pkg === PKG && (webView || content) ? { f, x } : null;
+      }, { timeoutMs: 90000, intervalMs: 3000 });
+      const finalFocus = focusedApp(L.dir, "sp1-final");
+      const xml = ready.value?.x ?? (await L.dump(driver, "sp1-final"));
       const nodePresent = parseNodes(xml).some((n) => n.pkg === PKG);
       const anr = /isn't responding|has stopped|keeps stopping/i.test(xml);
-      const installOk = /Success/.test(readOr(join(L.dir, "install.txt")));
-      const abi = sh(`pm dump ${PKG} | grep -m1 primaryCpuAbi`).out.trim();
-      const pass = installOk && nodePresent && !anr && certMatches;
+      const lc = await grabLogcat(L.dir, "after-launch", PKG);
+      for (const [file, cmd] of [["dumpsys-package-head.txt", `dumpsys package ${PKG} | head -80`], ["pm-abi.txt", `pm dump ${PKG} | grep -m1 primaryCpuAbi`]]) L.save(file, sh(cmd, 60000).out);
+      const appLog = join(L.dir, "logcat-after-launch-app.txt");
+      const deathLines = scrub(readFileSync(appLog, "utf8")).split("\n").filter((l) => /FATAL EXCEPTION|ANR in|Process .* died|has died/i.test(l)).slice(0, 10).map((l) => l.slice(0, 300));
+      const processPresent = sh(`pidof ${PKG}`).out.trim() !== "";
+      const abi = readOr(join(L.dir, "pm-abi.txt")).trim();
+      // SP-1 positive rule: PASS only when the app is the FOCUSED app after the bounded poll (plus install and signer, which passed before).
+      const focused = finalFocus.pkg === PKG;
+      const pass = installOk && certMatches && focused;
+      const lastApp = pass ? [] : scrub(lastLines(appLog, 100).join("\n")).split("\n").map((l) => l.slice(0, 300));
+      if (!pass) writeFileSync(join(L.dir, "last-100-app-log-lines.txt"), lastApp.join("\n") + "\n", "utf8");
+      // U5: name the cause, or say it is still unknown.
+      const alreadyRunning = /already running|delivered to currently running|top-most instance/i.test(startOut);
+      const notifDialog = dialogs.some((d) => /permissioncontroller/i.test(d.pkg));
+      let cause = "still unknown";
+      if (pass) cause = alreadyRunning ? "launch reported an already-running instance, but the app reached focus" : "none: app focused after the bounded poll";
+      else if (deathLines.length > 0) cause = "process crash or death (see deathLines)";
+      else if (!processPresent) cause = "process absent after launch (see launch output and app log)";
+      else if (notifDialog && finalFocus.pkg && /permissioncontroller/i.test(finalFocus.pkg)) cause = "U5 hypothesis: a permission dialog kept the focus";
+      else if (finalFocus.pkg && finalFocus.pkg !== PKG) cause = `another package held the focus: ${finalFocus.pkg}`;
       L.rec(
         "SP-1",
         pass ? "PASS" : "FAIL",
         {
           package: PKG,
-          launchOutput: startOut,
-          topActivity,
+          launcher,
+          launchOutput: startOut.slice(0, 400),
+          alreadyRunningText: alreadyRunning,
+          focusedPackage: finalFocus.pkg,
+          focusedActivity: finalFocus.activity,
+          mCurrentFocus: finalFocus.mCurrentFocus,
+          resumed: finalFocus.resumed,
+          readyWithinSeconds: ready.ok ? Math.round(ready.elapsedMs / 1000) : null,
+          pollRounds: rounds,
+          dialogsSeen: dialogs,
+          processPresent,
+          deathLines,
+          logcat: lc,
           versionName: badging.versionName,
           installOk,
           nodePresent,
@@ -145,6 +199,7 @@ async function main() {
           docStatus: doc.status,
           primaryCpuAbi: abi.slice(0, 60),
           permissions: badging.permissions.length,
+          cause,
         },
         pass ? "" : "certificate, install or launch check failed; see facts",
       );
