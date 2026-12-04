@@ -192,6 +192,17 @@ export async function tapAndExpect(
   return r.value;
 }
 
+/** `input text` refuses "@", so the text is split on it and Android's KEYCODE_AT (77) is sent between the chunks. */
+export async function typeSplitOnAt(text: string, byKeys: boolean): Promise<void> {
+  const parts = text.split("@");
+  for (const [i, part] of parts.entries()) {
+    if (i > 0) await keyEvent(77);
+    if (part === "") continue;
+    if (byKeys) await typeByKeys(part);
+    else await typeText(part);
+  }
+}
+
 /**
  * Types into a field found with an exact matcher. Guard before the tap, after the keyboard opens, and after typing.
  * Up to 3 rounds (input text, key events, input text). The field text is verified (exact for plain text, length for secrets).
@@ -220,8 +231,7 @@ export async function typeInto(
     await sleep(500);
     await shell("input keycombination 113 29");
     await keyEvent(67);
-    if (round === 1) await typeByKeys(text);
-    else await typeText(text);
+    await typeSplitOnAt(text, round === 1 && /^[A-Za-z0-9_-]*(@[A-Za-z0-9_-]*)*$/.test(text));
     await sleep(800);
     await dismissSystemDialogs(driver, appPkg, ev, `${step}-c${String(round)}`);
     const after = (await dump(driver, ev, `${step}-typed-${String(round)}`)).find((n) => n.pkg === appPkg && find(n));
