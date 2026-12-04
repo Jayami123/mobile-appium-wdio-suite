@@ -1,6 +1,6 @@
 # P3 spike v2: live emulator probe for OpenTodo, Artefact and Element X
 
-Status: **E13 stop (the final run, 47191427051, also failed both lane gates; both lanes are dropped by the owner's rule).** Part C (the smokes, the page objects and the CI split) has not started. The repo text is unchanged.
+Status: **last run done (47400560542). Neither lane has a PASS on every gate check; see "Last capped run". Part C has not started.** Part C (the smokes, the page objects and the CI split) has not started. The repo text is unchanged.
 
 ## Runs
 
@@ -12,6 +12,8 @@ Status: **E13 stop (the final run, 47191427051, also failed both lane gates; bot
 | 47175428318 | 2376d21 | EX         | 1         | Unplanned: started by a push before the label gate existed (completed).                                     |
 | 47177101446 | e933f7a | EX         | 1         | Unplanned: started by a push before the label gate existed (cancelled).                                     |
 | 47188211827 | 98febd0 | OT, EX     | 2         | Rescue run, started by the label `probe-run-ex-ot`. OT SP-1 PASS, SP-2 FAIL. EX SP-10 FAIL (both attempts). |
+| 47191427051 | 63a5c6b | OT, EX     | 2         | Final fixed-script run. EX SP-10 PASS over https, SP-11 test bug. OT SP-3 test bug.                         |
+| 47400560542 | e104ff1 | OT, EX     | 2         | Last capped run (owner-approved reopen). See below.                                                         |
 
 Budget used before the rescue run: OT 2 of 2, AF 2 of 1, EX 3 of 2. Total 7 of 5. With the rescue run (OT +1, EX +1) the declared total is OT 3, AF 2, EX 4 = **9 of 5**, a declared exception approved by the owner. Two more `probe-ex` jobs ran on pushes before the label gate existed and are not in that count: run 47175428318 (head 2376d21, completed) and run 47177101446 (head e933f7a, cancelled). Whether they count is the owner's decision.
 
@@ -135,11 +137,43 @@ Run URL: https://github.com/Jayami123/mobile-appium-wdio-suite/actions/runs/4719
 
 **Open items for the maintainer.** Both failures are probe bugs, not product bugs. The evidence now shows how each flow works (Element X over https with the harness CA; OpenTodo's two-tap connect). The owner's rule still drops both lanes. Reopening either needs a new decision and a new budget.
 
+## Last capped run (47400560542, head e104ff1, event `pull_request` labeled, jobs gate, probe-ot, probe-ex)
+
+Run URL: https://github.com/Jayami123/mobile-appium-wdio-suite/actions/runs/47400560542. It is the only new probe run for the label at that head. All jobs `success` means only that the scripts ran. A local scan of the downloaded artifacts found no key or credential value. Only two fixes were made since run 47191427051: hide the keyboard before the Element X password field, and follow OpenTodo's two-tap CONNECT.
+
+**Budget, all runs that started a lane job (the cancelled one included):** EX 8, OT 5, AF 2 = **15 lane-runs against a plan of 5**.
+
+| Check                  | Lane | Rule                                  | Verdict        | Evidence file                                                                | Note                                                                                                                                                                                                                                  |
+| ---------------------- | ---- | ------------------------------------- | -------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SP-12, SP-15           | EX   | APK matches pin; CA written           | PASS           | `ex/results.json`, `ex/sp15.json`                                            |                                                                                                                                                                                                                                       |
+| SP-16                  | EX   | host-side well-known                  | INFO           | `ex/wellknown-host.txt`                                                      | Unchanged.                                                                                                                                                                                                                            |
+| SP-10 (https)          | EX   | positive rule                         | PASS           | `ex/attempt-https/result.json`                                               | Login screen after 4 s.                                                                                                                                                                                                               |
+| SP-10 (http)           | EX   | positive rule                         | FAIL           | `ex/attempt-http/result.json`                                                | Spinner 46 s. Unknown, as before.                                                                                                                                                                                                     |
+| SP-11                  | EX   | Chats visible                         | **PARTIAL**    | `ex/ui/009-attempt-https-sp11-step-*`, `ex/attempt-https-keyboard-hide.json` | Signed in; stopped at "Allow notifications and never miss a message" (OK / Not now). The probe never tapped "Not now": the text node has `clickable=false` inside a clickable parent and the loop filtered on `clickable`. Probe bug. |
+| SP-13a, 13b-direct, 14 | EX   | as spike                              | NOT_REACHED    | `ex/results.json`                                                            | Blocked by SP-11.                                                                                                                                                                                                                     |
+| SP-1                   | OT   | `app.opentodo` focused after the poll | PASS           | `ot/results.json`                                                            | Third PASS.                                                                                                                                                                                                                           |
+| SP-3                   | OT   | real setup flow, WebView host         | **PASS**       | `ot/results.json`, `ot/ui/*sp3-warning*`                                     | Path `warning-then-second-tap`. WebView URL `http://10.0.2.2:8082/` (devtools, 2 pages). Docs site not opened. Sign-in form left, task list seen.                                                                                     |
+| SP-2                   | OT   | as spike                              | **PARTIAL**    | `ot/results.json`                                                            | Reached setup, sign-in, tasks, add-task; settings not reached. 15 of 21 interactive nodes named, 6 unnamed (three are EditTexts, three are full-screen views).                                                                        |
+| SP-4                   | OT   | INFO                                  | INFO (unknown) | `ot/results.json`                                                            |                                                                                                                                                                                                                                       |
+
+**Fix 1 worked.** `driver.hideKeyboard()` succeeded on the first call (`passwordVisible: true`), the password was typed (verified), and the sign-in reached the app. Element X trusted the user CA again (https access logs carry the `Element X/26.11.1` user agent).
+
+**Fix 2 worked.** The warning path was taken, with the text "This address is on your local network and isn't encrypted: others on the same network could read what you send. Tap again to connect anyway." and the button reading "CONNECT ANYWAY". After the second tap the app's own WebView showed the harness host.
+
+**http spinner (EX SP-10 http).** Still unknown. Two Synapse access lines in that window are `{@qa-alice:p3.test}` POSTs that took about 30 s each; they are most likely the https session's sync long-polls finishing after the app was stopped, since the http attempt never reached a login screen. No new Element X request for `http://10.0.2.2:8008` is in the logs.
+
+**Lane gates, applied as written.**
+
+- EX needs SP-12, SP-10 and SP-11 PASS. SP-11 is PARTIAL. The rescue prompt says a PARTIAL SP-11 needs its reason and an owner decision; the reason is above (probe bug, a prompt "Not now" was not tapped). Chats was not seen.
+- OT needs SP-1, SP-2 and SP-3 PASS. SP-3 and SP-1 pass, SP-2 is PARTIAL (the spike's PARTIAL: at least three screens reached, but not all five and not every control named). A PARTIAL is not a PASS.
+- Under the owner's final drop rule neither lane has all-PASS gate checks. Nothing further is run. Part C was not started, and nothing was built for Bitwarden. Whether the PARTIAL results are accepted is the owner's decision.
+
 ## Outcome
 
-- **E9 applied after run 3, and E13 applies after the rescue run and again after the final run.** OpenTodo now passes SP-1 but fails SP-2 (SP-3 is invalid). Element X fails SP-10. Both gates fail, so the rule says stop and report. Nothing is invented as a replacement.
-- Honest reading: neither failure is a proven product bug. The https attempt and OpenTodo's SP-3 are probe test bugs, and OpenTodo's SP-2 follows from the SP-3 bug. The http attempt's spinner is unexplained. The probe budget is spent, so none of this is retried.
-- Element X and OpenTodo are not proven for P3. Artefact is the only lane with usable evidence (SP-7 PASS, SP-6 PARTIAL).
+- After the last capped run neither lane has all gate checks at PASS: EX SP-11 is PARTIAL (probe bug at the notification prompt) and OT SP-2 is PARTIAL (settings not reached). E13 applied after the rescue run and after the final run; after this run the result is two PARTIAL gates and the decision is the owner's. Nothing is invented as a replacement.
+- What is now proven: Element X v26.11.1 signs in against the harness Synapse over https with the harness CA installed as a user certificate (login screen, trusted CA, sign-in accepted). OpenTodo v1.11.0 connects to the harness over http through its two-tap warning, shows the harness host in its own WebView, signs in and shows a task list.
+- Not proven: Element X reaching the Chats list, and its behaviour over http (unknown). OpenTodo's settings screen and its accessibility naming (6 of 21 interactive nodes unnamed).
+- Artefact is still the only lane with usable evidence from the spike (SP-7 PASS, SP-6 PARTIAL).
 
 ## Deferred and not done
 
