@@ -237,7 +237,21 @@ async function main() {
         const { xml: typed } = await guardedDump(L, driver, "sp3-typed", PKG);
         f.homeOnlyNoticeShown = hasNode(parseNodes(typed), PKG, idIs(ID_HOME_ONLY));
         const sinceIso = new Date(Date.now() - 2000).toISOString();
-        const conn = await guardedTap(L, driver, "sp3-connect", PKG, idIs(ID_CONNECT), (nodes) => hasNode(nodes, PKG, isWebView) || loginScreen(nodes), { timeoutMs: 45000, intervalMs: 3000 });
+        // Two-tap CONNECT. After the first tap the app shows a warning and the same id reads "CONNECT ANYWAY";
+        // a direct WebView is also accepted. Which path was taken is recorded.
+        const norm = (t) => t.replace(/\u2019/g, "'");
+        const warningNodes = (nodes) => nodes.filter((n) => n.pkg === PKG && n.id === "app.opentodo:id/message" && norm(n.text).includes("isn't encrypted"));
+        const warningUp = (nodes) => warningNodes(nodes).length > 0 && nodes.some((n) => n.pkg === PKG && n.id === ID_CONNECT && n.text === "CONNECT ANYWAY");
+        const reached = (nodes) => hasNode(nodes, PKG, isWebView) || loginScreen(nodes);
+        const first = await guardedTap(L, driver, "sp3-connect-1", PKG, idIs(ID_CONNECT), (nodes) => warningUp(nodes) || reached(nodes), { timeoutMs: 45000, intervalMs: 3000 });
+        let conn = first;
+        if (warningUp(parseNodes(first.xml))) {
+          f.connectPath = "warning-then-second-tap";
+          f.warningText = norm(warningNodes(parseNodes(first.xml))[0].text).slice(0, 200);
+          f.connectButtonText = "CONNECT ANYWAY";
+          await L.dump(driver, "sp3-warning"); // screenshot and page source of the warning
+          conn = await guardedTap(L, driver, "sp3-connect-2", PKG, idIs(ID_CONNECT), reached, { timeoutMs: 45000, intervalMs: 3000 });
+        } else f.connectPath = "direct-webview";
         const focus1 = focusedApp(L.dir, "sp3-after-connect");
         f.afterConnectFocus = { pkg: focus1.pkg, activity: focus1.activity };
         f.connectScreenAfterMs = conn.ms;
