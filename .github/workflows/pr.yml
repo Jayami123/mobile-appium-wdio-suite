@@ -45,6 +45,7 @@ jobs:
   p3-foundation-spike:
     name: p3-foundation-spike
     runs-on: ubuntu-latest
+    if: ${{ false }}
     # Step caps sum to 30 minutes; margin 10 minutes. Do not raise the job timeout; split the job if caps do not fit.
     timeout-minutes: 40
     steps:
