@@ -165,6 +165,31 @@ async function loginAndReachChats(driver, name, xmlWithForm) {
   if (!userField || !passField) throw new TestBug(step("login"), "login screen has no plain and password EditText pair");
   const sameField = (ref) => (n) => /EditText/.test(n.cls) && n.password === ref.password && (ref.id !== "" ? n.id === ref.id : n.boundsRaw === ref.boundsRaw);
   await guardedType(L, driver, step("user"), PKG, sameField(userField), "qa-alice");
+  // The keyboard hides the password field on this small screen: hide it (never Back), then assert the field is visible.
+  const hide = { method: "hideKeyboard", error: null };
+  try {
+    await driver.hideKeyboard();
+  } catch (e) {
+    hide.error = String(e?.message ?? e).slice(0, 160);
+    hide.method = "UiScrollable";
+    try {
+      await driver.$('android=new UiScrollable(new UiSelector().scrollable(true)).scrollIntoView(new UiSelector().resourceId("login-password"))');
+    } catch (e2) {
+      hide.scrollError = String(e2?.message ?? e2).slice(0, 160);
+    }
+  }
+  await sleep(1000);
+  const pwVisible = await pollUntil(async () => {
+    await dismissSystemDialogs(L, driver, step("after-hide"), PKG);
+    return hasNode(parseNodes(await driver.getPageSource()), PKG, idIs("login-password"));
+  }, { timeoutMs: 10000, intervalMs: 2000 });
+  hide.passwordVisible = pwVisible.ok;
+  L.save(`${step("keyboard-hide")}.json`, JSON.stringify(hide, null, 2));
+  L.note(`${step("keyboard-hide")}: ${hide.method}, login-password visible: ${String(pwVisible.ok)}`);
+  if (!pwVisible.ok) {
+    await L.dump(driver, step("password-not-visible"));
+    throw new TestBug(step("password"), "password field not visible after keyboard hide");
+  }
   if (!alicePassword) throw new TestBug(step("password"), "seeded password not readable");
   await guardedType(L, driver, step("password"), PKG, sameField(passField), alicePassword, true);
   // Submit with the keyboard action; the screen must leave the login form.
