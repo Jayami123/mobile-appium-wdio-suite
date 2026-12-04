@@ -1,5 +1,5 @@
 {
-  "$schema_note": "Pins for the P3 suite. sha256 is computed from the downloaded bytes and cross-checked against githubDigest (same origin, not independent proof). packageName and launchActivity for nextcloud and joplin come from aapt2 dump badging in run 46176424517 (artifact p3-lane0-probe-recon-46176424517); for elementx, opentodo and artefact they stay null until the spike fills them from aapt2 dump badging. Nextcloud first-run activity observed: com.nextcloud.client/.onboarding.FirstRunActivity.",
+  "$schema_note": "Pins for the P3 suite. sha256 is computed from the downloaded bytes and cross-checked against githubDigest (same origin, not independent proof). packageName and launchActivity for nextcloud and joplin come from aapt2 dump badging in run 46176424517 (artifact p3-lane0-probe-recon-46176424517); for elementx and opentodo they come from aapt2 dump badging in run 47400560542 (artifacts p3-probe-ex and p3-probe-ot); artefact stays null (lane not run). Nextcloud first-run activity observed: com.nextcloud.client/.onboarding.FirstRunActivity.",
   "apps": {
     "nextcloud": {
       "product": "Nextcloud Android",
@@ -37,8 +37,8 @@
       "size": 136940162,
       "sha256": "9da04411a2b6cd0b2bef7e3208e7ac8f3bf72276265894b9476757e2ace3e91a",
       "githubDigest": "sha256:9da04411a2b6cd0b2bef7e3208e7ac8f3bf72276265894b9476757e2ace3e91a",
-      "packageName": null,
-      "launchActivity": null
+      "packageName": "io.element.android.x",
+      "launchActivity": "io.element.android.x.MainActivity"
     },
     "opentodo": {
       "product": "OpenTodo Android",
@@ -50,8 +50,8 @@
       "size": 1150008,
       "sha256": "c70b95bf01b7f1704063919600db75dcc90121170e88e3ebccc9fe645a9d73bb",
       "githubDigest": "sha256:c70b95bf01b7f1704063919600db75dcc90121170e88e3ebccc9fe645a9d73bb",
-      "packageName": null,
-      "launchActivity": null
+      "packageName": "app.opentodo",
+      "launchActivity": "app.opentodo.MainActivity"
     },
     "artefact": {
       "product": "Artefact",
