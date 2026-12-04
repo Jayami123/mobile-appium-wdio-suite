@@ -168,6 +168,35 @@ Run URL: https://github.com/Jayami123/mobile-appium-wdio-suite/actions/runs/4740
 - OT needs SP-1, SP-2 and SP-3 PASS. SP-3 and SP-1 pass, SP-2 is PARTIAL (the spike's PARTIAL: at least three screens reached, but not all five and not every control named). A PARTIAL is not a PASS.
 - Under the owner's final drop rule neither lane has all-PASS gate checks. Nothing further is run. Part C was not started, and nothing was built for Bitwarden. Whether the PARTIAL results are accepted is the owner's decision.
 
+## Owner ruling and Part C result (smokes, runs 47403346307, 47404204068, 47405274481)
+
+**Owner ruling.** Accept both PARTIAL gates and go to Part C for EX and OT, with this binding condition: no more probe runs (PR #9 stays a draft and is not pushed again); the EX smoke must reach Chats (dismiss the notifications screen through the clickable parent of "Not now", then assert Chats by a stable id taken from the dump); the OT smoke must reach settings (resource-ids, not labels, never the loose SP-2 matchers); each smoke gets at most 2 CI attempts to prove its missing screen (stop-loss rule 20); a smoke that still cannot reach it drops, its Part C code leaves the PR, and Bitwarden is recommended for that slot with nothing built for it.
+
+**Attempts.**
+
+| Run         | Head    | EX smoke                                                                                                                                                                                                                                      | OT smoke                                                                                                                                                                                                                                             | Counted                                                                                                                                      |
+| ----------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| 47403346307 | ba60b6d | failed before the app started: the run scripts compiled `dist/` only, so the spec file did not exist                                                                                                                                          | same                                                                                                                                                                                                                                                 | No. No product contact. Declared judgment call; the maintainer may count it, which changes nothing below because both lanes drop either way. |
+| 47404204068 | 30a51a9 | reached the login screen, then failed typing the Matrix user id: `adb input text` refused "@" (TEST BUG)                                                                                                                                      | connected, passed both CONNECT taps, then failed typing the owner email for the same reason (TEST BUG)                                                                                                                                               | Attempt 1                                                                                                                                    |
+| 47405274481 | 1c4ef45 | signed in (server, user, password and Continue steps verified), then `getPageSource` timed out ("root AccessibilityNodeInfo", 10.5 s) while the app was busy after login; the poll did not tolerate that error (TEST BUG). Chats not reached. | signed in and reached the task list (dump 006), then a modal "Thanks for installing OpenTodo" opened; the step order treated the task list as final and tapped "Open menu" under the modal, which found no element (TEST BUG). Settings not reached. | Attempt 2                                                                                                                                    |
+
+**Verdict per lane.**
+
+- **EX: DROPPED.** The screen the condition requires, Chats, was not reached in two counted attempts. The causes are defects in my own test code (an adb typing limit, then an unguarded page-source timeout), not a product finding. The attempt budget is spent, so the drop rule applies. Recommendation for this slot: **Bitwarden**, with nothing built for it here.
+- **OT: DROPPED.** Settings was not reached in two counted attempts. The causes are again my own test code (the "@" typing limit, then a welcome dialog that opens after the task list is first shown). Recommendation for this slot: **Bitwarden**, with nothing built for it here.
+- A stable Chats id and OpenTodo's drawer and settings markers were never captured, so no selector for them exists in this repo and none was guessed into the trunk.
+
+**Removed from the PR.** The page objects, the two specs, the two run scripts, the two CI jobs, the `smoke:*` package scripts and the helpers that only they used (`src/oracles/ui.ts`, `src/oracles/emulator.ts`, `src/fixtures/product-seed.ts` and their tests). They stay in git history at `1c4ef45`. Kept on the trunk because they come from run artifacts: the `apps/pins.json` package and launch activity for Element X (`io.element.android.x`, `io.element.android.x.MainActivity`) and OpenTodo (`app.opentodo`, `app.opentodo.MainActivity`), read from `aapt2 dump badging` in run 47400560542.
+
+**Facts the attempts added (all from artifacts of runs 47404204068 and 47405274481).**
+
+- Element X over https with the harness CA in the user store: server step, login form, username, password and Continue all accepted; `driver.hideKeyboard()` exposed `login-password`.
+- The IME contacts prompt could be turned off before launch (`pm revoke`, `pm set-permission-flags`, `appops set` all exited ok), and the user CA was written with owner system, mode 644 (hash 7d6fca86).
+- OpenTodo: the setup screen, the plain-http warning, the second CONNECT tap and the sign-in form all work from `app.opentodo:id/address` and `app.opentodo:id/connect`. After sign-in the task list shows, then a modal opens with exact names "Close" and "Start using OpenTodo".
+- Secret scans of both artifacts passed.
+
+**OBSERVATION (OpenTodo accessibility, not a product bug).** In the SP-2 dumps of run 47400560542, 6 of 21 interactive nodes had no accessible name: three EditText fields and three full-screen clickable views. The WebView also exposes no resource-ids other than `root` and `content`, so automation there depends on exact accessible names. This is an OBSERVATION from one version (1.11.0) and one device size. It is not proven against upstream and is not labelled PRODUCT BUG.
+
 ## Outcome
 
 - After the last capped run neither lane has all gate checks at PASS: EX SP-11 is PARTIAL (probe bug at the notification prompt) and OT SP-2 is PARTIAL (settings not reached). E13 applied after the rescue run and after the final run; after this run the result is two PARTIAL gates and the decision is the owner's. Nothing is invented as a replacement.
@@ -177,7 +206,7 @@ Run URL: https://github.com/Jayami123/mobile-appium-wdio-suite/actions/runs/4740
 
 ## Deferred and not done
 
-- Part C: page objects, smokes, CI job split, helper cleanup, trunk PR body. Not started.
+- Part C: the two smokes were built and run (see the section above); both lanes dropped under the owner's condition.
 - Artifact copies to `docs/evidence/p3-spike-v2/`: not done. The artifact names above stay valid for 14 days.
-- Known issue: **actionlint** has not run. Its download was denied. It will run in CI on PR #8.
+- Known issue: **actionlint** has not run. Its download was denied, and CI does not run it.
 - Not verified: the Element X post-login screen, the link handling, whether Element X trusts the user CA (U2), and OpenTodo past the setup screen.
