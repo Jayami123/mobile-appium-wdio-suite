@@ -32,7 +32,7 @@ for _ in $(seq 1 60); do
 done
 log "appium status: $(curl -fsS http://127.0.0.1:4723/status >/dev/null 2>&1 && echo up || echo down)"
 
-npm run build > "$ART/build.log" 2>&1
+npm run build > "$ART/build.log" 2>&1 && npx tsc -p tsconfig.test.json >> "$ART/build.log" 2>&1
 log "build exit=$?"
 timeout 780 node --test dist-test/tests/lane-opentodo/opentodo.smoke.spec.js > "$ART/smoke.log" 2>&1
 SMOKE=$?
