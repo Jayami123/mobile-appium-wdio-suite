@@ -12,3 +12,8 @@ Open items that were deferred. Each line says where it came from and what "done"
   error text was not kept. The bounded-retry helper now exists (`src/mobile/root.ts`, `ensureAdbRoot`) and the Artefact lane uses it; wiring it for Element X is still open. **Done when** the preparation keeps the error and
   retries that one call a bounded number of times, checking `adb shell id`, with a unit test; needed before the Element X
   job returns.
+- **Correct the artefact spike evidence.** `docs/evidence/p3-spike-v2.md` says SP-7 passed with four stable screens
+  (home, viewer, editor, settings). The dumps of spike run 47050922498 show the "home" and "settings" screens were the
+  Welcome screen and the "viewer" was the "This one won't open" refusal screen (see `docs/evidence/p3-af-smoke.md`).
+  Proposed PR title: `docs: correct the artefact spike evidence`. **Done when** the Artefact section no longer claims a
+  viewer or editor screen was seen.
