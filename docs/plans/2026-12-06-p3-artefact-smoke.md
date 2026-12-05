@@ -107,3 +107,12 @@ spike's reading. All four jobs of that run were green.
 - The permission deny handler is optional. The editor is out of scope. Threshold 0.005 accepted; the marker is the
   oracle. The logcat patterns are checked against noise only.
 - Temporary badging and discovery jobs and code removed in this push (D12). Counted attempts: at most 2.
+
+## Owner ruling at H2 (6 Dec 2026)
+
+- TEST BUG accepted. Fix: the title is scoped to the viewer header (the title directly above `Page 1 of 1`, same left
+  edge), checked by `viewerMarkerShown` over one page-source read; no strict single-element query for it.
+- Sweep of the other strict queries in the artefact spec, fixed in the same commit if a home node could match.
+- Budget amendment: one extra counted attempt, so at most 3 counted attempts (attempt 1 green, attempt 2 red, attempt 3
+  is the push that carries this fix). If attempt 3 is green: hold for the owner's five re-runs on that run. If red: stop
+  with the label and evidence; no more fixes without a ruling.

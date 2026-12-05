@@ -14,7 +14,7 @@ their run; the excerpts below are what stays.
 | 47561628026 | `11f33e1` | p3-af-smoke     | **yes, attempt 1** | green   | none            | Spec passed in 15.3 s; emulator step 88 s. All four jobs green. Artifact `p3-af-smoke-47561628026`.                                   |
 | 47563998999 | `1a1b959` | p3-af-smoke     | **yes, attempt 2** | **red** | TEST BUG (race) | `StrictSelectorError`: the file-name marker selector matched 2 elements. Same code as attempt 1 (only docs differ).                   |
 
-Budget used: badging 1 of 1, discovery 2 of 2 (the second is the owner's amendment at H1), counted 2 of 2 (attempt 1 green, attempt 2 red).
+Budget used: badging 1 of 1, discovery 2 of 2 (the second is the owner's amendment at H1), counted 2 so far (attempt 1 green, attempt 2 red) of 3 (the owner added one attempt at H2: attempt 3 is the push that carries the selector fix).
 
 ## Badging (run 47557726406, artifact `p3-af-badging-47557726406`)
 
@@ -167,3 +167,24 @@ resolved to 2 elements, expected 1` (`smoke.log`, thrown from the viewer marker 
   failed on the same code.
 - Proposed fix, not applied: do not use a strict single-element query for the title. Count the matches with `$$` and
   require at least one displayed title and the `Page 1 of 1` text, which is unique in both dumps.
+
+## Fix and sweep after attempt 2 (owner ruling at H2)
+
+- **Fix:** the viewer marker is no longer two single-element queries. `viewerMarkerShown` (`src/mobile/artefact/viewer.ts`)
+  reads one page source and is true when a `artefact-smoke-fixture` text sits directly above a `Page 1 of 1` text with the
+  same left edge (gap of at most 10 px). The app has no resource id or container to scope by, so the scope is this
+  geometry from the viewer dumps (`run/003-viewer.xml` of run 47561628026, `page-source.xml` of run 47563998999). Unit
+  tests cover the header alone, the header with the home entry in the tree before and after it (the attempt 2 case),
+  the home entry alone, a missing page count, and the refusal screen. It does not assert anything about home nodes.
+- **Sweep of the other single-element queries in the artefact spec**, each counted in every dump we have (first
+  discovery `003-after-overlays.xml`, second discovery `006-viewer-12s.xml`, attempt 1 `run/003-viewer.xml`, attempt 2
+  `page-source.xml`):
+
+| Query                                                     | Used at                                          | Matches seen                                                                                                           | Verdict                           |
+| --------------------------------------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| description `Create`                                      | home, before the sheet                           | 1 on home; 0 under the viewer                                                                                          | unique; no home entry carries it  |
+| text `Open file`                                          | the Create sheet                                 | 1 (a TextView; the View beside it uses a description)                                                                  | unique                            |
+| text `artefact-smoke-fixture.pdf` (exact, in DocumentsUI) | picker, Recent                                   | 1 in the picker names; 0 in every app dump, because the app's home entry reads `artefact-smoke-fixture` without `.pdf` | unique; a home entry cannot match |
+| text `Skip`                                               | first-run handler, also re-checked by later taps | 1 on the Welcome screen; 0 on home, the sheet and the viewer                                                           | unique                            |
+
+No change was needed beyond the viewer marker.
