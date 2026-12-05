@@ -351,18 +351,26 @@ jobs:
           retention-days: 14
         timeout-minutes: 2
 
-  # Artefact lane 1 discovery (temporary: removed in the first counted push; the PR body says do not merge while it exists).
-  # One matrix entry per suite, each on its own runner. Never asserts: continue-on-error, so a red probe does not hide the others.
-  p3-af-l1-discovery:
-    name: p3-af-l1-discovery (${{ matrix.suite }})
+  # Artefact lane 1, file group (P3-AF-FILE-001 and P3-AF-FILE-002). One matrix entry per suite, each on its own runner, so
+  # that one case that burns a long wait cannot take its neighbours' evidence with it (the 840 s command cap is per suite).
+  p3-af-l1-file:
+    name: p3-af-l1-file (${{ matrix.suite }})
     runs-on: ubuntu-latest
-    continue-on-error: true
     # Step caps: 1+1+3+1+5+22+2+2 = 37; margin 11. Do not raise the job timeout; split the job if caps do not fit.
     timeout-minutes: 48
     strategy:
       fail-fast: false
       matrix:
-        suite: [af-l1-d1, af-l1-d2, af-l1-d3, af-l1-d4, af-l1-d5]
+        suite:
+          [
+            af-l1-file-pdf,
+            af-l1-file-docx,
+            af-l1-file-xlsx,
+            af-l1-file-pptx,
+            af-l1-file-routes-a,
+            af-l1-file-routes-b,
+            af-l1-file-big,
+          ]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -391,7 +399,7 @@ jobs:
           APKS_ONLY: artefact
         run: npm run build && npm run apks:fetch
         timeout-minutes: 5
-      - name: Emulator discovery (Artefact lane 1)
+      - name: Emulator cases (Artefact lane 1, file group)
         env:
           P3_LANE: artefact
           SCAN_PRODUCTS: none
