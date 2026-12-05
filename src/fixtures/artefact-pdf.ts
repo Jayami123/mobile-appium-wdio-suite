@@ -45,3 +45,11 @@ export async function removeFixture(): Promise<void> {
 export async function fixtureExists(): Promise<boolean> {
   return (await shell(`ls ${FIXTURE_PATH} 2>/dev/null; echo done`)).includes(FIXTURE_NAME);
 }
+
+/** True once MediaStore knows the file, which is what the system picker lists. */
+export async function mediaStoreHasFixture(): Promise<boolean> {
+  const rows = await shell(
+    `content query --uri content://media/external/file --projection _id:_display_name --where "_display_name='${FIXTURE_NAME}'"`,
+  );
+  return rows.includes(`_display_name=${FIXTURE_NAME}`);
+}
