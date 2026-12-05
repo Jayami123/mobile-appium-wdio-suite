@@ -46,6 +46,11 @@ export class CaseRun {
   };
   readonly common = { handlers: this.run.watch(AF_HANDLERS), log: this.log };
 
+  /** Clears every log buffer, the events buffer included (`logcat -c` alone leaves it, and an earlier force-stop is in it). */
+  async clearLogs(): Promise<void> {
+    await adb(["logcat", "-b", "all", "-c"]);
+  }
+
   /** Fresh install state and the first-run overlay cleared. Limits: launch 90, overlays 60 = 150 s (a hook, once). */
   async boot(): Promise<void> {
     await launchFresh(browser, this.app, this.log);
@@ -96,14 +101,25 @@ export class CaseRun {
     }
   }
 
-  /** Saves the tail of logcat next to the other run files (names and log text only). */
+  /**
+   * Saves the tail of the main log, and the whole crash and events buffers, next to the other run files (names and log
+   * text only). The Appium page-source polling floods the main buffer (about 400 lines of "child nodes" in a few seconds, run
+   * 47578704451), so a process death can have left it before the dump; the crash and events buffers are not flooded. The
+   * returned text is all three, for the classifiers.
+   */
   async saveLogcat(label: string, lines = 500): Promise<string> {
-    const log = (await dumpLogcat()).toString("utf8");
-    writeFileSync(
-      join(process.cwd(), "artifacts", "artefact", "run", `logcat-${label.replace(/[^A-Za-z0-9-]+/g, "-")}.txt`),
-      log.split("\n").slice(-lines).join("\n"),
-    );
-    return log;
+    const safe = label.replace(/[^A-Za-z0-9-]+/g, "-");
+    const dir = join(process.cwd(), "artifacts", "artefact", "run");
+    const main = (await dumpLogcat()).toString("utf8");
+    writeFileSync(join(dir, `logcat-${safe}.txt`), main.split("\n").slice(-lines).join("\n"));
+    let rest = "";
+    try {
+      rest = (await adb(["logcat", "-b", "crash", "-b", "events", "-d"])).toString("utf8");
+      writeFileSync(join(dir, `events-crash-${safe}.txt`), rest.split("\n").slice(-1500).join("\n"));
+    } catch {
+      this.log(`logcat ${label}: crash and events buffers not available`);
+    }
+    return `${main}\n${rest}`;
   }
 
   /**
@@ -181,7 +197,7 @@ export async function runPickerVariant(
   const name = sentinelName(prefix, suffix);
   const title = name.replace(/\.[^.]+$/, "");
   try {
-    await adb(["logcat", "-c"]);
+    await c.clearLogs();
     const placed = await placeBytes(name, bytes, deviceSh, 10_000);
     assert.equal(placed.listed, true, `${name} was not listed by MediaStore`);
     const before = await deviceSha256(placed.path);

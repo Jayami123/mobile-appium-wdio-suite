@@ -6,7 +6,6 @@ import { describeOutcome } from "../../../src/mobile/artefact/outcome.js";
 import { openThroughPicker, type PickerLimits } from "../../../src/mobile/artefact/open.js";
 import { sentinelName, sentinelPrefix } from "../../../src/mobile/artefact/sentinel.js";
 import { deviceSh } from "../../../src/mobile/artefact/sh.js";
-import { adb } from "../../../src/oracles/adb.js";
 import { CaseRun } from "./support.js";
 
 /**
@@ -51,7 +50,7 @@ describe(`${caseId} big files: a huge page count and compressed OOXML`, () => {
       const name = sentinelName(prefix, item.file);
       const title = name.replace(/\.[^.]+$/, "");
       try {
-        await adb(["logcat", "-c"]);
+        await c.clearLogs();
         const bytes = item.make();
         const placed = await placeBytes(name, bytes, deviceSh, 10_000);
         assert.equal(placed.listed, true, `${name} was not listed by MediaStore`);

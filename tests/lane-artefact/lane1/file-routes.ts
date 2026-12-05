@@ -8,7 +8,7 @@ import { waitForeground } from "../../../src/mobile/artefact/open.js";
 import { sentinelName, sentinelPrefix } from "../../../src/mobile/artefact/sentinel.js";
 import { deviceSh } from "../../../src/mobile/artefact/sh.js";
 import { waitReady } from "../../../src/mobile/ready.js";
-import { adb, shell } from "../../../src/oracles/adb.js";
+import { shell } from "../../../src/oracles/adb.js";
 import { CaseRun } from "./support.js";
 
 /**
@@ -51,7 +51,7 @@ export function registerRoutesSuite(formats: readonly Format[]): void {
             const name = sentinelName(prefix, `${label}-${route}.${format}`);
             const path = `${DOWNLOAD_DIR}/${name}`;
             try {
-              await adb(["logcat", "-c"]);
+              await c.clearLogs();
               const placed = await placeBytes(name, bytes ?? Buffer.alloc(0), deviceSh, 10_000);
               assert.equal(placed.listed, true, `${name} was not listed by MediaStore`);
               const id = (await queryRows(deviceSh, `_display_name='${name}'`))[0]?.id;
