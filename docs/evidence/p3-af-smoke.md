@@ -6,12 +6,13 @@ their run; the excerpts below are what stays.
 
 ## Runs
 
-| Run         | Head      | Job             | Counted | Verdict | Label | Note                                                        |
-| ----------- | --------- | --------------- | ------- | ------- | ----- | ----------------------------------------------------------- |
-| 47557726406 | `730e22f` | p3-af-badging   | no      | green   | none  | APK identity read (below). All four jobs green.             |
-| 47558585880 | `bcd2a96` | p3-af-discovery | no      | green   | none  | Discovery. Reached the app; the viewer was **not** reached. |
+| Run         | Head      | Job             | Counted | Verdict | Label | Note                                                                                                                                  |
+| ----------- | --------- | --------------- | ------- | ------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 47557726406 | `730e22f` | p3-af-badging   | no      | green   | none  | APK identity read (below). All four jobs green.                                                                                       |
+| 47558585880 | `bcd2a96` | p3-af-discovery | no      | green   | none  | Discovery. Reached the app; the viewer was **not** reached.                                                                           |
+| 47560611823 | `52b74bc` | p3-af-discovery | no      | green   | none  | Second discovery (owner amendment). **Reached the viewer** by the picker route. Also confirmed the signer line fix in `identity.txt`. |
 
-Budget used: badging 1 of 1, discovery 1 of 1, counted 0 of 2.
+Budget used: badging 1 of 1, discovery 2 of 2 (the second is the owner's amendment at H1), counted 0 of 2.
 
 ## Badging (run 47557726406, artifact `p3-af-badging-47557726406`)
 
@@ -62,15 +63,47 @@ threshold is frozen**.
   "viewer" dump is this same refusal screen (`010-sp7-p1-viewer.xml`: `This one won't open`, `Close`). SP-7's selector
   sets say nothing about a viewer or an editor.
 
-## Frozen so far, and not frozen
+## Second discovery (run 47560611823, artifact `p3-af-discovery-47560611823`)
 
-| Item                    | State                                                                                  |
-| ----------------------- | -------------------------------------------------------------------------------------- |
-| First-run handler table | Frozen: system permission dialog (deny), then Welcome `Skip`. Evidence above.          |
-| Route to the viewer     | **Not frozen.** Candidate: `Create` then `Open file` (system picker). Untested.        |
-| Viewer marker           | **Not frozen.** No viewer dump yet.                                                    |
-| Non-blank threshold     | **Not frozen.** No viewer screenshot yet.                                              |
-| Logcat patterns         | Stock patterns, no false positive on healthy logs; not confirmed against a real crash. |
+Emulator step and test times are in the job log; the test ran well inside its 485 s budget. Order as ruled: the picker
+route, then Quick Preview. The content-intent and `file://` routes of the first run stand.
+
+| Question                | Result                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Picker route            | **Viewer reached.** Home, `Create` (View with description `Create`), `Open file` (TextView text), then `com.android.documentsui` opened on its Recent list. The fixture was already on the first picker screen: `artefact-smoke-fixture.pdf`, `589 B` (names in `discovery/screens.json`, key `picker-1`, and `run/actions.log`). Clicking it returned to the app and showed the viewer within 6 s. No navigation to `/sdcard/Download` was needed. 18 s in total. |
+| Viewer screen           | App bar `Back`, title text `artefact-smoke-fixture`, text `Page 1 of 1`, `Find in document`, `Share`, `More options`; bottom toolbar `Edit PDF`, `Comment`, `Highlight`, `Draw`, `Fill & Sign`, `More tools`. The page shows the text `ARTEFACT SMOKE` in black on white (screenshot `run/006-viewer-12s.png`). Stable between 6 s and 12 s.                                                                                                                       |
+| Quick Preview, properly | `resolve-activity` with the `content://` URI and `application/pdf` named `com.chethan616.clearpdf/.preview.QuickPreviewActivity`. Started with that component and `--grant-read-uri-permission`, the app still showed the refusal screen `This one won't open` (dump `run/007-route-quick-preview.xml`).                                                                                                                                                           |
+| Editor reachable        | Controls named `Edit PDF`, `Comment`, `Highlight`, `Draw`, `Fill & Sign` are on the viewer (dump `run/006-viewer-12s.xml`). The editor question did not run: my "viewer reached" test wrongly said no, because the home screen's nodes stay in the tree under the viewer. Not tried; observation only (D7).                                                                                                                                                        |
+| Thread stacks           | `debuggerd -j` worked again; `adb root` ok.                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Crash or ANR            | None in any step (classifier false on every logcat tail, including the 249-line `logcat-viewer-12s.txt`).                                                                                                                                                                                                                                                                                                                                                          |
+
+Two cautions for the smoke, both seen in this run:
+
+- Appium's `getPageSource` right after the picker opened still returned the app's window, so the dump file
+  `run/004-picker-1.xml` is not the picker. The picker's names come from a later source read and are in
+  `discovery/screens.json` and `run/actions.log`. The click on the fixture used the element API and worked.
+- `Quick Preview` is a text on the refusal screen too, and the home nodes stay in the tree under the viewer, so
+  neither is a usable marker. `Page 1 of 1` is.
+
+### Render statistics, page region (left 0, top 0.13, right 1, bottom 0.75; colour tolerance 32)
+
+| Screenshot                                         | Non-background fraction | Background  |
+| -------------------------------------------------- | ----------------------- | ----------- |
+| Viewer at 6 s (`run/005-viewer-6s.png`)            | 0.02546                 | 255,255,255 |
+| Viewer at 12 s (`run/006-viewer-12s.png`)          | 0.02546                 | 255,255,255 |
+| Refusal screen (`run/007-route-quick-preview.png`) | 0.16423                 | 230,236,244 |
+| Home (`run/003-after-overlays.png`)                | 0.79370                 | 255,255,255 |
+| Blank page (synthetic, unit test)                  | 0                       | 255,255,255 |
+
+## Frozen
+
+| Item                    | Value and evidence                                                                                                                                                                                                    |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| First-run handler table | System permission dialog (deny), then the Welcome `TextView` text `Skip` (`run/002-overlay-af-welcome-skip.xml`, runs 47558585880 and 47560611823). Settles on the home screen after about 11 to 13 s.                |
+| Route to the viewer     | `Create` (description) then `Open file` (text) then, in the picker, the item with text `artefact-smoke-fixture.pdf` on its first (Recent) screen. `screens.json` key `picker-1`; viewer in `run/005-viewer-6s.xml`.   |
+| Viewer marker           | `TextView` text `Page 1 of 1` together with `TextView` text `artefact-smoke-fixture` (`run/006-viewer-12s.xml`). Neither is on the refusal screen (`run/007-route-quick-preview.xml`) or on home.                     |
+| Non-blank threshold     | Page region above, non-background fraction greater than **0.005**: the viewer measures 0.0255 (five times higher), a blank page 0. It does not tell the viewer from the refusal screen (0.164); the marker does that. |
+| Logcat patterns         | The stock patterns in `src/mobile/artefact/logcat.ts`. No false positive on any healthy log of either run. No real Artefact crash log has been seen, so they are confirmed against noise, not against a crash.        |
 
 ## Observations for later Artefact lanes
 
