@@ -22,6 +22,15 @@ export interface OpenTodoSmokeSeed {
   readonly ownerPassword: string;
 }
 
+export interface VaultwardenSmokeSeed {
+  /** The https address the emulator uses (tls.publicHttpsUrl, 10.0.2.2). Never the http-style baseUrl. */
+  readonly publicHttpsUrl: string;
+  readonly email: string;
+  /** The only credential of the seed. Never printed, logged or read back. */
+  readonly masterPassword: string;
+  readonly caCertPath: string;
+}
+
 function obj(value: unknown, what: string): Record<string, unknown> {
   if (typeof value !== "object" || value === null) throw new Error(`product seed: ${what} is missing or not an object`);
   return value as Record<string, unknown>;
@@ -63,6 +72,19 @@ export function parseOpenTodoSeed(seed: unknown, secrets: unknown): OpenTodoSmok
   };
 }
 
+/** Field names from the harness v0.6.17 contract (docs/adr/0011-vaultwarden-product.md): all of it is in seed.json. */
+export function parseVaultwardenSeed(seed: unknown): VaultwardenSmokeSeed {
+  const s = obj(seed, "vaultwarden seed.json");
+  const account = obj(s["account"], "vaultwarden seed account");
+  const tls = obj(s["tls"], "vaultwarden seed tls");
+  return {
+    publicHttpsUrl: str(tls["publicHttpsUrl"], "tls.publicHttpsUrl"),
+    email: str(account["email"], "account.email"),
+    masterPassword: str(account["masterPassword"], "account.masterPassword"),
+    caCertPath: str(tls["caCertPath"], "tls.caCertPath"),
+  };
+}
+
 function readJson(repoRoot: string, product: string, file: string): unknown {
   try {
     return JSON.parse(readFileSync(join(harnessStateDir(repoRoot, product), file), "utf8")) as unknown;
@@ -73,6 +95,10 @@ function readJson(repoRoot: string, product: string, file: string): unknown {
 
 export function readSynapseSeed(repoRoot: string): SynapseSmokeSeed {
   return parseSynapseSeed(readSeed(repoRoot, "synapse"), readJson(repoRoot, "synapse", "secrets.json"));
+}
+
+export function readVaultwardenSeed(repoRoot: string): VaultwardenSmokeSeed {
+  return parseVaultwardenSeed(readSeed(repoRoot, "vaultwarden"));
 }
 
 export function readOpenTodoSeed(repoRoot: string): OpenTodoSmokeSeed {

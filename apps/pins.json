@@ -53,6 +53,19 @@
       "packageName": "app.opentodo",
       "launchActivity": "app.opentodo.MainActivity"
     },
+    "bitwarden": {
+      "product": "Bitwarden Android (F-Droid flavour)",
+      "version": "2026.11.1-bwpm",
+      "sourceRepo": "https://github.com/bitwarden/android",
+      "tag": "v2026.11.1-bwpm",
+      "assetName": "com.x8bit.bitwarden-fdroid.apk",
+      "downloadUrl": "https://github.com/bitwarden/android/releases/download/v2026.11.1-bwpm/com.x8bit.bitwarden-fdroid.apk",
+      "size": 98233523,
+      "sha256": "9f4e2dc177af3a6dd1ec45aea49eb2aa5929bca5ab7f0b3d33b3db8d5790c2b4",
+      "githubDigest": "sha256:9f4e2dc177af3a6dd1ec45aea49eb2aa5929bca5ab7f0b3d33b3db8d5790c2b4",
+      "packageName": "com.x8bit.bitwarden",
+      "launchActivity": "com.x8bit.bitwarden.MainActivity"
+    },
     "artefact": {
       "product": "Artefact",
       "version": "3.0.0-beta.11",
