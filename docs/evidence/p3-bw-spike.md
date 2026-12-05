@@ -12,7 +12,9 @@ Pins: Bitwarden Android `2026.11.1` (tag `v2026.11.1-bwpm`, asset `com.x8bit.bit
 | ----------- | ------- | --------------------- | ---------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 47566326293 | 2a99fa4 | discovery (uncounted) | emulator booted, app launched, walk stopped at the region dialog | TEST BUG (discovery walker) | The walker looked for the "Self-hosted" option only while the landing screen was in the dump. With the dialog open the dump holds the dialog window alone (004-walk-03.xml), so no rule matched for 12 looks and the walk stopped. Not an ENVIRONMENT or CI cause. |
 
-Budget: discovery 1 of 2 used (the second is allowed only for an ENVIRONMENT or CI death, so it needs the owner's word); counted attempts 0 of 2; void runs 0.
+Owner amendment (recorded): a second discovery run is allowed although the first died for a TEST BUG, not an ENVIRONMENT or CI cause. No third run. Counted-attempt and void budgets are unchanged.
+
+Budget: discovery 2 of 2 allowed (the second is pending until its run id is recorded here); counted attempts 0 of 2; void runs 0.
 
 ## G0 setup: pass so far
 
@@ -43,6 +45,9 @@ Taps and typing were done by coordinates from the dump (`mobile: clickGesture`) 
 the tap (the screens changed in the next dump).
 
 ## G3 FLAG_SECURE screenshot behaviour (observation only)
+
+Owner ruling: FLAG_SECURE is accepted as product behaviour. Blank screenshots are expected for this lane; the page source and logcat are the primary evidence. Nothing here
+tries to bypass FLAG_SECURE, and screenshots are recorded (G3) but never relied on.
 
 Screenshots are 320x640. Numbers come from `actions.log` (`g3 ...` lines); the PNGs are `g3-<look>-appium.png` and `g3-<look>-adb.png`.
 
