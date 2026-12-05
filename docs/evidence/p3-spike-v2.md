@@ -1,6 +1,6 @@
 # P3 spike v2: live emulator probe for OpenTodo, Artefact and Element X
 
-Status: **rebuild finished, with one open problem. Element X passed its counted attempt 2 and then failed the next run (47494056503), cause not established. OpenTodo passed attempt 1 and was green in the two runs after it. No case id has moved to a README pass table.** The sections before the rebuild are history and are kept as written.
+Status: **`P3-OT-SMOKE-001` accepted (green runs 47493519940 and 47494056503). Element X is unstable and being measured: diagnostics added, five re-runs of `p3-ex-smoke` by the owner pending.** The sections before the rebuild are history and are kept as written.
 
 ## Runs
 
@@ -370,3 +370,17 @@ The push that adds this section starts both smokes once more. That run is not a 
 **Label: ENVIRONMENT, likely but unproven. Cause not established.** The artifacts do not show whether Synapse received or answered the login request, because the server's logs are not saved. This is one run, so it is not labelled a product bug. It may be related to the quiet period seen after sign-in in run 47405274481; that is not shown either.
 
 **Effect on the verdict.** Element X's counted pass stands (attempt 2), but it has no second consecutive green run, so `P3-EX-SMOKE-001` is not ready for a pass table. Since the sign-in passed in runs 47489363149 and 47493519940 and hung in this one, treat the lane as unstable until the cause is known. No change was made after this run.
+
+## Owner ruling on E8 and the Element X stability measurement
+
+**P3-OT-SMOKE-001 is accepted** by the owner. Its second green run is 47494056503 (head c152491), after 47493519940 (head 4d68e85), with the spec unchanged between them. It is in the README pass table. Earlier lines in this file that say no case id has moved were true when written.
+
+**Element X: diagnostics added, capture only.** No timeout, wait, emulator setting or Element X spec step changed.
+
+- Every run prints in the job log: the emulator accel check, whether the emulator process holds KVM handles, emulator cores and RAM, and the duration of each element search (from the Appium server log; also saved as `search-times.txt`).
+- On any failure, while the emulator and harness are still up, `elementx/diagnostics/` gets: the harness container logs since the run started, the full logcat buffer, `top -n 1` and `/proc/loadavg`. The failure capture also saves `/proc/loadavg` at the moment of failure.
+- Access logs are written when a request is answered, so a login that is still hanging may not appear in them.
+- Token-shaped strings are now redacted from text artifacts, in addition to the seeded credentials, before the fail-closed scan.
+- The artifact name carries the run attempt (`p3-ex-smoke-<run>-<attempt>`), so each re-run keeps its own.
+
+**Measurement protocol.** The owner re-runs only the `p3-ex-smoke` job 5 times, with no workflow change in between, and Element X code stays as it is meanwhile. Results and a proposed fix follow; no fix is applied before the owner rules.
