@@ -384,3 +384,14 @@ The push that adds this section starts both smokes once more. That run is not a 
 - The artifact name carries the run attempt (`p3-ex-smoke-<run>-<attempt>`), so each re-run keeps its own.
 
 **Measurement protocol.** The owner re-runs only the `p3-ex-smoke` job 5 times, with no workflow change in between, and Element X code stays as it is meanwhile. Results and a proposed fix follow; no fix is applied before the owner rules.
+
+### The push that added the diagnostics (run 47495517842 attempt 1, head 01f887f; not one of the 5)
+
+`check` (91 tests, 91 pass, 0 fail, 0 skipped), `p3-ot-smoke` and `p3-foundation-spike` passed. `p3-ex-smoke` failed at the same step, "chats: not ready within 120 s". Facts from `p3-ex-smoke-47495517842-1`:
+
+- Synapse received the login at 07:46:41.475 and answered 200 in 0.28 s; the TLS front logged the same 200. After it, the app uploaded keys, wrote account data and held 30 s sync long-polls.
+- The screen at about 07:48 still shows the sign-in page with a spinner on "Continue".
+- KVM in use: yes (4 handles). Emulator: 2 cores, 4016536 kB. Runner: 4 cores, 16366632 kB. Load average after the failure: 0.13; at the moment of failure: 0.18.
+- Element searches: 182, median 25 ms, max 37777 ms, 4 over 5 s, all of them after the login tap.
+
+No label and no fix are given yet: that follows the owner's 5 re-runs.
