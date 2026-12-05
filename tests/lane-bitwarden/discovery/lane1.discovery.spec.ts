@@ -87,7 +87,16 @@ void describe("Bitwarden lane 1 discovery (temporary)", () => {
       });
     });
     await probe("add-item-tap", () => tap("add-item", BW.vaultAddItem));
-    await probe("type-chooser-login", () => tap("type-login", byTextContains("Login")));
+    await probe("type-chooser-login", () => tap("type-login", byId("AlertSelectionOption")));
+    // Run 47577930959: choosing Login opened the "Bitwarden Autofill Service" dialog (AcceptAlertButton "Okay" only).
+    await probe("autofill-dialog-back", async () => {
+      await browser.back();
+    });
+    await probe("autofill-dialog-still-shown", async () => {
+      const shown = await browser.$(byId("AcceptAlertButton")).isDisplayed();
+      if (shown) await tap("autofill okay", byId("AcceptAlertButton"));
+      return `dialog shown after back: ${String(shown)}, package now ${await browser.getCurrentPackage()}`;
+    });
     await probe("new-item-name", () =>
       type("item name", 'android=new UiSelector().className("android.widget.EditText").instance(0)', itemName, false),
     );
@@ -144,7 +153,17 @@ void describe("Bitwarden lane 1 discovery (temporary)", () => {
     await probe("timeout-action-dialog-close", async () => {
       await browser.back();
     });
-    await probe("lock-now", () => tap("lock now", byId("LockNowLabel")));
+    // Run 47577930959: LockNowLabel is not on Account security in this build. Look at the vault options and the account switcher.
+    await probe("back-to-settings", async () => {
+      await browser.back();
+    });
+    await probe("vault-tab", () => tap("vault tab", byId("VaultTab")));
+    await probe("vault-options-open", () => tap("options", byId("HeaderBarOptionsButton")));
+    await probe("vault-options-close", async () => {
+      await browser.back();
+    });
+    await probe("account-switcher-open", () => tap("account", byId("CurrentActiveAccount")));
+    await probe("lock-now", () => tap("lock", byDesc("Lock")));
 
     // 4. Unlock screen, wrong password, then the right one.
     await probe("unlock-wrong", async () => {
@@ -237,7 +256,7 @@ void describe("Bitwarden lane 1 discovery (temporary)", () => {
         "000000",
         false,
       );
-      await tap("continue", byTextContains("Continue"));
+      await tap("continue", byDesc("Continue"));
     });
     await probe("c-two-step-right", async () => {
       const wait = waitForFreshStepMs(Date.now());
@@ -248,7 +267,7 @@ void describe("Bitwarden lane 1 discovery (temporary)", () => {
         totp(base32Decode(totpKey), Date.now()),
         false,
       );
-      await tap("continue", byTextContains("Continue"));
+      await tap("continue", byDesc("Continue"));
       await waitReady(browser, async () => browser.$(BW.vaultTitle).isDisplayed(), {
         what: "vault as C",
         timeoutMs: 60_000,
