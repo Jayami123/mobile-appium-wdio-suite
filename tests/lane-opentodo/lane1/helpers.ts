@@ -1,8 +1,8 @@
 import { strict as assert } from "node:assert";
 import { shell } from "../../../src/oracles/adb.js";
-import { sentinelAbsent, sentinelPresent, type DataScan } from "../../../src/mobile/opentodo/data-scan.js";
+import { holderNames, sentinelAbsent, sentinelPresent } from "../../../src/mobile/opentodo/data-scan.js";
 import { waitForeground } from "../../../src/mobile/opentodo/foreground.js";
-import { login, scanData, type CaseContext, type Kit } from "../../../src/mobile/opentodo/kit.js";
+import { login, scanData, sleep, type CaseContext, type Kit } from "../../../src/mobile/opentodo/kit.js";
 import { sentinel, removeTasksTitled } from "../../../src/mobile/opentodo/sentinel.js";
 
 /** Helpers shared by the session specs (sess.spec.ts and account.spec.ts). Every one takes the kit it works on. */
@@ -30,13 +30,35 @@ export async function positiveControl(kit: Kit, title: string): Promise<boolean>
   kit.run.log(
     `data dir: ${String(scan.files.length)} file(s), readable ${String(scan.readable)}, sentinel in plaintext before the event: ${String(present)}`,
   );
+  if (present) kit.run.log(`files holding the sentinel before: [${holderNames(scan, title, kit.dataDir).join(", ")}]`);
   return present;
 }
 
-export function absentAfter(kit: Kit, scan: DataScan, positive: boolean): void {
-  kit.run.log(`data dir after: readable ${String(scan.readable)}, hits ${String(scan.hits.length)}`);
-  if (positive) assert.equal(sentinelAbsent(scan), true, "the sentinel must be gone from the data directory");
-  else kit.run.log("data-directory absence NOT concluded: the sentinel was not visible in plaintext before the event");
+/**
+ * The wipe may finish after the sign-in form shows, so the absence is polled for a bounded time (default 60 s) and the
+ * time is logged. If the sentinel is still there at the limit, the holder files are logged by name and the case fails.
+ */
+export async function waitGone(kit: Kit, title: string, positive: boolean, limitMs = 60_000): Promise<void> {
+  const started = Date.now();
+  let scan = await scanData(kit, [title]);
+  while (!sentinelAbsent(scan) && Date.now() - started < limitMs) {
+    await sleep(3000);
+    scan = await scanData(kit, [title]);
+  }
+  kit.run.log(
+    `data dir after: readable ${String(scan.readable)}, hits ${String(scan.hits.length)}, checked for ${String(Date.now() - started)} ms`,
+  );
+  if (!positive) {
+    kit.run.log("data-directory absence NOT concluded: the sentinel was not visible in plaintext before the event");
+    return;
+  }
+  if (!sentinelAbsent(scan))
+    kit.run.log(`files still holding the sentinel: [${holderNames(scan, title, kit.dataDir).join(", ")}]`);
+  assert.equal(
+    sentinelAbsent(scan),
+    true,
+    `the sentinel must be gone from the data directory within ${String(limitMs / 1000)} s`,
+  );
 }
 
 /** Stops the app and starts it again without clearing its data: a cold start, so the page asks the server afresh. */

@@ -14,12 +14,10 @@ import {
 } from "../../../src/mobile/opentodo/kit.js";
 import { OTX } from "../../../src/mobile/opentodo/lane1-screens.js";
 import { errorCode } from "../../../src/mobile/opentodo/rest.js";
-import { OT, settingsSteps } from "../../../src/mobile/opentodo/screens.js";
-import { OT_PROXY_PORT } from "../../../src/mobile/opentodo/fault-proxy.js";
-import { smokeSeedFor } from "../../../src/mobile/opentodo/seed.js";
+import { OT } from "../../../src/mobile/opentodo/screens.js";
 import { waitReady } from "../../../src/mobile/ready.js";
 import { tapOn } from "../../../src/mobile/typing.js";
-import { absentAfter, alarms, positiveControl, restart, seedTask } from "./helpers.js";
+import { alarms, positiveControl, restart, seedTask, waitGone } from "./helpers.js";
 
 /**
  * OpenTodo lane 1, group ot-l1-account: P3-OT-SESS-004 and P3-OT-SESS-005. The owner is on the device. Documented rules:
@@ -100,16 +98,17 @@ describe("P3-OT-SESS-005 Change server clears what the old server left", () => {
       });
       const positive = await positiveControl(kit, title);
       kit.run.log(`alarms naming the package before: ${String(await alarms(kit))}`);
-      const viaProxy = smokeSeedFor(kit.seed, "owner", `http://127.0.0.1:${String(OT_PROXY_PORT)}`);
-      for (const step of settingsSteps(browser, viaProxy, kit.common).slice(1)) await kit.run.step(browser, step);
-      // MainActivity.kt:723 and :728: the menu entry "Change server" asks first, then forgetServer() runs.
-      await tapOn(browser, OTX.textContains("Change server"), { ...kit.common, name: "Change server (settings)" });
+      // The app's own "Change server" shortcut (res/xml/shortcuts.xml, ACTION_CHANGE_SERVER at MainActivity.kt:909). Nothing on
+      // the Settings page offers it (dump 020 of run 47573901608), so the shortcut's intent is sent with adb: a documented
+      // shortcut for a user step that needs a launcher long press. adb root lets the shell start the non-exported activity.
+      await shell(`am start -n ${kit.app.appPackage}/.ShortcutActivity -a app.opentodo.CHANGE_SERVER`);
+      // MainActivity.kt:717-723: it asks first, then forgetServer() runs and SetupActivity opens.
       await tapOn(browser, OTX.alertPositive, { ...kit.common, name: "Change server (confirm)" });
       await waitReady(browser, async () => (await browser.$(OT.address).isDisplayed()) || undefined, {
         what: "the server address screen after Change server",
         timeoutMs: 60_000,
       });
-      absentAfter(kit, await scanData(kit, [title]), positive);
+      await waitGone(kit, title, positive);
       assert.equal(await alarms(kit), 0, "dumpsys alarm must show no alarm of the package");
       const widget = (await shell(`dumpsys appwidget | grep -c "${kit.app.appPackage}"; true`)).trim();
       kit.run.log(`widget: appwidget lines naming the package ${widget}; no widget placed, not checked (decision D14)`);

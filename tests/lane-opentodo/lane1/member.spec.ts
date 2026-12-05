@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { browser } from "@wdio/globals";
+import { shell } from "../../../src/oracles/adb.js";
 import { sentinelAbsent, sentinelPresent } from "../../../src/mobile/opentodo/data-scan.js";
 import {
   closeKit,
@@ -65,8 +66,10 @@ describe("P3-OT-SESS-002 a deactivated member loses the local copy and the queue
       // The queued edit: the proxy refuses the sync, the member completes the task in the app.
       kit.proxy.setMode("block");
       await tapOn(browser, OTX.taskToggle(title), { ...kit.common, name: "complete the task offline" });
-      await waitReady(browser, async () => ((await checked(OTX.taskToggle(title))) ? true : undefined), {
-        what: "the offline edit shown as done in the app",
+      // A completed row leaves the list (run 47573901608: the first-run sheet came up on the emptied Inbox), so the local
+      // edit shows as the row being gone.
+      await waitReady(browser, async () => ((await shown(OTX.task(title))) ? undefined : true), {
+        what: "the offline edit applied in the app (the row leaves the list)",
         timeoutMs: 15_000,
       });
       const owner = await login(kit, "owner");
@@ -178,8 +181,9 @@ describe("P3-OT-IDOR-002 a demoted editor's offline edit is undone", () => {
         const accepted = await memberB.acceptInvitation(invitation.id);
         assert.equal(accepted.status, 200, `accept answered ${String(accepted.status)} (${errorCode(accepted.body)})`);
       }
-      // A due date of yesterday (UTC) is overdue or today in every time zone, so the Today view lists the task.
-      const date = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+      // The Today view lists tasks due today by the device's own date (run 47573901608: an overdue task was not listed).
+      const date = (await shell("date +%Y-%m-%d")).trim();
+      assert.match(date, /^\d{4}-\d{2}-\d{2}$/, "the device date");
       const made = await owner.createTask({ title, project_id: projectId, due: { date } });
       assert.equal(made.status, 201, `owner's task (${errorCode(made.body)})`);
       await openApp(browser, kit, "memberB");
@@ -187,8 +191,8 @@ describe("P3-OT-IDOR-002 a demoted editor's offline edit is undone", () => {
       await waitShown(OTX.task(title), "the shared task in the Today view");
       kit.proxy.setMode("block");
       await tapOn(browser, OTX.taskToggle(title), { ...kit.common, name: "complete the task offline" });
-      await waitReady(browser, async () => ((await checked(OTX.taskToggle(title))) ? true : undefined), {
-        what: "the offline edit shown as done",
+      await waitReady(browser, async () => ((await shown(OTX.task(title))) ? undefined : true), {
+        what: "the offline edit applied (the row leaves the list)",
         timeoutMs: 15_000,
       });
       await owner.reauth();

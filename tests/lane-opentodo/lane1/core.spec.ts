@@ -9,7 +9,7 @@ import { errorCode, taskTitles } from "../../../src/mobile/opentodo/rest.js";
 import { OT } from "../../../src/mobile/opentodo/screens.js";
 import { removeProject, removeTasksTitled, sentinel } from "../../../src/mobile/opentodo/sentinel.js";
 import { waitReady } from "../../../src/mobile/ready.js";
-import { tapOn, typeInto } from "../../../src/mobile/typing.js";
+import { tapOn } from "../../../src/mobile/typing.js";
 
 /**
  * OpenTodo lane 1, group ot-l1-core: P3-OT-SMOKE-002, P3-OT-SMOKE-003, P3-OT-IDOR-003, P3-OT-LINK-001, P3-OT-LINK-002.
@@ -39,7 +39,21 @@ describe("P3-OT-SMOKE-002 a task created in the app reaches the server once", ()
       });
       await openApp(browser, kit, "owner");
       await tapOn(browser, OTX.addTaskOpen, { ...kit.common, name: "add task (bottom bar)" });
-      await typeInto(browser, OTX.dialogInput, title, { ...kit.common, name: "task title" });
+      // Typed without hideKeyboard: hiding the keyboard closed the dialog and lost the text (run 47573901608, log "keyboard
+      // hidden" and a failure screen with no dialog). The submit button is above the keyboard (dump 011).
+      await waitReady(browser, async () => (await browser.$(OTX.dialogInput).isDisplayed()) || undefined, {
+        what: "the add dialog's input",
+        timeoutMs: 30_000,
+      });
+      await browser.$(OTX.dialogInput).setValue(title);
+      await waitReady(
+        browser,
+        async () => ((await browser.$(OTX.dialogInput).getText()) === title ? true : undefined),
+        {
+          what: "the typed title read back",
+          timeoutMs: 15_000,
+        },
+      );
       await tapOn(browser, OTX.dialogSubmit, { ...kit.common, name: "add task (dialog)" });
       // Oracle: the server list holds the title exactly once, within a bounded wait for the sync.
       const seen = await waitReady(browser, async () => ((await countTitle(title)) > 0 ? true : undefined), {
@@ -157,25 +171,27 @@ describe("P3-OT-LINK-002 dangerous link schemes in a note never open", () => {
       await openApp(browser, kit, "owner");
       await tapOn(browser, OTX.task(title), { ...kit.common, name: "open the task" });
       const first = sentinel(c.prefix, "js");
-      await waitReady(browser, async () => (await browser.$(OTX.textContains(first)).isDisplayed()) || undefined, {
-        what: "the note's first link on screen",
-        timeoutMs: 30_000,
-      });
+      await waitReady(
+        browser,
+        async () => ((await browser.$$(OTX.textContains(first)).length) > 0 ? true : undefined),
+        { what: "the note's first link in the page", timeoutMs: 30_000 },
+      );
       await kit.run.snapshot(browser, "note-with-links");
       const before = await focusedPackage();
       assert.equal(before, kit.app.appPackage, "the app holds the focus before the taps");
+      // A label can match more than one node (run 47573901608: 2 for the first link), so every displayed match is tapped.
       let tapped = 0;
       for (const [k] of links) {
         const label = sentinel(c.prefix, k);
-        const el = browser.$(OTX.textContains(label));
-        if (!(await el.isDisplayed())) {
-          kit.run.log(`link ${k}: not displayed, not tapped`);
-          continue;
+        const matches = await browser.$$(OTX.textContains(label));
+        kit.run.log(`link ${k}: ${String(matches.length)} node(s)`);
+        for (const el of matches) {
+          if (!(await el.isDisplayed())) continue;
+          kit.run.log(`link ${k}: element class ${String(await el.getAttribute("class"))}`);
+          await el.click();
+          tapped += 1;
+          await sleep(2500);
         }
-        kit.run.log(`link ${k}: element class ${String(await el.getAttribute("class"))}`);
-        await el.click();
-        tapped += 1;
-        await sleep(2500);
       }
       assert.ok(tapped > 0, "at least one link element must be tappable");
       await sleep(3000);
