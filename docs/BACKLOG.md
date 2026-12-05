@@ -7,3 +7,12 @@ Open items that were deferred. Each line says where it came from and what "done"
   `p3-ex-smoke` job from commit `cdd71d8`, keeping `SYNAPSE_PUBLIC_BASEURL=https://10.0.2.2:8448` on its harness step,
   and check the selectors again against the new release. **Done when** the case has its green runs and is in the README
   pass table, or the owner closes the lane.
+- **Correct the artefact spike evidence.** `docs/evidence/p3-spike-v2.md` says SP-7 passed with four stable screens
+  (home, viewer, editor, settings). The dumps of spike run 47050922498 show the "home" and "settings" screens were the
+  Welcome screen and the "viewer" was the "This one won't open" refusal screen (see `docs/evidence/p3-af-smoke.md`).
+  Proposed PR title: `docs: correct the artefact spike evidence`. **Done when** the Artefact section no longer claims a
+  viewer or editor screen was seen.
+- **Add a Downloads fallback to the artefact picker route.** `P3-AF-SMOKE-001` takes the fixture from DocumentsUI Recent
+  and fails with "fixture not in DocumentsUI Recent" when it is not there; the Downloads route was never observed.
+  Proposed PR title: `test: add a downloads fallback to the artefact picker route`. **Done when** a discovery run has
+  shown the picker's Downloads navigation on this image, with dumps, and the spec uses it only after that evidence.

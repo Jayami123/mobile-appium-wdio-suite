@@ -6,6 +6,7 @@ void describe("laneFromArgv", () => {
   void it("maps a suite to its lane", () => {
     assert.equal(laneFromArgv(["node", "wdio", "run", "wdio.conf.ts", "--suite", "ex"]), "elementx");
     assert.equal(laneFromArgv(["wdio", "run", "wdio.conf.ts", "--suite", "ot"]), "opentodo");
+    assert.equal(laneFromArgv(["wdio", "run", "wdio.conf.ts", "--suite", "af"]), "artefact");
   });
 
   void it("gives nothing without a known suite", () => {
@@ -14,5 +15,6 @@ void describe("laneFromArgv", () => {
     assert.equal(laneFromArgv(["--suite"]), undefined);
     assert.equal(parseLane("nextcloud"), undefined);
     assert.equal(parseLane("opentodo"), "opentodo");
+    assert.equal(parseLane("artefact"), "artefact");
   });
 });

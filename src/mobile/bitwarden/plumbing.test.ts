@@ -98,8 +98,10 @@ void describe("the bitwarden lane", () => {
       disableImePrompt: () => Promise.resolve(void seen.push("ime")),
       caCertPath: (lane: Lane) => `/ca-of-${lane}.crt`,
       installCa: (path) => Promise.resolve(void seen.push(`ca ${path}`)),
+      ensureRoot: () => Promise.resolve(void seen.push("root")),
     };
     await prepareDevice("bitwarden", () => undefined, deps);
+    // installUserCa runs adb root itself, so the lane must not also call ensureRoot (one adb root per lane).
     assert.deepEqual(seen, ["ime", "ca /ca-of-bitwarden.crt"]);
   });
 });

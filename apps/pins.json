@@ -1,5 +1,5 @@
 {
-  "$schema_note": "Pins for the P3 suite. sha256 is computed from the downloaded bytes and cross-checked against githubDigest (same origin, not independent proof). packageName and launchActivity for nextcloud and joplin come from aapt2 dump badging in run 46176424517 (artifact p3-lane0-probe-recon-46176424517); for elementx and opentodo they come from aapt2 dump badging in run 47400560542 (artifacts p3-probe-ex and p3-probe-ot); artefact stays null (lane not run). Nextcloud first-run activity observed: com.nextcloud.client/.onboarding.FirstRunActivity.",
+  "$schema_note": "Pins for the P3 suite. sha256 is computed from the downloaded bytes and cross-checked against githubDigest (same origin, not independent proof). packageName and launchActivity for nextcloud and joplin come from aapt2 dump badging in run 46176424517 (artifact p3-lane0-probe-recon-46176424517); for elementx and opentodo they come from aapt2 dump badging in run 47400560542 (artifacts p3-probe-ex and p3-probe-ot); for artefact they come from aapt2 dump badging in run 47557726406 (artifact p3-af-badging-47557726406). Nextcloud first-run activity observed: com.nextcloud.client/.onboarding.FirstRunActivity.",
   "apps": {
     "nextcloud": {
       "product": "Nextcloud Android",
@@ -76,8 +76,8 @@
       "size": 109474047,
       "sha256": "a382bdf1632db730ffbf1162a79de1ee880c71aaaa2d2c87ec684761fa6cea0a",
       "githubDigest": "sha256:a382bdf1632db730ffbf1162a79de1ee880c71aaaa2d2c87ec684761fa6cea0a",
-      "packageName": null,
-      "launchActivity": null
+      "packageName": "com.chethan616.clearpdf",
+      "launchActivity": "com.chethan616.clearpdf.MainActivity"
     }
   }
 }

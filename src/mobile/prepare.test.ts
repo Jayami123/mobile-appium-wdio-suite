@@ -11,6 +11,7 @@ async function calls(lane: Lane): Promise<string[]> {
     disableImePrompt: () => Promise.resolve(void seen.push("ime")),
     caCertPath: () => "/x/ca.crt",
     installCa: (path) => Promise.resolve(void seen.push(`ca ${path}`)),
+    ensureRoot: () => Promise.resolve(void seen.push("root")),
   };
   await prepareDevice(lane, () => undefined, deps);
   return seen;
@@ -29,6 +30,10 @@ void describe("prepareDevice", () => {
     assert.deepEqual(await calls("elementx"), ["ime", "ca /x/ca.crt"]);
     assert.deepEqual(await calls("opentodo"), ["ime"]);
   });
+
+  void it("takes the root shell for Artefact only", async () => {
+    assert.deepEqual(await calls("artefact"), ["ime", "root"]);
+  });
 });
 
 void describe("adb root ordering (before any Appium session)", () => {
@@ -37,6 +42,7 @@ void describe("adb root ordering (before any Appium session)", () => {
     const using = (pattern: RegExp): string[] => files.filter((path) => pattern.test(readFileSync(path, "utf8")));
     assert.deepEqual(using(/\binstallUserCa\b/).sort(), ["src/mobile/device.ts", "src/mobile/prepare.ts"]);
     assert.deepEqual(using(/\[\s*"root"\s*\]/), ["src/mobile/device.ts"]);
+    assert.deepEqual(using(/\benableAdbRoot\b/).sort(), ["src/mobile/device.ts", "src/mobile/prepare.ts"]);
     assert.deepEqual(using(/\bprepareDevice\(/), ["src/mobile/prepare.ts"]);
   });
 
