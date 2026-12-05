@@ -74,7 +74,7 @@ export async function hideKeyboardIfShown(browser: WebdriverIO.Browser, log: (li
   }
 }
 
-/** One named action of a lane's flow, so a runner can report, and in discovery recover, step by step. */
+/** One named action of a lane's flow, so a runner can report step by step. */
 export interface FlowStep {
   readonly name: string;
   /** Returns a short note for the log, such as the typing method. Never a value. */

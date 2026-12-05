@@ -4,8 +4,8 @@ import { laneFromArgv, parseLane } from "./lane.js";
 
 void describe("laneFromArgv", () => {
   void it("maps a suite to its lane", () => {
-    assert.equal(laneFromArgv(["node", "wdio", "run", "wdio.conf.ts", "--suite", "discovery-ex"]), "elementx");
-    assert.equal(laneFromArgv(["wdio", "run", "wdio.conf.ts", "--suite", "discovery-ot"]), "opentodo");
+    assert.equal(laneFromArgv(["node", "wdio", "run", "wdio.conf.ts", "--suite", "ex"]), "elementx");
+    assert.equal(laneFromArgv(["wdio", "run", "wdio.conf.ts", "--suite", "ot"]), "opentodo");
   });
 
   void it("gives nothing without a known suite", () => {

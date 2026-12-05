@@ -72,10 +72,8 @@ export const config: WebdriverIO.Config = {
   port: APPIUM.port,
   path: APPIUM.path,
   specs: [],
-  suites: {
-    "discovery-ex": ["./tests/discovery/elementx.discovery.spec.ts"],
-    "discovery-ot": ["./tests/discovery/opentodo.discovery.spec.ts"],
-  },
+  // The `ex` and `ot` suites arrive with the smoke specs, which assert the frozen screen markers.
+  suites: {},
   maxInstances: 1,
   capabilities: capabilities(),
   services: [
