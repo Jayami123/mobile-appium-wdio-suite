@@ -9,6 +9,6 @@ Open items that were deferred. Each line says where it came from and what "done"
   pass table, or the owner closes the lane.
 - **`adb root` in the device preparation (void attempt).** In run 47547219586 attempt 1, `adb root` failed while adbd
   was restarting, about 5 s after the emulator reported booted, and the smoke stopped before launching the app. The adb
-  error text was not kept. The call is only on the Element X path today. **Done when** the preparation keeps the error and
+  error text was not kept. The bounded-retry helper now exists (`src/mobile/root.ts`, `ensureAdbRoot`) and the Artefact lane uses it; wiring it for Element X is still open. **Done when** the preparation keeps the error and
   retries that one call a bounded number of times, checking `adb shell id`, with a unit test; needed before the Element X
   job returns.
