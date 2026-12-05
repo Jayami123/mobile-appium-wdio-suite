@@ -4,6 +4,7 @@ import {
   afterAction,
   centre,
   MAX_WAITS,
+  POST_LOGIN_WAITS,
   NEW_WALK,
   nextAction,
   parseNodes,
@@ -115,11 +116,11 @@ void describe("nextAction", () => {
     assert.ok(a.kind === "tap" && a.why === "email-continue");
   });
 
-  void it("types the password once, then taps log in once", () => {
+  void it("finds the password field by MasterPasswordEntry (it reports password=false), types once, taps log in once", () => {
     let state = NEW_WALK;
     const login = screen(
-      node({ class: "android.widget.EditText", password: "true", bounds: "[0,0][10,10]" }),
-      button("Log in with master password"),
+      field("MasterPasswordEntry", { password: "false" }),
+      button("", { "resource-id": "LogInWithMasterPasswordButton" }),
     );
     let a = act(login, state);
     assert.ok(a.kind === "type" && a.field === "password");
@@ -127,7 +128,17 @@ void describe("nextAction", () => {
     a = act(login, state);
     assert.ok(a.kind === "tap" && a.why === "log-in-with-master-password");
     state = afterAction(state, a);
-    assert.equal(act(login, state).kind, "wait");
+    assert.equal(state.loginTapped, true);
+  });
+
+  void it("after the log-in tap: waits, stops at the vault, and stops on an unknown screen without tapping", () => {
+    const state: WalkState = { ...NEW_WALK, passwordTyped: true, loginTapped: true };
+    const overlay = screen(button("Not now"), button("OK"));
+    assert.equal(act(overlay, state).kind, "wait");
+    const vault = act(screen(node({ "content-desc": "Add item", bounds: "[0,0][10,10]" })), state);
+    assert.ok(vault.kind === "stop" && /vault-like/.test(vault.reason));
+    const late = act(overlay, { ...state, waits: POST_LOGIN_WAITS });
+    assert.ok(late.kind === "stop" && /no tap guessed/.test(late.reason));
   });
 
   void it("dismisses a not-now overlay and stops at a vault-like screen", () => {

@@ -98,6 +98,8 @@ export type Action =
   | { readonly kind: "wait" };
 
 export const MAX_WAITS = 20;
+/** Looks (about 3 s each) allowed for the log-in to finish before an unchanged unknown screen ends the walk. */
+export const POST_LOGIN_WAITS = 15;
 
 /** What the walk types, to tell from the dump whether a field already holds it. Values only go to the comparison. */
 export interface Expect {
@@ -134,6 +136,19 @@ function selfHostedRow(nodes: readonly UiNode[]): UiNode | undefined {
  * `state` is updated by the caller after the action has been performed.
  */
 export function nextAction(nodes: readonly UiNode[], state: WalkState, expect?: Expect): Action {
+  // After the log-in tap nothing is tapped any more: the vault list ends the walk; anything else is frozen and the walk stops.
+  if (state.loginTapped) {
+    const vault = nodes.some(
+      (n) => n.resourceId.includes("AddItemButton") || /^(add item|search vault)$/i.test(n.contentDesc),
+    );
+    if (vault && !nodes.some(isEditable)) {
+      return { kind: "stop", reason: "vault-like screen (add item or search vault control, no input field)" };
+    }
+    return state.waits >= POST_LOGIN_WAITS
+      ? { kind: "stop", reason: "a screen that is not the vault list followed the log-in tap; frozen, no tap guessed" }
+      : { kind: "wait" };
+  }
+
   const deny = nodes.find((n) => /:id\/permission_deny(_and_dont_ask_again)?_button$/.test(n.resourceId));
   if (deny !== undefined) return { kind: "tap", node: deny, why: "permission-deny" };
 
@@ -147,12 +162,11 @@ export function nextAction(nodes: readonly UiNode[], state: WalkState, expect?: 
   if (dismiss !== undefined)
     return { kind: "tap", node: dismiss, why: `overlay-${dismiss.text.trim().toLowerCase().replace(/\s+/g, "-")}` };
 
-  const password = nodes.find((n) => n.password);
+  const password = nodes.find((n) => isEditable(n) && n.resourceId.includes("MasterPasswordEntry"));
   if (password !== undefined) {
     if (!state.passwordTyped) return { kind: "type", node: password, field: "password" };
     const login = find(nodes, "LogInWithMasterPasswordButton", /^log in with master password$/i);
-    if (!state.loginTapped && login !== undefined)
-      return { kind: "tap", node: login, why: "log-in-with-master-password" };
+    if (login !== undefined) return { kind: "tap", node: login, why: "log-in-with-master-password" };
     return waitOrStop(state);
   }
 
