@@ -7,9 +7,12 @@
  * and coordinates have evidence references in docs/evidence/lane0-spike.md.
  */
 import { join } from "node:path";
+import { SevereServiceError } from "webdriverio";
+import { Evidence } from "./src/fixtures/evidence.js";
 import { captureFailure } from "./src/mobile/capture.js";
 import { laneFromArgv, parseLane, type Lane } from "./src/mobile/lane.js";
 import { readAppIdentity } from "./src/mobile/pins.js";
+import { prepareDevice } from "./src/mobile/prepare.js";
 
 export const APPIUM = {
   hostname: "127.0.0.1",
@@ -52,7 +55,7 @@ const artifacts = join(process.cwd(), "artifacts", lane ?? "no-lane");
 
 function capabilities(): WebdriverIO.Capabilities[] {
   if (lane === undefined) return [];
-  // The specs install state (CA, fresh data) before they launch the app themselves.
+  // The specs clear the app data and launch the app themselves.
   return [{ ...sessionCapabilities(readAppIdentity(process.cwd(), lane)), "appium:autoLaunch": false }];
 }
 
@@ -100,6 +103,22 @@ export const config: WebdriverIO.Config = {
   connectionRetryTimeout: 180_000,
   // The tolerant wait owns retrying, so one 10 s root-node stall costs about 10 s and not four times that.
   connectionRetryCount: 0,
+  // Runs in the launcher, before any worker and so before any Appium session. Only a SevereServiceError stops the run.
+  onPrepare: async () => {
+    if (lane === undefined) return;
+    const actions = new Evidence(join(artifacts, "run"));
+    const log = (line: string): void => {
+      actions.log(line);
+      console.log(line);
+    };
+    try {
+      await prepareDevice(lane, log);
+    } catch (error) {
+      const reason = error instanceof Error ? (error.message.split(/\r?\n/)[0] ?? "") : "unknown";
+      log(`device preparation failed: ${reason}`);
+      throw new SevereServiceError(`device preparation failed: ${reason}`);
+    }
+  },
   afterTest: async (test, _context, result) => {
     if (!result.passed) await capture(test.title);
   },
