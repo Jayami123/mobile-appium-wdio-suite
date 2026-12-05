@@ -1,4 +1,4 @@
-PD-1: trimmed excerpt of the Element X v26.11.1 thread dumps (debuggerd -j), run 47547219586.
+P3-EX-BUG-001: trimmed excerpt of the Element X v26.11.1 thread dumps (debuggerd -j), run 47547219586.
 The CI artifacts expire after 14 days; this file keeps the part the finding rests on.
 
 Source: artifact p3-ex-smoke-47547219586-2,

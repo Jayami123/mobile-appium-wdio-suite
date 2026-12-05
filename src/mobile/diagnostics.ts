@@ -1,4 +1,4 @@
-// Not run in CI: Element X is blocked by PRODUCT BUG PD-1 (docs/findings/PD-1-element-x-main-thread-hang-after-login.md).
+// Not run in CI: Element X is blocked by PRODUCT BUG P3-EX-BUG-001 (docs/findings/P3-EX-BUG-001-element-x-main-thread-hang-after-login.md).
 /**
  * Pure readers for the Element X diagnostics: how long each element search took (from the Appium server log) and which
  * login lines the harness containers logged. Capture only; nothing here changes how the smoke runs.

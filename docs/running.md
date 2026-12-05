@@ -7,8 +7,8 @@ CI is the primary path. The emulator needs KVM, which the GitHub Actions `ubuntu
 - `check` job: install, `npm run check`.
 - `p3-ot-smoke` job: pinned OpenTodo APK, harness OpenTodo server up, emulator smoke, scan, upload. Artifacts are under
   `artifacts/opentodo/`.
-- Element X has no CI job: it is blocked by PRODUCT BUG PD-1
-  ([finding](findings/PD-1-element-x-main-thread-hang-after-login.md)). Its spec and helpers stay in the repo.
+- Element X has no CI job: it is blocked by PRODUCT BUG P3-EX-BUG-001
+  ([finding](findings/P3-EX-BUG-001-element-x-main-thread-hang-after-login.md)). Its spec and helpers stay in the repo.
 - `p3-foundation-spike` job: pinned APKs, harness Nextcloud up, emulator smoke, scan, upload. The artifacts are under
   `artifacts/lane0/`.
 

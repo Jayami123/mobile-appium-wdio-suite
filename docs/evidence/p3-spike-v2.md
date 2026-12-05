@@ -396,7 +396,7 @@ The push that adds this section starts both smokes once more. That run is not a 
 
 No label and no fix are given yet: that follows the owner's 5 re-runs.
 
-## Element X: the measurement, the plain-http finding and the drop (PD-1)
+## Element X: the measurement, the plain-http finding and the drop (P3-EX-BUG-001)
 
 ### First measurement (run 47495517842, head 01f887f)
 
@@ -440,7 +440,7 @@ The void attempt: `adbd restarting as root` at 17:21:59.523, `adbd` exited with 
 "device preparation failed: adb root failed". Label ENVIRONMENT; the adb error text was not kept.
 
 Thread stacks were captured in all four failures: the main thread is in `runBlocking` inside the constructor of
-`DefaultNotificationChannels`. Excerpt: [pd-1-main-thread-stack.txt](pd-1-main-thread-stack.txt).
+`DefaultNotificationChannels`. Excerpt: [p3-ex-bug-001-main-thread-stack.txt](p3-ex-bug-001-main-thread-stack.txt).
 
 ### Why those failures took about 10 minutes (TEST BUG, fixed)
 
@@ -452,7 +452,7 @@ Both behaviours are pinned or held by `src/mobile/ready.test.ts`; the new test f
 ### Verdict (owner ruling)
 
 7 of 10 counted attempts failed. The hang is recorded as PRODUCT BUG
-[PD-1](../findings/PD-1-element-x-main-thread-hang-after-login.md), with an unproven mechanism and only this emulator
+[P3-EX-BUG-001](../findings/P3-EX-BUG-001-element-x-main-thread-hang-after-login.md), with an unproven mechanism and only this emulator
 tried. The Element X lane is dropped from this pull request: the `p3-ex-smoke` job is removed, the spec and helpers stay,
 and no pass is claimed for `P3-EX-SMOKE-001`.
 

@@ -1,4 +1,4 @@
-# PD-1: Element X hangs its main thread right after login
+# P3-EX-BUG-001: Element X hangs its main thread right after login
 
 - **Label:** PRODUCT BUG (owner ruling).
 - **Case:** `P3-EX-SMOKE-001`, blocked. No pass is claimed.
@@ -25,7 +25,7 @@ second stopped at `adb root` before the app was launched.
 
 Captured with `debuggerd -j` in all four failures of run 47547219586, twice each. The frames are identical across the
 four, and in each failure the thread's scheduler counters do not change between two dumps about 17 s apart. Excerpt,
-build ids shortened; the full main thread is in [pd-1-main-thread-stack.txt](../evidence/pd-1-main-thread-stack.txt):
+build ids shortened; the full main thread is in [p3-ex-bug-001-main-thread-stack.txt](../evidence/p3-ex-bug-001-main-thread-stack.txt):
 
 ```text
 "main" prio=5 tid=1 TimedWaiting

@@ -18,9 +18,9 @@ A case is listed after two green CI runs of the same spec.
 | Case            | App                | What passes                                                                        | Green runs               |
 | --------------- | ------------------ | ---------------------------------------------------------------------------------- | ------------------------ |
 | P3-OT-SMOKE-001 | OpenTodo v1.11.0   | Connect through the plain-http warning, sign in as the seeded owner, open Settings | 47493519940, 47494056503 |
-| P3-EX-SMOKE-001 | Element X v26.11.1 | blocked by PRODUCT BUG PD-1; no pass is claimed                                    | none                     |
+| P3-EX-SMOKE-001 | Element X v26.11.1 | blocked by PRODUCT BUG P3-EX-BUG-001; no pass is claimed                           | none                     |
 
-[PD-1](docs/findings/PD-1-element-x-main-thread-hang-after-login.md): Element X's main thread hangs right after login.
+[P3-EX-BUG-001](docs/findings/P3-EX-BUG-001-element-x-main-thread-hang-after-login.md): Element X's main thread hangs right after login.
 
 ## History
 

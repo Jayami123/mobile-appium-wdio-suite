@@ -1,4 +1,4 @@
-// Not run in CI: Element X is blocked by PRODUCT BUG PD-1 (docs/findings/PD-1-element-x-main-thread-hang-after-login.md).
+// Not run in CI: Element X is blocked by PRODUCT BUG P3-EX-BUG-001 (docs/findings/P3-EX-BUG-001-element-x-main-thread-hang-after-login.md).
 /**
  * Prints into the job log how long every element search took and what the harness containers logged about the login.
  * Call only after the secret scan has passed over the artifacts.

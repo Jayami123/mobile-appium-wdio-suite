@@ -52,7 +52,7 @@ export function caListingOk(listing: string, hash: string): boolean {
 /**
  * Writes the harness CA (public certificate only) into the emulator's user certificate store as root. Needs an emulator
  * image with `adb root`. Element X v26.11.1 trusted a CA written this way (run 47191427051).
- * Only the Element X lane uses it; that lane is not run in CI (blocked by PRODUCT BUG PD-1).
+ * Only the Element X lane uses it; that lane is not run in CI (blocked by PRODUCT BUG P3-EX-BUG-001).
  */
 export async function installUserCa(caCertPath: string, log: (line: string) => void): Promise<void> {
   const { stdout } = await execFileAsync("openssl", ["x509", "-in", caCertPath, "-subject_hash_old", "-noout"]);

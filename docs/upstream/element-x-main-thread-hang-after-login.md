@@ -55,7 +55,7 @@ throughout.
 ```
 
 R8 has merged classes in this release build, so only the frames whose names match the source are relied on. The full main
-thread dump is in [pd-1-main-thread-stack.txt](../evidence/pd-1-main-thread-stack.txt); attach it when filing.
+thread dump is in [p3-ex-bug-001-main-thread-stack.txt](../evidence/p3-ex-bug-001-main-thread-stack.txt); attach it when filing.
 
 ## Source
 
