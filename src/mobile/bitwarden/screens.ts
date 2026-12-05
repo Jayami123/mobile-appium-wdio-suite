@@ -5,8 +5,8 @@ const byId = (id: string): string => `android=new UiSelector().resourceId("${id}
 
 /**
  * Bitwarden Android 2026.11.1 selectors, frozen from real dumps only. Run 47566326293 (uncounted discovery), artifact
- * p3-bw-discovery-47566326293 (first run) and 47567332833 (second run), files under bitwarden/run/. The screens after the
- * master-password screen have not been observed: the vault list marker is not frozen.
+ * p3-bw-discovery-47566326293, -47567332833 and -47568927097 (the third reached the vault list), files under bitwarden/run/.
+ * The ids below are from those dumps; the discovery code that produced them was removed from the PR (it stays in history).
  */
 export const BW = {
   /** Welcome carousel ("1 of 4"): 002-walk-01.xml. The tag sits on the clickable View; the text is on a sibling. */
@@ -36,6 +36,14 @@ export const BW = {
   masterPassword: byId("MasterPasswordEntry"),
   loginWithMasterPassword: byId("LogInWithMasterPasswordButton"),
   loggingInAs: byId("LoggingInAsLabel"),
+  /**
+   * Vault list, empty vault, right after login (run 47568927097, 011-walk-10.xml): title "My vault", the add-item control and
+   * the bottom tabs. The empty vault shows an inline "Import saved logins" card, not a dialog. The password field in the dump
+   * before the tap (010-walk-09.xml) holds bullets only.
+   */
+  vaultTitle: 'android=new UiSelector().resourceId("PageTitleLabel").text("My vault")',
+  vaultAddItem: byId("AddItemButton"),
+  vaultTab: byId("VaultTab"),
 } as const;
 
 /** Overlays that can open over the expected screen. None has been seen yet; the table holds the system dialog only. */
