@@ -33,7 +33,7 @@ Rules for working in this repo. Written for the maintainer's workflow; the maint
 ## Toolchain pins
 
 - Node 22.23.5 (`.nvmrc`, CI `setup-node`). Engines: `>=22.23.4 <23 || >=24.22.1 <25`.
-- `appium@3.9.1`, `appium-uiautomator2-driver@8.7.3`, `webdriverio@10.2.0`, `@wdio/cli@10.2.0`, `@wdio/appium-service@10.2.0`. Do not use driver 9 or 10 (they need Appium 4).
+- `appium@3.9.1`, `appium-uiautomator2-driver@8.7.3`, `webdriverio@10.2.0`, `@wdio/cli@10.2.0`, `@wdio/appium-service@10.2.0`, `@wdio/globals@10.2.0`, `@wdio/local-runner@10.2.0`, `@wdio/mocha-framework@10.2.0`, `@wdio/spec-reporter@10.2.0`. Do not use driver 9 or 10 (they need Appium 4).
 
 ## Checks
 

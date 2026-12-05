@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "P3 mobile test suite (Appium 3 + WebdriverIO 10) for Nextcloud Android and Joplin Android, built on qa-portfolio-harness.",
+  "description": "P3 mobile test suite (Appium 3 + WebdriverIO 10) for Element X Android and OpenTodo Android, built on qa-portfolio-harness.",
   "engines": {
     "node": ">=22.23.4 <23 || >=24.22.1 <25",
     "npm": ">=10"
