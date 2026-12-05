@@ -1,0 +1,280 @@
+import { request as httpsRequest } from "node:https";
+import { randomUUID } from "node:crypto";
+import { loadHarnessCrypto, loadHarnessRequests } from "./vw-crypto.js";
+
+/**
+ * Runner-side Vaultwarden REST client: setup and oracle only, never the step under test (the UI is). It logs nothing and its
+ * errors name a route and a status, never a header, token, hash or body. Bodies were read from Vaultwarden 1.37.5:
+ * CipherData ciphers.rs lines 255 to 318, PasswordOrOtpData (masterPasswordHash) accounts.rs lines 1084 and 1334,
+ * EnableAuthenticatorData authenticator.rs lines 51 to 56.
+ */
+
+export interface HttpResult {
+  readonly status: number;
+  readonly text: string;
+}
+
+export interface Transport {
+  (method: string, path: string, headers: Record<string, string>, body: string | undefined): Promise<HttpResult>;
+}
+
+/** node:https with the harness CA (fetch cannot take a CA without a dependency). */
+export function httpsTransport(baseUrl: string, ca: Buffer, timeoutMs = 30_000): Transport {
+  const base = new URL(baseUrl);
+  return (method, path, headers, body) =>
+    new Promise((resolve, reject) => {
+      const req = httpsRequest(
+        {
+          hostname: base.hostname,
+          port: base.port === "" ? 443 : Number(base.port),
+          path,
+          method,
+          headers: body === undefined ? headers : { ...headers, "content-length": String(Buffer.byteLength(body)) },
+          ca,
+          timeout: timeoutMs,
+        },
+        (res) => {
+          const chunks: Buffer[] = [];
+          res.on("data", (c: Buffer) => {
+            chunks.push(c);
+          });
+          res.on("end", () => {
+            resolve({ status: res.statusCode ?? 0, text: Buffer.concat(chunks).toString("utf8") });
+          });
+        },
+      );
+      req.on("timeout", () => {
+        req.destroy(new Error("timeout"));
+      });
+      req.on("error", () => {
+        reject(new Error(`vaultwarden request failed: ${method} ${path.split("?")[0] ?? path}`));
+      });
+      if (body !== undefined) req.write(body);
+      req.end();
+    });
+}
+
+export interface VwSession {
+  readonly email: string;
+  readonly userId: string;
+  readonly authHash: string;
+  /** The user key, decrypted. Held in memory only. */
+  readonly userKey: Buffer;
+  readonly accessToken: string;
+}
+
+export interface CipherSummary {
+  readonly id: string;
+  readonly name: string;
+  readonly revisionDate: string;
+  readonly hasCipherKey: boolean;
+}
+
+function record(text: string, what: string): Record<string, unknown> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error(`${what}: the response is not JSON`);
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error(`${what}: not an object`);
+  return parsed as Record<string, unknown>;
+}
+
+/** A field by either its camelCase or PascalCase name (Vaultwarden answers with both across routes). */
+function field(obj: Record<string, unknown>, name: string): unknown {
+  return obj[name] ?? obj[name.charAt(0).toUpperCase() + name.slice(1)];
+}
+
+function str(obj: Record<string, unknown>, name: string, what: string): string {
+  const value = field(obj, name);
+  if (typeof value !== "string" || value === "") throw new Error(`${what}: missing field ${name}`);
+  return value;
+}
+
+export class VwClient {
+  constructor(
+    private readonly send: Transport,
+    private readonly repoRoot: string = process.cwd(),
+  ) {}
+
+  private async call(method: string, path: string, token: string | undefined, json?: unknown): Promise<HttpResult> {
+    const headers: Record<string, string> = { accept: "application/json" };
+    if (token !== undefined) headers["authorization"] = `Bearer ${token}`;
+    let body: string | undefined;
+    if (json !== undefined) {
+      headers["content-type"] = "application/json";
+      body = JSON.stringify(json);
+    }
+    return this.send(method, path, headers, body);
+  }
+
+  /** Password grant. Returns the status too, so a 400 or 429 is a result, not a throw. */
+  async tryLogin(
+    email: string,
+    password: string,
+    extra: Record<string, string> = {},
+  ): Promise<{ status: number; session?: VwSession; text: string }> {
+    const crypto = await loadHarnessCrypto(this.repoRoot);
+    const requests = await loadHarnessRequests(this.repoRoot);
+    const masterKey = crypto.deriveMasterKey(password, email);
+    const authHash = crypto.masterPasswordAuthenticationHash(masterKey, password);
+    const req = requests.loginRequest(email, authHash, randomUUID());
+    const form = new URLSearchParams(req.body ?? "");
+    for (const [k, v] of Object.entries(extra)) form.set(k, v);
+    const res = await this.send(req.method, req.path, req.headers, form.toString());
+    if (res.status !== 200) return { status: res.status, text: res.text };
+    const token = requests.parseLoginToken(res.text);
+    const profile = await this.call("GET", "/api/accounts/profile", token);
+    if (profile.status !== 200) throw new Error(`vaultwarden profile: status ${String(profile.status)}`);
+    const p = record(profile.text, "vaultwarden profile");
+    const stretched = crypto.stretchMasterKey(masterKey);
+    const userKey = crypto.decryptEncString(str(p, "key", "vaultwarden profile"), stretched);
+    return {
+      status: 200,
+      text: "",
+      session: { email, userId: str(p, "id", "vaultwarden profile"), authHash, userKey, accessToken: token },
+    };
+  }
+
+  async login(email: string, password: string): Promise<VwSession> {
+    const result = await this.tryLogin(email, password);
+    if (result.session === undefined) throw new Error(`vaultwarden login: status ${String(result.status)}`);
+    return result.session;
+  }
+
+  /** Decrypts one cipher name. A cipher key, when present, is unwrapped with the user key first (F12). Fails closed. */
+  async decryptName(session: VwSession, cipher: Record<string, unknown>): Promise<string> {
+    const crypto = await loadHarnessCrypto(this.repoRoot);
+    try {
+      const wrapped = field(cipher, "key");
+      const key =
+        typeof wrapped === "string" && wrapped !== ""
+          ? crypto.decryptEncString(wrapped, session.userKey)
+          : session.userKey;
+      return crypto.decryptEncString(str(cipher, "name", "cipher"), key).toString("utf8");
+    } catch {
+      throw new Error("ORACLE: cannot decrypt the cipher name (key or MAC mismatch)");
+    }
+  }
+
+  async listCiphers(session: VwSession): Promise<CipherSummary[]> {
+    const res = await this.call("GET", "/api/ciphers", session.accessToken);
+    if (res.status !== 200) throw new Error(`vaultwarden list ciphers: status ${String(res.status)}`);
+    const data = field(record(res.text, "vaultwarden ciphers"), "data");
+    if (!Array.isArray(data)) throw new Error("vaultwarden ciphers: missing field data");
+    const out: CipherSummary[] = [];
+    for (const item of data as unknown[]) {
+      const c = record(JSON.stringify(item), "vaultwarden cipher");
+      const key = field(c, "key");
+      out.push({
+        id: str(c, "id", "vaultwarden cipher"),
+        name: await this.decryptName(session, c),
+        revisionDate: str(c, "revisionDate", "vaultwarden cipher"),
+        hasCipherKey: typeof key === "string" && key !== "",
+      });
+    }
+    return out;
+  }
+
+  /** Creates a login cipher with the given plain name, encrypted with the user key. Returns the id. */
+  async createLogin(session: VwSession, name: string, username: string, password: string): Promise<string> {
+    const crypto = await loadHarnessCrypto(this.repoRoot);
+    const enc = (text: string): string => crypto.encryptEncString(Buffer.from(text, "utf8"), session.userKey);
+    const res = await this.call("POST", "/api/ciphers", session.accessToken, {
+      type: 1,
+      name: enc(name),
+      encryptedFor: session.userId,
+      login: { username: enc(username), password: enc(password), uris: [] },
+    });
+    if (res.status !== 200) throw new Error(`vaultwarden create cipher: status ${String(res.status)}`);
+    return str(record(res.text, "vaultwarden cipher"), "id", "vaultwarden cipher");
+  }
+
+  /** Status only, for the IDOR and race checks. */
+  async rawCipher(
+    session: VwSession | { accessToken: string },
+    method: "GET" | "PUT" | "DELETE",
+    id: string,
+    json?: unknown,
+  ): Promise<HttpResult> {
+    return this.call(method, `/api/ciphers/${encodeURIComponent(id)}`, session.accessToken, json);
+  }
+
+  async deleteCipher(session: VwSession, id: string): Promise<void> {
+    const res = await this.rawCipher(session, "DELETE", id);
+    if (res.status !== 200) throw new Error(`CLEANUP FAILED: delete cipher, status ${String(res.status)}`);
+  }
+
+  async securityStamp(session: VwSession, password: string): Promise<number> {
+    return (
+      await this.call("POST", "/api/accounts/security-stamp", session.accessToken, {
+        masterPasswordHash: await this.hash(session.email, password),
+      })
+    ).status;
+  }
+
+  async deleteAccount(session: VwSession, password: string): Promise<void> {
+    const res = await this.call("POST", "/api/accounts/delete", session.accessToken, {
+      masterPasswordHash: await this.hash(session.email, password),
+    });
+    if (res.status !== 200) throw new Error(`CLEANUP FAILED: delete account, status ${String(res.status)}`);
+  }
+
+  private async hash(email: string, password: string): Promise<string> {
+    const crypto = await loadHarnessCrypto(this.repoRoot);
+    return crypto.masterPasswordAuthenticationHash(crypto.deriveMasterKey(password, email), password);
+  }
+
+  /** Runtime user (D6): send-verification-email, then register/finish. The verification token stays in memory. */
+  async register(email: string, password: string): Promise<void> {
+    const crypto = await loadHarnessCrypto(this.repoRoot);
+    const requests = await loadHarnessRequests(this.repoRoot);
+    const v = requests.verificationRequest(email);
+    const verification = await this.send(v.method, v.path, v.headers, v.body);
+    if (verification.status !== 200)
+      throw new Error(`vaultwarden register: verification status ${String(verification.status)}`);
+    const token = requests.parseVerificationToken(verification.text);
+    const keys = crypto.makeRegistrationKeys(password, email);
+    const f = requests.registerFinishRequest(
+      email,
+      token,
+      crypto.normaliseEmail(email),
+      crypto.DEFAULT_PBKDF2_ITERATIONS,
+      keys,
+    );
+    const done = await this.send(f.method, f.path, f.headers, f.body);
+    if (done.status !== 200) throw new Error(`vaultwarden register: finish status ${String(done.status)}`);
+  }
+
+  /** TOTP: get-authenticator then authenticator (needs a valid code for the key). Returns the base32 key, in memory only. */
+  async authenticatorKey(session: VwSession, password: string): Promise<{ key: string; verificationToken: string }> {
+    const res = await this.call("POST", "/api/two-factor/get-authenticator", session.accessToken, {
+      masterPasswordHash: await this.hash(session.email, password),
+    });
+    if (res.status !== 200) throw new Error(`vaultwarden get-authenticator: status ${String(res.status)}`);
+    const body = record(res.text, "vaultwarden authenticator");
+    const auth = field(body, "authenticator");
+    if (typeof auth !== "object" || auth === null)
+      throw new Error("vaultwarden authenticator: missing field authenticator");
+    return {
+      key: str(auth as Record<string, unknown>, "key", "vaultwarden authenticator"),
+      verificationToken: str(body, "userVerificationToken", "vaultwarden authenticator"),
+    };
+  }
+
+  async enableAuthenticator(
+    session: VwSession,
+    key: string,
+    token: string,
+    verificationToken: string,
+  ): Promise<number> {
+    return (
+      await this.call("POST", "/api/two-factor/authenticator", session.accessToken, {
+        key,
+        token,
+        userVerificationToken: verificationToken,
+      })
+    ).status;
+  }
+}
