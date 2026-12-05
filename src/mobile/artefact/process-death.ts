@@ -123,6 +123,7 @@ export async function killApp(
 
 /** The pid of the app, or undefined when it is not running. */
 export async function pidOf(sh: Sh, appPackage: string): Promise<number | undefined> {
-  const m = /^(\d+)/.exec((await sh(`pidof ${appPackage}`)).trim());
+  // `pidof` exits non-zero when there is no such process, which adb reports as a failure: `; echo` keeps the exit code out.
+  const m = /^(\d+)/.exec((await sh(`pidof ${appPackage}; echo`)).trim());
   return m?.[1] === undefined ? undefined : Number(m[1]);
 }

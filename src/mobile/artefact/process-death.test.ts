@@ -95,7 +95,9 @@ void describe("killApp and pidOf", () => {
   });
 
   void it("reads a pid, and undefined when the process is gone", async () => {
-    assert.equal(await pidOf(() => Promise.resolve("1234\n"), "a.b"), 1234);
+    const seen: string[] = [];
+    assert.equal(await pidOf((c) => (seen.push(c), Promise.resolve("1234\n")), "a.b"), 1234);
+    assert.deepEqual(seen, ["pidof a.b; echo"]);
     assert.equal(await pidOf(() => Promise.resolve(""), "a.b"), undefined);
   });
 });
