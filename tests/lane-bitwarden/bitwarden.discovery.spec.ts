@@ -19,7 +19,7 @@ import { waitReady } from "../../src/mobile/ready.js";
 import { SmokeRun } from "../../src/mobile/smoke-run.js";
 import { hideKeyboardIfShown } from "../../src/mobile/typing.js";
 
-const MAX_LOOKS = 40;
+const MAX_LOOKS = 70;
 
 const firstLine = (error: unknown): string =>
   error instanceof Error ? (error.message.split(/\r?\n/)[0] ?? "") : "unknown";
@@ -68,7 +68,7 @@ describe("P3 Bitwarden discovery (uncounted)", () => {
         await run.snapshot(browser, name);
         await recordScreenCapture(browser, dir, name, run.log);
       }
-      const action: Action = nextAction(nodes, state);
+      const action: Action = nextAction(nodes, state, { server: values.server, email: values.email });
       run.log(
         `${name}: action ${action.kind}${action.kind === "tap" ? ` ${action.why}` : ""}${action.kind === "type" ? ` ${action.field}` : ""}${action.kind === "stop" ? ` (${action.reason})` : ""}`,
       );

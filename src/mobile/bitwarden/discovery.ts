@@ -97,12 +97,48 @@ export type Action =
   | { readonly kind: "stop"; readonly reason: string }
   | { readonly kind: "wait" };
 
-export const MAX_WAITS = 12;
+export const MAX_WAITS = 20;
 
-/** The next action for the screen in `nodes`. `state` is updated by the caller after the action has been performed. */
-export function nextAction(nodes: readonly UiNode[], state: WalkState): Action {
+/** What the walk types, to tell from the dump whether a field already holds it. Values only go to the comparison. */
+export interface Expect {
+  readonly server: string;
+  readonly email: string;
+}
+
+/** The "Self-hosted" row of the region dialog, from the dialog's own dump: the clickable row around the name, else the name. */
+function selfHostedRow(nodes: readonly UiNode[]): UiNode | undefined {
+  const name = nodes.find(
+    (n) => n.resourceId.includes("AlertRadioButtonOptionName") && /^self-hosted$/i.test(n.text.trim()),
+  );
+  const at = name === undefined ? undefined : centre(name);
+  if (name === undefined || at === undefined) return undefined;
+  const row = nodes.find((n) => {
+    const b = n.bounds;
+    return (
+      n.clickable &&
+      n.resourceId.includes("AlertRadioButtonOption") &&
+      !n.resourceId.includes("Name") &&
+      b !== undefined &&
+      b.x1 <= at.x &&
+      at.x <= b.x2 &&
+      b.y1 <= at.y &&
+      at.y <= b.y2
+    );
+  });
+  return row ?? name;
+}
+
+/**
+ * The next action for the screen in `nodes`, decided from what the current dump shows. `state` only holds what a dump
+ * cannot show (a tap that was made); a field that already holds the expected text counts as typed.
+ * `state` is updated by the caller after the action has been performed.
+ */
+export function nextAction(nodes: readonly UiNode[], state: WalkState, expect?: Expect): Action {
   const deny = nodes.find((n) => /:id\/permission_deny(_and_dont_ask_again)?_button$/.test(n.resourceId));
   if (deny !== undefined) return { kind: "tap", node: deny, why: "permission-deny" };
+
+  const row = selfHostedRow(nodes);
+  if (row !== undefined) return { kind: "tap", node: row, why: "region-self-hosted" };
 
   const dismiss = nodes.find(
     (n) =>
@@ -122,7 +158,9 @@ export function nextAction(nodes: readonly UiNode[], state: WalkState): Action {
 
   const server = nodes.find((n) => isEditable(n) && n.resourceId.includes("ServerUrlEntry"));
   if (server !== undefined) {
-    if (!state.serverTyped) return { kind: "type", node: server, field: "server" };
+    const host = expect === undefined ? undefined : new URL(expect.server).host;
+    const typed = state.serverTyped || (host !== undefined && server.text.includes(host));
+    if (!typed) return { kind: "type", node: server, field: "server" };
     const save = find(nodes, "SaveButton", /^save$/i);
     if (!state.serverSaved && save !== undefined) return { kind: "tap", node: save, why: "server-save" };
     return waitOrStop(state);
@@ -130,15 +168,13 @@ export function nextAction(nodes: readonly UiNode[], state: WalkState): Action {
 
   const email = nodes.find((n) => isEditable(n) && n.resourceId.includes("EmailAddressEntry"));
   if (email !== undefined) {
-    const selfHosted = nodes.find((n) => /^self-hosted$/i.test(n.text.trim()) && centre(n) !== undefined);
-    if (!state.selfHosted && state.regionOpened && selfHosted !== undefined)
-      return { kind: "tap", node: selfHosted, why: "region-self-hosted" };
     if (!state.selfHosted && !state.regionOpened) {
       const region = find(nodes, "RegionSelectorDropdown", /logging in on/i);
       if (region !== undefined) return { kind: "tap", node: region, why: "region-selector" };
     }
     if (state.serverSaved) {
-      if (!state.emailTyped) return { kind: "type", node: email, field: "email" };
+      const typed = state.emailTyped || (expect !== undefined && email.text === expect.email);
+      if (!typed) return { kind: "type", node: email, field: "email" };
       const next = find(nodes, "ContinueButton", /^continue$/i);
       if (next !== undefined) return { kind: "tap", node: next, why: "email-continue" };
     }

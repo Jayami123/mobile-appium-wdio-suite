@@ -1,6 +1,16 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { afterAction, centre, NEW_WALK, nextAction, parseNodes, screenSignature, type WalkState } from "./discovery.js";
+import {
+  afterAction,
+  centre,
+  MAX_WAITS,
+  NEW_WALK,
+  nextAction,
+  parseNodes,
+  screenSignature,
+  type Expect,
+  type WalkState,
+} from "./discovery.js";
 
 // Synthetic fixtures in the UiAutomator2 page-source shape. They test the walk logic only; they are not evidence of
 // what the app shows.
@@ -9,7 +19,7 @@ const node = (attrs: Record<string, string>): string =>
     .map(([k, v]) => `${k}="${v}"`)
     .join(" ")} />`;
 const screen = (...nodes: string[]): string => `<hierarchy>${nodes.join("")}</hierarchy>`;
-const act = (xml: string, state: WalkState = NEW_WALK) => nextAction(parseNodes(xml), state);
+const act = (xml: string, state: WalkState = NEW_WALK, expect?: Expect) => nextAction(parseNodes(xml), state, expect);
 
 void describe("parseNodes", () => {
   void it("reads the attributes, unescapes entities and computes the centre", () => {
@@ -45,6 +55,30 @@ void describe("nextAction", () => {
     assert.ok(a.kind === "tap" && a.why === "permission-deny");
   });
 
+  const regionDialog = screen(
+    node({ "resource-id": "AlertPopup", bounds: "[0,165][320,499]" }),
+    node({ "resource-id": "AlertRadioButtonOption", clickable: "true", bounds: "[0,291][320,347]" }),
+    node({ "resource-id": "AlertRadioButtonOptionName", text: "bitwarden.eu", bounds: "[56,309][149,329]" }),
+    node({ "resource-id": "AlertRadioButtonOption", clickable: "true", bounds: "[0,347][320,403]" }),
+    node({ "resource-id": "AlertRadioButtonOptionName", text: "Self-hosted", bounds: "[56,365][141,385]" }),
+  );
+
+  void it("taps the Self-hosted row from a dump that holds the region dialog alone", () => {
+    const a = act(regionDialog);
+    assert.ok(a.kind === "tap" && a.why === "region-self-hosted");
+    assert.deepEqual(centre(a.node), { x: 160, y: 375 });
+    assert.equal(a.node.clickable, true);
+  });
+
+  void it("counts a field that holds the expected text as typed, from the dump alone", () => {
+    const expect = { server: "https://10.0.2.2:8449", email: "qa@example.test" };
+    const env = (text: string): string =>
+      screen(field("ServerUrlEntry", { text }), button("Save", { "resource-id": "SaveButton" }));
+    assert.ok(act(env(""), NEW_WALK, expect).kind === "type");
+    const saved = act(env("https://10.0.2.2:8449"), NEW_WALK, expect);
+    assert.ok(saved.kind === "tap" && saved.why === "server-save");
+  });
+
   void it("walks the landing screen: region selector, self-hosted, server, save, email, continue", () => {
     let state = NEW_WALK;
     const landing = screen(
@@ -56,10 +90,8 @@ void describe("nextAction", () => {
     assert.ok(a.kind === "tap" && a.why === "region-selector");
     state = afterAction(state, a);
 
-    const dialog = screen(
-      field("EmailAddressEntry"),
-      node({ text: "Self-hosted", clickable: "true", bounds: "[0,0][10,10]" }),
-    );
+    // The region dialog alone in the dump, as in the real dump 004-walk-03.xml (the landing nodes are not in it).
+    const dialog = regionDialog;
     a = act(dialog, state);
     assert.ok(a.kind === "tap" && a.why === "region-self-hosted");
     state = afterAction(state, a);
@@ -107,7 +139,7 @@ void describe("nextAction", () => {
 
   void it("stops after the wait limit and counts waits", () => {
     let state = NEW_WALK;
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < MAX_WAITS; i++) {
       const a = act(screen(), state);
       assert.equal(a.kind, "wait");
       state = afterAction(state, a);
