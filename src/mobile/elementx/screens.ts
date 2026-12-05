@@ -85,7 +85,9 @@ export function signInSteps(
     tap("sign-in-manually", EX.signIn, 60_000),
     type("server", EX.server, seed.publicHttpsUrl),
     tap("server-continue", EX.continue),
-    type("username", EX.username, seed.aliceUserId, { timeoutMs: 90_000 }),
+    // Observed behaviour: `setValue` does not take on this field and `mobile: type` does (run 47489363149, artifact
+    // p3-discovery-ex-47489363149, run/actions.log).
+    type("username", EX.username, seed.aliceUserId, { timeoutMs: 90_000, method: "mobile: type" }),
     type("password", EX.password, seed.alicePassword, { secret: true }),
     tap("login-continue", EX.continue),
   ];

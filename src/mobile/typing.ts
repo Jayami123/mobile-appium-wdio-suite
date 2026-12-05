@@ -11,11 +11,13 @@ export interface TypeOptions {
   readonly handlers: readonly InterruptHandler[];
   readonly log: (line: string) => void;
   readonly timeoutMs?: number;
+  /** One fixed method per field, chosen from what was observed. There is no fallback. Default `setValue`. */
+  readonly method?: TypingMethod;
 }
 
 /**
- * Types with the element API. Plain fields are read back; if `setValue` did not take, `mobile: type` is tried once and
- * read back too. Then the soft keyboard is hidden if it is up (never with Back).
+ * Types with the element API, by the field's one method. Plain fields are read back and the wait fails if the text did
+ * not take. Then the soft keyboard is hidden if it is up (never with Back).
  */
 export async function typeInto(
   browser: WebdriverIO.Browser,
@@ -32,23 +34,15 @@ export async function typeInto(
     log: options.log,
   });
   const field = browser.$(selector);
-  let method: TypingMethod = "setValue";
+  const method = options.method ?? "setValue";
   if (options.secret === true) {
+    if (method !== "setValue") throw new Error(`${options.name}: a secret field is only typed with setValue (masked)`);
     await field.setValue(value, { mask: true });
     options.log(`${options.name}: typed with setValue, ${String(value.length)} characters (not read back)`);
   } else {
-    let took = false;
-    try {
+    if (method === "setValue") {
       await field.setValue(value);
-      took = (await field.getText()) === value;
-      if (!took) options.log(`${options.name}: setValue did not take`);
-    } catch (error) {
-      options.log(
-        `${options.name}: setValue threw: ${error instanceof Error ? (error.message.split("\n")[0] ?? "") : ""}`,
-      );
-    }
-    if (!took) {
-      method = "mobile: type";
+    } else {
       await field.click();
       await field.clearValue();
       await browser.execute("mobile: type", { text: value });
