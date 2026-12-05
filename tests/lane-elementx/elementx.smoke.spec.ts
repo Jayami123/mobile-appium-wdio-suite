@@ -1,3 +1,4 @@
+// Not run in CI: Element X is blocked by PRODUCT BUG PD-1 (docs/findings/PD-1-element-x-main-thread-hang-after-login.md).
 import { strict as assert } from "node:assert";
 import { browser } from "@wdio/globals";
 import { readSynapseSeed } from "../../src/fixtures/product-seed.js";

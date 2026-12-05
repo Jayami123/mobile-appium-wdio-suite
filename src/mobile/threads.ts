@@ -1,3 +1,4 @@
+// Not run in CI: Element X is blocked by PRODUCT BUG PD-1 (docs/findings/PD-1-element-x-main-thread-hang-after-login.md).
 /**
  * Java thread stacks of the app under test, taken while a failure is still live. Capture only: it runs after the test
  * has already failed, never throws, and never changes the adbd user (`adb root` would restart adbd and end the session;
