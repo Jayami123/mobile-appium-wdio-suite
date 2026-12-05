@@ -6,15 +6,16 @@ excerpts here are what stays. No secret appears in this file.
 
 ## Runs
 
-| Run         | Head      | Kind                          | Result                                                                                                                                               | Label                         | Note                                                                                                                                                                |
-| ----------- | --------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 47577404859 | `43a0c55` | discovery (uncounted, 1 of 1) | check, p3-af-smoke, p3-ot-smoke, p3-bw-spike, p3-foundation-spike green; discovery d1, d2, d4, d5 green, d3 red                                      | TEST BUG (discovery code, d3) | Five discovery suites on five runners. d3 failed at its last line: `pidof` exits non-zero when the app is gone and `adb` reports that as a failure. Findings below. |
-| 47578704451 | `fc1401c` | counted attempt 1             | file group: 6 of 7 suites green (pdf, docx, xlsx, pptx pickers 5 of 5 each; routes-a, routes-b 12 of 12 each); `af-l1-file-big` 1 passing, 2 failing | see below                     | Job times 2m45s to 3m48s; spec times 1m01s to 1m38s; the other jobs of the run (check, smoke, ot, bw) green.                                                        |
+| Run         | Head      | Kind                          | Result                                                                                                                                               | Label                                                        | Note                                                                                                                                                                |
+| ----------- | --------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 47577404859 | `43a0c55` | discovery (uncounted, 1 of 1) | check, p3-af-smoke, p3-ot-smoke, p3-bw-spike, p3-foundation-spike green; discovery d1, d2, d4, d5 green, d3 red                                      | TEST BUG (discovery code, d3)                                | Five discovery suites on five runners. d3 failed at its last line: `pidof` exits non-zero when the app is gone and `adb` reports that as a failure. Findings below. |
+| 47578704451 | `fc1401c` | counted attempt 1             | file group: 6 of 7 suites green (pdf, docx, xlsx, pptx pickers 5 of 5 each; routes-a, routes-b 12 of 12 each); `af-l1-file-big` 1 passing, 2 failing | see below                                                    | Job times 2m45s to 3m48s; spec times 1m01s to 1m38s; the other jobs of the run (check, smoke, ot, bw) green.                                                        |
+| 47579279909 | `698f4c2` | counted attempt 2             | file group: 6 of 7 suites green again (same 44 picker and route cases); `af-l1-file-big`: pages passed, 16 MiB red, 64 MiB red                       | 16 MiB: TEST BUG (limit); 64 MiB: PRODUCT BUG (proposed, S1) | Job times 2m19s to 3m18s. The events buffer gave the cause of the 64 MiB death.                                                                                     |
 
 ## Budget
 
 Discovery 1 of 1 used (a second only if the first died of an ENVIRONMENT or CI cause before it probed anything: it did not).
-Counted 1 of 5 used (run 47578704451); attempt 2 is the push after this note. Voids 0 (two is S5). Extra docs pushes 0 of 2.
+Counted 2 of 5 used (runs 47578704451, 47579279909); attempt 3 is the push after the owner's ruling at S1. Voids 0 (two is S5). Extra docs pushes 0 of 2.
 
 ## Checks
 
@@ -97,6 +98,28 @@ Artifacts `p3-af-l1-af-l1-<suite>-47578704451`. `adb root` ok on attempt 1 in ev
   survives `-c` otherwise) and read the crash and events buffers, which the polling does not flood (`events-crash-<case>.txt`). The case is not changed
   and stays red until the cause is in a log. A death that the log attributes to the app is then S1 with `P3-AF-BUG-001`.
 
+## Counted attempt 2 (run 47579279909, head `698f4c2`)
+
+- Same result for the 44 picker and route cases (all green again: no flake across two heads), `adb root` ok on attempt 1 (0 void).
+- **`docx-bomb-16MiB`: red, TEST BUG (wrong limit), root cause measured.** The page-count marker was fixed and the viewer was still not up at
+  28.4 s: `run/fail-docx-bomb-16MiB.png` shows the home screen with a loading indicator and the document in Recent; in attempt 1 the viewer
+  (`Page 1 of 7804`) was up a moment after the same 28.9 s. So the open takes about 30 s, and the 25 s bound was my guess. Fix: bound 50 s,
+  and a 91 to 116 s wait budget per case (below).
+- **`docx-bomb-64MiB`: red, PRODUCT BUG (proposed).** Died after 9.4 s. The events buffer names the cause: `am_low_memory` 15 to 10, lmkd
+  `killinfo` for the app (oom_score_adj 0, kill reason 3), `am_proc_died` for `com.chethan616.clearpdf`
+  ([docs/findings/P3-AF-BUG-001-docx-inflation-memory-kill.md](../findings/P3-AF-BUG-001-docx-inflation-memory-kill.md)). Three of three
+  runs. Stop S1: the known-bug test and its guard are written and committed, **not pushed**.
+
+## Margins so far (rule 11)
+
+| Check                                | Value                                                                                 |
+| ------------------------------------ | ------------------------------------------------------------------------------------- |
+| Worst measured job                   | 3m48s (`af-l1-file-routes-a`, attempt 1); worst measured spec 1m38s                   |
+| Emulator step against the 22 min cap | far under (the job is under 4 min in total)                                           |
+| Job: timeout 48 minus step caps 37   | 11 min, at least 10                                                                   |
+| Suite wait limits (sum), worst case  | pickers 150 + 5 x 106 = 680; routes 150 + 12 x 35 = 570; big 539; all at or below 720 |
+| Measured suite time against 420 s    | 61 to 98 s of spec time                                                               |
+
 ## Source reading (tag v3.0.0-beta.11, read-only clone, 6 Dec 2026)
 
 - Three exported components, not the plan's five: `.MainActivity`, `.preview.QuickPreviewActivity`,
@@ -108,6 +131,10 @@ Artifacts `p3-af-l1-af-l1-<suite>-47578704451`. `adb root` ok on attempt 1 in ev
 - No app lock and no recents-screenshot code found at the tag (lane 2, LOCK-001).
 
 ## Found, not fixed
+
+- **The Appium page-source polling floods the main log buffer** (about 400 `appium : The following child nodes` lines in a few seconds,
+  run 47578704451), so a crash or kill that happened a few seconds earlier can be gone from `logcat -d`. The smoke's crash classifier
+  reads only that buffer. Proposed PR: `test: read the crash and events log buffers in the artefact smoke`.
 
 - Already known (F16): the 840 s cap versus the 22 minute step cap; the Downloads fallback for the picker route; the spike
   evidence correction; the foreground wait before a page-source dump; the smoke and the case specs duplicate the open route
