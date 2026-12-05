@@ -116,3 +116,8 @@ spike's reading. All four jobs of that run were green.
 - Budget amendment: one extra counted attempt, so at most 3 counted attempts (attempt 1 green, attempt 2 red, attempt 3
   is the push that carries this fix). If attempt 3 is green: hold for the owner's five re-runs on that run. If red: stop
   with the label and evidence; no more fixes without a ruling.
+
+## D5 after PR #11 (6 Dec 2026)
+
+`main` now has `enableAdbRoot` in `src/mobile/device.ts` (bounded retry, error text kept). The artefact lane's own
+helper (`src/mobile/root.ts`) is deleted and `prepareDevice` calls `enableAdbRoot` for artefact; no second retry exists.
