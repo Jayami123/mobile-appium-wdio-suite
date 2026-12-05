@@ -39,6 +39,13 @@ export interface ForgedRoute {
   readonly body: string;
 }
 
+/** Rewrites fields of one route's JSON answer; the rest of the real answer is kept. */
+export interface PatchedRoute {
+  readonly method: string;
+  readonly path: string;
+  readonly set: Readonly<Record<string, unknown>>;
+}
+
 export interface ProxyOptions {
   readonly target: URL;
   readonly port?: number;
@@ -62,6 +69,7 @@ export class FaultProxy {
   private server: Server | undefined;
   private mode: ProxyMode = "pass";
   private forged: ForgedRoute | undefined;
+  private patched: PatchedRoute | undefined;
   private readonly held = new Set<{ socket: Socket; release: () => void; entry: number }>();
   private readonly sockets = new Set<Socket>();
 
@@ -78,6 +86,14 @@ export class FaultProxy {
   /** Answers one method and path with a fixed status and body, in any mode but block. Pass undefined to clear it. */
   forge(route: ForgedRoute | undefined): void {
     this.forged = route;
+  }
+
+  /**
+   * Answers one method and path with the server's real JSON answer and the given top-level fields set. The upstream request
+   * asks for an uncompressed answer so the body can be read. Pass undefined to clear it.
+   */
+  patch(route: PatchedRoute | undefined): void {
+    this.patched = route;
   }
 
   /** Forwards every held request to the server now. */
@@ -199,7 +215,9 @@ export class FaultProxy {
       this.held.add(handle);
       return;
     }
-    this.forward(req, res, started, "pass");
+    const patched = this.patched;
+    const patchIt = patched !== undefined && patched.method === req.method && patched.path === url.pathname;
+    this.forward(req, res, started, "pass", undefined, patchIt ? patched : undefined);
   }
 
   private forward(
@@ -208,6 +226,7 @@ export class FaultProxy {
     started: number,
     action: "pass" | "hold",
     entry?: number,
+    patch?: PatchedRoute,
   ): void {
     const target = this.options.target;
     const upstream = httpRequest(
@@ -216,9 +235,30 @@ export class FaultProxy {
         port: target.port === "" ? 80 : Number(target.port),
         method: req.method,
         path: req.url,
-        headers: req.headers,
+        headers: patch === undefined ? req.headers : { ...req.headers, "accept-encoding": "identity" },
       },
       (reply) => {
+        if (patch !== undefined) {
+          const chunks: Buffer[] = [];
+          reply.on("data", (c: Buffer) => chunks.push(c));
+          reply.on("end", () => {
+            let body = Buffer.concat(chunks);
+            try {
+              const parsed = JSON.parse(body.toString("utf8")) as Record<string, unknown>;
+              body = Buffer.from(JSON.stringify({ ...parsed, ...patch.set }), "utf8");
+            } catch {
+              // Not JSON: sent on unchanged.
+            }
+            const headers = { ...reply.headers, "content-length": String(body.length) };
+            delete headers["content-encoding"];
+            delete headers["transfer-encoding"];
+            res.writeHead(reply.statusCode ?? 502, headers);
+            res.end(body);
+            const status = reply.statusCode ?? 502;
+            if (entry === undefined) this.log(req, status, "forge", started);
+          });
+          return;
+        }
         res.writeHead(reply.statusCode ?? 502, reply.headers);
         reply.pipe(res);
         reply.on("end", () => {

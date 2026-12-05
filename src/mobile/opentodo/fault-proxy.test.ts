@@ -12,6 +12,11 @@ let base = "";
 before(async () => {
   upstream = createServer((req, res) => {
     hits += 1;
+    if (req.url === "/api/v1/json") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end('{"authenticated":true,"version":"1"}');
+      return;
+    }
     res.writeHead(200, { "content-type": "text/plain", "x-seen-origin": req.headers["origin"] ?? "none" });
     res.end("ok");
   });
@@ -103,6 +108,16 @@ void describe("FaultProxy", () => {
     const other = await fetch(`${base}/api/v1/tasks`);
     assert.equal(await other.text(), "ok");
     proxy.forge(undefined);
+  });
+
+  void it("patch keeps the real answer and sets only the given fields", async () => {
+    proxy.patch({ method: "GET", path: "/api/v1/json", set: { revoked: "x" } });
+    const patched = await fetch(`${base}/api/v1/json`, { headers: { "accept-encoding": "gzip" } });
+    assert.deepEqual(await patched.json(), { authenticated: true, version: "1", revoked: "x" });
+    assert.equal(proxy.entries.at(-1)?.action, "forge");
+    proxy.patch(undefined);
+    const plain = await fetch(`${base}/api/v1/json`);
+    assert.deepEqual(await plain.json(), { authenticated: true, version: "1" });
   });
 
   void it("count reports requests by path prefix from an index", async () => {
