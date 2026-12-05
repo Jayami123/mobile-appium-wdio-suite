@@ -312,3 +312,20 @@ The path is therefore: "Open menu", the "QA Owner" button, "Settings". The candi
 - Each field has one typing method and there is no fallback. The old smoke's "logcat holds no seeded credential" check is not in these specs; artifacts, logcat included, still pass the secret scan before upload.
 
 OBSERVATION, not a product bug: Element X reports "No distributors available" for push notifications, because the CI emulator image has no push distributor.
+
+### Counted attempt 1 (run 47492949253, head f23171e)
+
+| Run id      | Head    | Lane | Counted         | Verdict  | Label    | Job         |
+| ----------- | ------- | ---- | --------------- | -------- | -------- | ----------- |
+| 47492949253 | f23171e | EX   | Yes (attempt 1) | **FAIL** | TEST BUG | p3-ex-smoke |
+| 47492949253 | f23171e | OT   | Yes (attempt 1) | **PASS** | none     | p3-ot-smoke |
+
+`check` (86 tests, 86 pass) and `p3-foundation-spike` passed. Artifacts `p3-ex-smoke-47492949253` and `p3-ot-smoke-47492949253`; redaction changed 0 files and the secret scan had 0 hits.
+
+**OpenTodo, PASS.** Warning and "CONNECT ANYWAY" asserted; the WebView showed only `10.0.2.2:8082`; sign-in; "ot-welcome" and "ot-first-task" closed by their handlers; "Open menu", "QA Owner", "Settings"; Settings page shown (`opentodo/run/013-settings.xml`, `013-settings.png`). The path from the source held on the first try. The marker is now frozen from that dump: a `TextView` with the exact text "Settings". The menu entry with the same word is a `MenuItem` (`012-account-menu.xml`).
+
+**Element X, FAIL.** Failing step: `server` ("server read-back after setValue: not ready within 15 s").
+
+- Evidence: the failure capture shows the field reading `matrix.orghttps://10.0.2.2:8448` (`elementx/failure-*/page-source.xml`, `screen.png`). `appium-server.log`: the `clear` that `setValue` sends returned 200 at 07:15:43.289, the text was sent at .291, and every later read returned the appended value.
+- **Root cause, TEST BUG:** the field starts prefilled with "matrix.org", and the spec typed without confirming that the clear had taken effect. The likely reason it did not is timing, from one fail and one pass: here the clear was sent 0.4 s after the tap that opened the screen; in discovery run 47489363149 it was sent 2.0 s after, and it worked.
+- **Fix before attempt 2:** on the server screen, wait for 8 s without an interrupt, press the field's own "Clear" button, wait until the field no longer reads the prefill, then type. No retry is added; if the clear does not take, the step fails by that name.
