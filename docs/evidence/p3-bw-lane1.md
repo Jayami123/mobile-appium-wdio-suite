@@ -6,13 +6,13 @@ Branch feat/2026-12-06-p3-bw-lane1, PR #16 (draft). PR 0 (CLAUDE.md, v0.6.17 and
 
 | Run         | Head    | Kind                         | Result                                                               | Notes     |
 | ----------- | ------- | ---------------------------- | -------------------------------------------------------------------- | --------- |
-| 47577930959 | 9622959 | discovery 1 of 1 (uncounted) | job green (continue-on-error, never asserts); 13 of 38 probes failed | see below |
+| 47577930959 | 9622959 | discovery 1 of 1 (uncounted) | job green (continue-on-error, never asserts); 12 of 34 probes failed | see below |
 
 Budget used: discovery 1 of 1, counted 0 of 5, void 0, extra 0.
 
 ## Checks
 
-`npm run check`: 190 tests, 190 pass, 0 fail, 0 skipped. actionlint 1.7.12 on pr.yml: clean. The job `p3-bw-l1-discovery`: caps 1+1+3+1+5+5+22+3+1+2+2 = 46 in a 57 minute job (margin 11). Spec time 3 min 17 s (22:39:32 to 22:42:49) with 13 probe waits of 10 s.
+`npm run check`: 190 tests, 190 pass, 0 fail, 0 skipped. actionlint 1.7.12 on pr.yml: clean. The job `p3-bw-l1-discovery`: caps 1+1+3+1+5+5+22+3+1+2+2 = 46 in a 57 minute job (margin 11). Spec time 3 min 17 s (22:39:32 to 22:42:49) with 12 failed-probe waits of up to 10 s.
 
 ## What discovery settled (dumps under artifact p3-bw-l1-discovery-47577930959, bitwarden/run/)
 
