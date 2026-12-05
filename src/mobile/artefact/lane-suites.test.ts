@@ -1,0 +1,28 @@
+import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { laneFromArgv, parseLane } from "../lane.js";
+
+/** D1: the lane-1 and lane-2 suite names are not in lane.ts, so `P3_LANE=artefact` decides the lane. */
+void describe("artefact case suites resolve their lane from P3_LANE", () => {
+  const suites = ["af-l1-d1", "af-l1-d2", "af-l1-d3", "af-l1-d4", "af-l1-d5"];
+
+  void it("gives no lane from argv for these suite names, and artefact from P3_LANE", () => {
+    for (const suite of suites) {
+      const argv = ["node", "wdio", "run", "wdio.conf.ts", "--suite", suite];
+      const lane = laneFromArgv(argv) ?? parseLane("artefact");
+      assert.equal(laneFromArgv(argv), undefined, suite);
+      assert.equal(lane, "artefact", suite);
+    }
+  });
+
+  void it("keeps the smoke suite `af` on its own mapping", () => {
+    assert.equal(laneFromArgv(["--suite", "af"]), "artefact");
+  });
+
+  void it("has every lane-1 suite defined in wdio.conf.ts (the file is read as text; it imports the runner)", () => {
+    const conf = readFileSync(join(process.cwd(), "wdio.conf.ts"), "utf8");
+    for (const suite of suites) assert.match(conf, new RegExp(`"${suite}":`), suite);
+  });
+});
