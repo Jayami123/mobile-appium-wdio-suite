@@ -17,8 +17,19 @@ export const EX = {
   password: byId("login-password"),
   /** Notifications prompt: run 47400560542, artifact p3-probe-ex, ui/009-attempt-https-sp11-step-1.xml. */
   notificationsTitle: 'android=new UiSelector().text("Allow notifications and never miss a message")',
-  /** The "Not now" text is not clickable; this is its clickable parent in the same dump. */
+  /** The "Not now" text is not clickable; this is its clickable parent in the same dump and in the analytics one. */
   notNow: '//android.view.View[@clickable="true"][android.widget.TextView[@text="Not now"]]',
+  /** Analytics consent: run 47489363149, artifact p3-discovery-ex-47489363149, run/010-after-login-screen-2.xml. */
+  analyticsTitle: 'android=new UiSelector().text("Help improve Element X")',
+  /**
+   * "Error ... Reason: No distributors available" about push notifications, and its OK button: same artifact,
+   * run/012-after-login-screen-3.xml.
+   */
+  pushErrorText:
+    'android=new UiSelector().textStartsWith("An error occurred, you may not receive notifications for new messages")',
+  pushErrorOk: byId("dialog-positive"),
+  /** The Chats screen marker, frozen: same artifact, run/014-after-login-screen-4.xml and run/016-final.xml. */
+  chats: byId("home_screen-settings"),
 } as const;
 
 const notificationsPrompt: InterruptHandler = {
@@ -29,7 +40,29 @@ const notificationsPrompt: InterruptHandler = {
   },
 };
 
-export const EX_HANDLERS: readonly InterruptHandler[] = [permissionDialog, notificationsPrompt];
+/** Declined: the test account shares no usage data. */
+const analyticsPrompt: InterruptHandler = {
+  id: "ex-analytics",
+  present: async (browser) => browser.$(EX.analyticsTitle).isExisting(),
+  handle: async (browser) => {
+    await browser.$(EX.notNow).click();
+  },
+};
+
+const pushErrorDialog: InterruptHandler = {
+  id: "ex-push-error",
+  present: async (browser) => browser.$(EX.pushErrorText).isExisting(),
+  handle: async (browser) => {
+    await browser.$(EX.pushErrorOk).click();
+  },
+};
+
+export const EX_HANDLERS: readonly InterruptHandler[] = [
+  permissionDialog,
+  notificationsPrompt,
+  analyticsPrompt,
+  pushErrorDialog,
+];
 
 /** Onboarding, server address and the seeded user's credentials, up to and including the login tap. */
 export function signInSteps(
