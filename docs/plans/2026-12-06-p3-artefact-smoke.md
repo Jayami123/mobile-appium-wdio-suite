@@ -1,0 +1,73 @@
+# P3 Artefact smoke (P3-AF-SMOKE-001)
+
+Plan note, written 6 Dec 2026 before any code. Branch `feat/2026-12-06-p3-artefact-smoke`, base `f6298fd` (PR #8).
+
+## Scope
+
+- One case: **P3-AF-SMOKE-001**, "Open a PDF fixture from the file list" (plan v2). Oracle: non-blank render by
+  screenshot, clean logcat. Level: Basic.
+- The other Artefact ids (P3-AF-SMOKE-002, FILE, KILL, STATE, RACE, MASVS, LOCK, NET, A11Y) stay open for a later lane.
+  No id is invented or renumbered.
+- Not in scope: any other app, the replacement chat-app lane, Element X code, the harness, any product fork, the
+  Nextcloud and Joplin foundation smoke, PR #9.
+- A case enters the README pass table only after two green CI runs of the same spec.
+
+## Constants
+
+| Item              | Value                                                                                   |
+| ----------------- | --------------------------------------------------------------------------------------- |
+| Pins key and lane | `artefact`                                                                              |
+| Suites            | `af` (smoke), `afd` (temporary discovery)                                               |
+| Spec              | `tests/lane-artefact/artefact.smoke.spec.ts`                                            |
+| Required screen   | The PDF viewer showing the fixture, confirmed by a stable marker from a real dump       |
+| Backend           | none (no harness, no seed, no CA); `SCAN_PRODUCTS=none`                                 |
+| Budget            | 1 uncounted badging run, 1 uncounted discovery run, at most 2 counted attempts          |
+| Job caps (design) | Checkout 1, Node 1, Install 3, KVM 1, APK 5, Emulator 22, Scan 2, Upload 2 = 37; job 48 |
+
+An attempt is a run where the emulator booted and the spec started. A run that died at `adb root` or before the app
+launched is void.
+
+## Decisions (defaults applied)
+
+- D1: the owner's prompt extends the temporary-job exception in CLAUDE.md to the Artefact badging and discovery jobs.
+  Recorded in its own commit; the owner reviews it at H1.
+- D2: draft PR, opened after the first push, title lowercase, body says "do not merge" while temporary jobs exist.
+- D3: the PDF reaches the app through the system file picker (the manifest says files come through pickers). Fallbacks,
+  each tried once in discovery: VIEW intent with a readable content URI, the Quick Preview activity, `file://`.
+- D4: non-blank oracle is a dependency-free PNG check over `node:zlib`; thresholds come from discovery screenshots.
+- D5: `adb root` for debuggerd thread stacks, only in `onPrepare`, through a bounded-retry helper.
+- D6: jobs live in `pr.yml` after `p3-ot-smoke`.
+- D7: P3-AF-SMOKE-002 is not in this lane. Discovery records only whether an editor is reachable.
+- D10: pin stays `v3.0.0-beta.11`.
+- D11: package and launch activity come from `aapt2 dump badging` of the pinned APK in CI, never from source.
+- D12: discovery code and the badging job are removed after the markers are frozen.
+
+## Reuse (nothing copied)
+
+`waitReady` (ready.ts), `settle` and the handler table (settle.ts, interrupts.ts), `SmokeRun` (smoke-run.ts),
+`launchFresh` (device.ts), `readAppIdentity` (pins.ts), `captureFailure` (capture.ts), `captureThreadStacks`
+(threads.ts), `errors.ts`, `ci-report.ts`, `Evidence`, `src/oracles/adb.ts`, `scripts/ci/run-wdio.sh`, and the
+`p3-ot-smoke` job as the job template. Artefact-only code goes in `src/mobile/artefact/` and `src/fixtures/artefact-*`.
+
+## Reading of the spike (Phase 0.4)
+
+Source: spike run 47050922498, artifact `p3-probe-af-47050922498` (not expired on 5 Dec 2026). Read outside the repo.
+
+- Badging in the spike lists five permissions and no `INTERNET`; native code `x86_64`. This is a hint only: the pins
+  are written from the Phase 1 CI badging (D11).
+- All five file intents ended on a screen with the text "This one won't open" and a "Close" button (dump
+  `004-sp6-intent-sample-pdf.xml`), so A6 is confirmed: SP-7's "viewer" dump (`010-sp7-p1-viewer.xml`) is that
+  refusal screen, not a viewer. SP-7's viewer and editor selector sets are not to be trusted.
+- First launch shows a welcome screen with "WELCOME TO", "Skip" and "Continue" (dump `009-sp7-p1-home.xml`).
+
+## Phases and holds
+
+| Phase | What                                                                        | Ends with                                   |
+| ----- | --------------------------------------------------------------------------- | ------------------------------------------- |
+| 0     | Preflight, read, this note                                                  | commits                                     |
+| 1     | Lane skeleton, shared-helper reuse, badging job, pins                       | check green, one push, draft PR, one CI run |
+| 2     | One capped discovery run: overlays, file route, viewer marker, render stats | HOLD H1                                     |
+| 3     | At most 2 counted CI attempts; owner runs 5 re-runs only on a flake         | HOLD H2 (flake only), verdict               |
+| 4     | Evidence, README, PR body, final report                                     | final report                                |
+
+Nothing from Phase 2 on starts until the owner says go after H1.
