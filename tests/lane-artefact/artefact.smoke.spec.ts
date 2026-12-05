@@ -13,7 +13,8 @@ import {
 } from "../../src/fixtures/artefact-pdf.js";
 import { classifyLogcat } from "../../src/mobile/artefact/logcat.js";
 import { checkRendered } from "../../src/mobile/artefact/render.js";
-import { AF, AF_HANDLERS, DOCUMENTS_UI } from "../../src/mobile/artefact/screens.js";
+import { AF, AF_HANDLERS, DOCUMENTS_UI, VIEWER_PAGE_COUNT, VIEWER_TITLE } from "../../src/mobile/artefact/screens.js";
+import { viewerMarkerShown } from "../../src/mobile/artefact/viewer.js";
 import { launchFresh } from "../../src/mobile/device.js";
 import { readAppIdentity } from "../../src/mobile/pins.js";
 import { waitReady } from "../../src/mobile/ready.js";
@@ -102,11 +103,12 @@ describe("P3-AF-SMOKE-001 Artefact opens a generated PDF from the file list", ()
           what: "app back in the foreground",
           timeoutMs: 30_000,
         });
-        // Both markers, never the absence of home nodes: they stay in the tree under the viewer.
+        // Both markers, the title above the page count; never the absence of home nodes (they stay in the tree under the
+        // viewer). One page-source read per poll, no single-element query that a home entry could make ambiguous.
         const shown = await waitReady(
           browser,
-          async () => (await browser.$(AF.pageCount).isDisplayed()) && (await browser.$(AF.title).isDisplayed()),
-          { what: "viewer marker (Page 1 of 1 and the file name)", timeoutMs: 30_000 },
+          async () => viewerMarkerShown(await browser.getPageSource(), VIEWER_TITLE, VIEWER_PAGE_COUNT),
+          { what: "viewer marker (Page 1 of 1 with the file name above it)", timeoutMs: 30_000 },
         );
         assert.equal(shown, true, "the viewer marker is not displayed");
         return "marker displayed";

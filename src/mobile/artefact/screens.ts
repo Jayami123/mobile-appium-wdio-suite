@@ -14,10 +14,15 @@ export const AF = {
   openFile: byText("Open file"),
   /** In DocumentsUI Recent, the item whose text is the file name (names in screens.json `picker-1`, run 47560611823). */
   fixture: byText(FIXTURE_NAME),
-  /** The viewer marker is BOTH of these TextViews (006-viewer-12s.xml). Neither is on the refusal screen. */
-  pageCount: byText("Page 1 of 1"),
-  title: byText(FIXTURE_NAME.replace(/\.pdf$/, "")),
 } as const;
+
+/**
+ * The viewer marker is BOTH texts, the title directly above the page count (006-viewer-12s.xml, run 47560611823).
+ * Neither is on the refusal screen. They are not selectors: the title text can also be a home entry under the viewer
+ * (run 47563998999), so the check is `viewerMarkerShown` in viewer.ts, which uses their geometry.
+ */
+export const VIEWER_TITLE = FIXTURE_NAME.replace(/\.pdf$/, "");
+export const VIEWER_PAGE_COUNT = "Page 1 of 1";
 
 /**
  * The system picker. Observed with `pm list packages` and as the foreground package after `Open file`
