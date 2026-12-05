@@ -28,11 +28,12 @@ void describe("parseSynapseSeed", () => {
 void describe("parseOpenTodoSeed", () => {
   void it("reads the base url and the owner", () => {
     const s = parseOpenTodoSeed(
-      { baseUrl: "http://127.0.0.1:8082", users: { owner: { email: "qa-owner@p3.test" } } },
+      { baseUrl: "http://127.0.0.1:8082", users: { owner: { email: "qa-owner@p3.test", name: "QA Owner" } } },
       { users: { owner: { password: "placeholder-value-2" } } },
     );
     assert.equal(s.baseUrl, "http://127.0.0.1:8082");
     assert.equal(s.ownerEmail, "qa-owner@p3.test");
+    assert.equal(s.ownerName, "QA Owner");
   });
 
   void it("fails closed on a missing owner", () => {

@@ -17,6 +17,8 @@ export interface SynapseSmokeSeed {
 export interface OpenTodoSmokeSeed {
   readonly baseUrl: string;
   readonly ownerEmail: string;
+  /** Display name; OpenTodo names the account button in its drawer with it. */
+  readonly ownerName: string;
   readonly ownerPassword: string;
 }
 
@@ -56,6 +58,7 @@ export function parseOpenTodoSeed(seed: unknown, secrets: unknown): OpenTodoSmok
   return {
     baseUrl: str(s["baseUrl"], "baseUrl"),
     ownerEmail: str(owner["email"], "users.owner.email"),
+    ownerName: str(owner["name"], "users.owner.name"),
     ownerPassword: str(ownerSecret["password"], "secrets users.owner.password"),
   };
 }
