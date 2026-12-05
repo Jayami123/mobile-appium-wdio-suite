@@ -3,7 +3,7 @@
 // reaches the app, the viewer marker, render statistics, whether an editor is reachable, whether thread stacks work.
 //
 // Budget (seconds) per question, so the whole suite stays under the 840 s command cap with session start:
-// env 45 + overlays 90 + home 120 + picker 75 + content 45 + quick-preview 45 + file 45 + editor 45 + stacks 45 + table 5 = 560.
+// env 45 + overlays 90 + home 20 + picker 150 + quick-preview 60 + editor 60 + stacks 45 + cleanup 15 = 485.
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
@@ -54,7 +54,6 @@ const handlers = run.watch([permissionDialog, welcomeSkip]);
 /** Screens seen so far, with render statistics, for the comparison table. */
 const stats = new Map<string, ScreenStats>();
 const screens = new Map<string, string[]>();
-let pickerUp = false;
 let viewerRoute: (() => Promise<void>) | undefined;
 
 const source = async (): Promise<string> =>
@@ -97,13 +96,72 @@ async function route(label: string, command: string): Promise<string> {
   await new Promise((resolve) => setTimeout(resolve, 6000));
   const names = await grab(label);
   const refused = names.some((n) => /won't open/i.test(n));
-  if (!refused && (await foreground()) === app.appPackage) {
-    viewerRoute ??= async () => {
-      await shell(command);
-      await new Promise((resolve) => setTimeout(resolve, 6000));
-    };
-  }
   return `am said: ${said.slice(0, 160)}; refusal text on screen: ${String(refused)}; names: ${names.slice(0, 12).join(" | ")}`;
+}
+
+/** Names on the refusal screen of run 47558585880 (dump run/010-route-content.xml). A marker must not be one of them. */
+const REFUSAL_NAMES = [
+  "Artefact mascot, hit a problem",
+  "This one won't open",
+  "Artefact can't open this file any more. Open it again from the app it's in, or with Open file.",
+  "Close",
+  "Quick Preview",
+];
+
+async function clickWhenShown(selector: string, what: string): Promise<void> {
+  await waitReady(browser, async () => browser.$(selector).isExisting(), { what: `${what} shown`, timeoutMs: 20_000 });
+  await browser.$(selector).click();
+}
+
+/**
+ * Home, Create, Open file, the system picker, the fixture by name. Dumps at every picker screen. Ends by grabbing the
+ * app screen twice (6 s and 12 s after the pick) so a slow render shows in the statistics.
+ */
+async function pickerFlow(): Promise<{ reached: boolean; note: string }> {
+  const steps: string[] = [];
+  await clickWhenShown(byDescription("Create"), "Create");
+  await clickWhenShown(byText("Open file"), "Open file");
+  await waitReady(browser, async () => (await foreground()) !== app.appPackage, {
+    what: "system picker in the foreground",
+    timeoutMs: 30_000,
+  });
+  steps.push(`picker package ${await foreground()}`);
+  let picked = false;
+  for (let i = 1; i <= 6 && !picked; i += 1) {
+    const names = await grab(`picker-${String(i)}`);
+    const fixture = browser.$(`android=new UiSelector().textContains("${FIXTURE_NAME.slice(0, 14)}")`);
+    if (await fixture.isExisting()) {
+      await fixture.click();
+      steps.push(`clicked the fixture on picker screen ${String(i)}`);
+      picked = true;
+    } else if (await browser.$(byText("Downloads")).isExisting()) {
+      await browser.$(byText("Downloads")).click();
+      steps.push("opened Downloads");
+    } else if (await browser.$(byDescription("Show roots")).isExisting()) {
+      await browser.$(byDescription("Show roots")).click();
+      steps.push("opened the roots drawer");
+    } else {
+      steps.push(`no way on; names: ${names.slice(0, 15).join(" | ")}`);
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+  if (!picked) return { reached: false, note: steps.join(", ") };
+  await waitReady(browser, async () => (await foreground()) === app.appPackage, {
+    what: "app back in the foreground",
+    timeoutMs: 30_000,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 6000));
+  const at6 = await grab("viewer-6s");
+  await new Promise((resolve) => setTimeout(resolve, 6000));
+  const at12 = await grab("viewer-12s");
+  const refused = at12.some((n) => /won't open/i.test(n));
+  const reached = !refused && (await foreground()) === app.appPackage && !at12.includes("Your Artefacts");
+  disc.facts["viewerOnlyNames"] = JSON.stringify(at12.filter((n) => !REFUSAL_NAMES.includes(n)));
+  return {
+    reached,
+    note: `${steps.join(", ")}; refusal text: ${String(refused)}; viewer reached: ${String(reached)}; names at 6 s: ${at6.slice(0, 20).join(" | ")}; names at 12 s: ${at12.slice(0, 20).join(" | ")}`,
+  };
 }
 
 describe("P3-AF discovery (temporary, uncounted, asserts nothing)", () => {
@@ -147,85 +205,23 @@ describe("P3-AF discovery (temporary, uncounted, asserts nothing)", () => {
       return `first screen: ${first.slice(0, 10).join(" | ")}; fired in order: ${fired.join(", ") || "none"}; settled on: ${last.slice(0, 10).join(" | ")}`;
     });
 
-    await disc.question("home", 120_000, async () => {
+    await disc.question("home", 20_000, async () => {
       const xml = await source();
-      const nodes = parseNodes(xml);
       disc.save(
         "home-nodes.json",
         JSON.stringify(
-          nodes.filter((n) => nodeName(n) !== "" || n.clickable),
+          parseNodes(xml).filter((n) => nodeName(n) !== "" || n.clickable),
           null,
           2,
         ),
       );
-      const wanted =
-        /open|file|browse|pick|import|add|new|recent|document|pdf|folder|\+|plus|create|scan|storage|device/i;
-      const named = nodes.filter((n) => nodeName(n) !== "" && selectorFor(n) !== undefined);
-      const seen = new Set<string>();
-      const candidates = [
-        ...named.filter((n) => wanted.test(nodeName(n))),
-        ...named.filter((n) => !wanted.test(nodeName(n))),
-      ].filter((n) => {
-        const name = nodeName(n);
-        if (seen.has(name)) return false;
-        seen.add(name);
-        return true;
-      });
-      const tried: string[] = [];
-      for (const node of candidates.slice(0, 6)) {
-        const name = nodeName(node);
-        try {
-          await browser.$(selectorFor(node) ?? "").click();
-        } catch {
-          tried.push(`${name}: click failed`);
-          continue;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 3000));
-        const pkg = await foreground();
-        const after = await grab(`home-tap-${String(tried.length + 1)}`);
-        tried.push(`${name} -> ${pkg}: ${after.slice(0, 8).join(" | ")}`);
-        if (pkg !== app.appPackage) {
-          pickerUp = true;
-          break;
-        }
-        await browser.back();
-        if ((await foreground()) !== app.appPackage) await restart();
-      }
-      return `home names: ${visibleNames(xml).join(" | ")}; tried: ${tried.join(" ;; ")}; picker up: ${String(pickerUp)}`;
+      return `home names: ${visibleNames(xml).join(" | ")}`;
     });
 
-    await disc.question("route-picker", 75_000, async () => {
-      if (!pickerUp) return "the system picker was not reached from the home screen";
-      const steps: string[] = [];
-      for (let i = 1; i <= 4; i += 1) {
-        const names = await grab(`picker-${String(i)}`);
-        const fixture = browser.$(`android=new UiSelector().textContains("${FIXTURE_NAME.slice(0, 14)}")`);
-        if (await fixture.isExisting()) {
-          await fixture.click();
-          steps.push("clicked the fixture");
-          break;
-        }
-        if (names.includes("Downloads") && (await browser.$(byText("Downloads")).isExisting())) {
-          await browser.$(byText("Downloads")).click();
-          steps.push("opened Downloads");
-        } else if (await browser.$(byDescription("Show roots")).isExisting()) {
-          await browser.$(byDescription("Show roots")).click();
-          steps.push("opened the roots drawer");
-        } else {
-          steps.push(`no way on; names: ${names.slice(0, 15).join(" | ")}`);
-          break;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-      }
-      await new Promise((resolve) => setTimeout(resolve, 5000));
-      const names = await grab("route-picker-result");
-      const refused = names.some((n) => /won't open/i.test(n));
-      if (!refused && (await foreground()) === app.appPackage) {
-        viewerRoute ??= async () => {
-          await restart();
-        };
-      }
-      return `${steps.join(", ")}; package ${await foreground()}; refusal text: ${String(refused)}`;
+    await disc.question("route-picker", 150_000, async () => {
+      const result = await pickerFlow();
+      if (result.reached) viewerRoute ??= async () => restart().then(async () => pickerFlow().then(() => undefined));
+      return result.note;
     });
 
     const uri = (): string => {
@@ -233,37 +229,35 @@ describe("P3-AF discovery (temporary, uncounted, asserts nothing)", () => {
       return id === undefined ? "" : `content://media/external/file/${id}`;
     };
 
-    await disc.question("route-content-intent", 45_000, async () => {
+    await disc.question("route-quick-preview", 60_000, async () => {
       const u = uri();
       if (u === "") return "no MediaStore row for the fixture, so no content:// URI";
-      return route(
-        "route-content",
-        `am start -W --grant-read-uri-permission -a android.intent.action.VIEW -d ${u} -t application/pdf -p ${app.appPackage}`,
-      );
+      const resolved = (
+        await shell(
+          `cmd package resolve-activity --brief -a android.intent.action.VIEW -d ${u} -t application/pdf ${app.appPackage}`,
+        )
+      ).trim();
+      disc.facts["resolveWithUri"] = resolved;
+      const component = /([\w.]+\/[\w.$]+)\s*$/m.exec(resolved)?.[1];
+      if (component === undefined) return `no component from resolve-activity: ${resolved.replace(/\s+/g, " ")}`;
+      const command = `am start -W --grant-read-uri-permission -n ${component} -a android.intent.action.VIEW -d ${u} -t application/pdf`;
+      const note = await route("route-quick-preview", command);
+      const names = screens.get("route-quick-preview") ?? [];
+      const reached =
+        (await foreground()) === app.appPackage &&
+        !names.some((n) => /won't open/i.test(n)) &&
+        !names.includes("Your Artefacts");
+      if (reached)
+        viewerRoute ??= async () => {
+          await shell(command);
+        };
+      return `resolved: ${resolved.replace(/\s+/g, " ")}; ${note}`;
     });
 
-    await disc.question("route-quick-preview", 45_000, async () => {
-      const u = uri();
-      const component = /([\w.]+\/[\w.$]+)/.exec(disc.facts["resolvePdf"] ?? "")?.[1];
-      if (u === "" || component === undefined)
-        return `no URI or no component from resolve-activity: ${disc.facts["resolvePdf"] ?? ""}`;
-      return route(
-        "route-quick-preview",
-        `am start -W --grant-read-uri-permission -n ${component} -a android.intent.action.VIEW -d ${u} -t application/pdf`,
-      );
-    });
-
-    await disc.question("route-file-scheme", 45_000, async () =>
-      route(
-        "route-file",
-        `am start -W -a android.intent.action.VIEW -d file://${FIXTURE_PATH} -t application/pdf -p ${app.appPackage}`,
-      ),
-    );
-
-    await disc.question("editor", 45_000, async () => {
-      if (viewerRoute === undefined)
-        return "no route reached a screen that is not the refusal, so no viewer to explore";
+    await disc.question("editor", 60_000, async () => {
+      if (viewerRoute === undefined) return "no route reached the viewer, so there is none to explore";
       await viewerRoute();
+      await new Promise((resolve) => setTimeout(resolve, 6000));
       const names = await grab("viewer-again");
       const wanted = /edit|annot|pen|draw|text|tools|more|menu/i;
       const node = parseNodes(await source()).find((n) => wanted.test(nodeName(n)) && selectorFor(n) !== undefined);
