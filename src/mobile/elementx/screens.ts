@@ -1,4 +1,5 @@
-import { permissionDialog, type InterruptHandler } from "../settle.js";
+import { waitReady } from "../ready.js";
+import { permissionDialog, settle, type InterruptHandler } from "../settle.js";
 import { tapOn, typeInto, type FlowStep, type TypeOptions } from "../typing.js";
 import type { SynapseSmokeSeed } from "../../fixtures/product-seed.js";
 
@@ -12,6 +13,8 @@ const byId = (id: string): string => `android=new UiSelector().resourceId("${id}
 export const EX = {
   signIn: byId("onboarding-sign_in"),
   server: byId("change_server-server"),
+  /** The server field's own clear control: run 47492949253, artifact p3-ex-smoke-47492949253, run/002 (.xml). */
+  serverClear: 'android=new UiSelector().description("Clear")',
   continue: byId("login-continue"),
   username: byId("login-email_username"),
   password: byId("login-password"),
@@ -83,6 +86,30 @@ export function signInSteps(
   });
   return [
     tap("sign-in-manually", EX.signIn, 60_000),
+    // The field starts prefilled, and a clear sent 0.4 s after the screen opened left the prefill in place (run
+    // 47492949253, failure capture). So: let the screen go quiet, clear with the field's button, confirm, then type.
+    {
+      name: "server-clear",
+      run: async () => {
+        await settle(browser, {
+          ...common,
+          what: "server screen",
+          target: EX.server,
+          quietMs: 8000,
+          timeoutMs: 60_000,
+        });
+        const prefill = await waitReady(browser, async () => browser.$(EX.server).getText(), {
+          what: "server field prefill",
+          timeoutMs: 15_000,
+        });
+        await tapOn(browser, EX.serverClear, { ...common, name: "server clear" });
+        await waitReady(browser, async () => (await browser.$(EX.server).getText()) !== prefill, {
+          what: "server field cleared",
+          timeoutMs: 15_000,
+        });
+        return "prefill cleared and confirmed";
+      },
+    },
     type("server", EX.server, seed.publicHttpsUrl),
     tap("server-continue", EX.continue),
     // Observed behaviour: `setValue` does not take on this field and `mobile: type` does (run 47489363149, artifact
