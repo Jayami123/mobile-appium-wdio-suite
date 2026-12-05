@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Not run in CI: Element X is blocked by PRODUCT BUG P3-EX-BUG-001 (docs/findings/P3-EX-BUG-001-element-x-main-thread-hang-after-login.md).
+# Not run for Element X in CI: blocked by PRODUCT BUG P3-EX-BUG-001 (docs/findings/P3-EX-BUG-001-element-x-main-thread-hang-after-login.md). The Bitwarden lane runs it through run-wdio.sh.
 # Element X diagnostics, capture only: it changes no timeout, wait or emulator setting. Runs inside the emulator step.
 # Usage: ex-diagnostics.sh facts <artifact dir>
 #        ex-diagnostics.sh logs <artifact dir> <run start, epoch seconds>
