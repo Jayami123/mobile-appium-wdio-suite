@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "P3 mobile test suite (Appium 3 + WebdriverIO 10) for Nextcloud Android and Joplin Android, built on qa-portfolio-harness.",
+  "description": "P3 mobile test suite (Appium 3 + WebdriverIO 10) for Element X Android and OpenTodo Android, built on qa-portfolio-harness.",
   "engines": {
     "node": ">=22.23.4 <23 || >=24.22.1 <25",
     "npm": ">=10"
@@ -12,6 +12,10 @@
   "scripts": {
     "harness:up": "node node_modules/qa-portfolio-harness/scripts/up.mjs nextcloud",
     "harness:down": "node node_modules/qa-portfolio-harness/scripts/down.mjs nextcloud",
+    "harness:up:synapse": "node node_modules/qa-portfolio-harness/scripts/up.mjs synapse",
+    "harness:down:synapse": "node node_modules/qa-portfolio-harness/scripts/down.mjs synapse",
+    "harness:up:opentodo": "node node_modules/qa-portfolio-harness/scripts/up.mjs opentodo",
+    "harness:down:opentodo": "node node_modules/qa-portfolio-harness/scripts/down.mjs opentodo",
     "apks:fetch": "node dist/scripts/fetch-apks.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint .",
@@ -20,16 +24,22 @@
     "build": "tsc -p tsconfig.json",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test && npm run build",
     "smoke": "node --test dist-test/tests/lane0-foundation/foundation.smoke.spec.js",
+    "smoke:elementx": "wdio run wdio.conf.ts --suite ex",
+    "smoke:opentodo": "wdio run wdio.conf.ts --suite ot",
     "scan:artifacts": "node dist/scripts/scan-artifacts.js artifacts"
   },
   "dependencies": {
-    "qa-portfolio-harness": "github:Jayami123/qa-portfolio-harness#v0.6.14"
+    "qa-portfolio-harness": "github:Jayami123/qa-portfolio-harness#v0.6.16"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "22.13.10",
     "@wdio/appium-service": "10.2.0",
     "@wdio/cli": "10.2.0",
+    "@wdio/globals": "10.2.0",
+    "@wdio/local-runner": "10.2.0",
+    "@wdio/mocha-framework": "10.2.0",
+    "@wdio/spec-reporter": "10.2.0",
     "appium": "3.9.1",
     "appium-uiautomator2-driver": "8.7.3",
     "eslint": "10.16.0",
@@ -40,6 +50,6 @@
     "webdriverio": "10.2.0"
   },
   "allowScripts": {
-    "github:Jayami123/qa-portfolio-harness#v0.6.14": true
+    "github:Jayami123/qa-portfolio-harness#v0.6.16": true
   }
 }

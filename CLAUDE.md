@@ -4,18 +4,19 @@ Rules for working in this repo. Written for the maintainer's workflow; the maint
 
 ## Scope
 
-- P3 mobile suite: Nextcloud Android and Joplin Android, Appium 3 + UiAutomator2 + WebdriverIO 10, on the Android emulator.
-- Backend: `qa-portfolio-harness` at tag `v0.6.14` (`github:Jayami123/qa-portfolio-harness#v0.6.14`). Nextcloud only. Never Outline, Penpot, Mattermost, LibreChat, OpenClaw, LiteLLM or Twenty.
+- P3 mobile suite: Element X Android and OpenTodo Android, Appium 3 + UiAutomator2 + WebdriverIO 10, on the Android emulator.
+- Backend: `qa-portfolio-harness` at tag `v0.6.16` (`github:Jayami123/qa-portfolio-harness#v0.6.16`). Synapse (HTTPS front on host port 8448 with the harness CA) and OpenTodo (`10.0.2.2:8082` from the emulator). Never Outline, Penpot, Mattermost, LibreChat, OpenClaw, LiteLLM or Twenty.
+- The earlier Nextcloud and Joplin foundation smoke stays as it is, with its own Nextcloud backend. No new work on it.
 - `P4_MAIL` and `P4_SECOND_IDENTITY` stay unset.
 
 ## Hard rules
 
-- Never edit `qa-portfolio-harness`, `Jayami123/nextcloud-android` or `Jayami123/joplin`. They are read-only references.
+- Never edit `qa-portfolio-harness`, an app under test, or a product fork (including `Jayami123/nextcloud-android` and `Jayami123/joplin`). They are read-only references.
 - Never repackage, re-sign or patch an APK. Test the official unmodified release APKs.
 - APKs are never committed. They are fetched by `npm run apks:fetch` and checked against `apps/pins.json` (size and SHA-256).
-- Start and stop Nextcloud only through the harness (`npm run harness:up` / `harness:down`). Never run `docker compose` by hand.
+- Start and stop backends only through the harness scripts: `npm run harness:up:synapse` / `harness:down:synapse`, `npm run harness:up:opentodo` / `harness:down:opentodo`, and `harness:up` / `harness:down` for the foundation smoke's Nextcloud. Never run `docker compose` by hand.
 - Selectors, Page Objects and specs come only from artifacts of real emulator runs. No guessed selector, package name, activity or URL scheme.
-- Probe-only specs and scripts never land on the Lane 0 PR. Probe code lives only on the never-merged probe branch.
+- Probe-only specs and scripts never land on the Lane 0 PR. Probe code lives only on the never-merged probe branch. One exception: during Phase 2 of the Element X and OpenTodo rebuild only, a temporary discovery job and its specs may sit on that PR. They must be removed before the PR is marked ready.
 - No blind retries, no silent skips. `expectedDefect()` only for a proven product bug with evidence; `namedSkip()` only for a documented environment gap.
 - Never print, log, commit or upload a password, app password or token. Mask values with `::add-mask::` before first use. Print variable names, never values.
 - Workflows trigger on `pull_request` and `push` to `main` only. No `workflow_dispatch`, no schedule. Pin third-party actions by full commit SHA with the version in a trailing comment.
@@ -32,7 +33,7 @@ Rules for working in this repo. Written for the maintainer's workflow; the maint
 ## Toolchain pins
 
 - Node 22.23.5 (`.nvmrc`, CI `setup-node`). Engines: `>=22.23.4 <23 || >=24.22.1 <25`.
-- `appium@3.9.1`, `appium-uiautomator2-driver@8.7.3`, `webdriverio@10.2.0`, `@wdio/cli@10.2.0`, `@wdio/appium-service@10.2.0`. Do not use driver 9 or 10 (they need Appium 4).
+- `appium@3.9.1`, `appium-uiautomator2-driver@8.7.3`, `webdriverio@10.2.0`, `@wdio/cli@10.2.0`, `@wdio/appium-service@10.2.0`, `@wdio/globals@10.2.0`, `@wdio/local-runner@10.2.0`, `@wdio/mocha-framework@10.2.0`, `@wdio/spec-reporter@10.2.0`. Do not use driver 9 or 10 (they need Appium 4).
 
 ## Checks
 

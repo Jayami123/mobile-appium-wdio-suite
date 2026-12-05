@@ -11,8 +11,13 @@ void describe("escapeInputText", () => {
     );
   });
 
+  void it("allows @ . : - _ / and sends a space as %s", () => {
+    assert.equal(escapeInputText("@qa-alice:p3.test"), "@qa-alice:p3.test");
+    assert.equal(escapeInputText("a_b/c d"), "a_b/c%sd");
+  });
+
   void it("refuses characters outside the safe set instead of guessing an escape", () => {
-    assert.throws(() => escapeInputText("has space"), /safe set/);
+    assert.throws(() => escapeInputText("100%"), /safe set/);
     assert.throws(() => escapeInputText("quote'd"), /safe set/);
   });
 });
