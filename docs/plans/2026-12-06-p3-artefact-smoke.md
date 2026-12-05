@@ -97,3 +97,13 @@ spike's reading. All four jobs of that run were green.
 - If the viewer is reached: freeze the route, a viewer marker the refusal screen does not have, the non-blank
   threshold and the logcat patterns, then HOLD at H1 again. If no route reaches it: ESCALATE E6 with the dumps.
 - The D1 commit `8579493` is approved; it changes only the Scope line and the one exception sentence.
+
+## Owner ruling for Phase 3 (6 Dec 2026)
+
+- Picker: wait for the DocumentsUI package to be the foreground package, not for page source; then tap the fixture by
+  exact text. The fixture in Recent is the frozen route; if absent the spec fails with "fixture not in DocumentsUI
+  Recent". No untested Downloads fallback (BACKLOG item added).
+- Viewer marker: both `Page 1 of 1` and `artefact-smoke-fixture`; never assert the absence of home nodes.
+- The permission deny handler is optional. The editor is out of scope. Threshold 0.005 accepted; the marker is the
+  oracle. The logcat patterns are checked against noise only.
+- Temporary badging and discovery jobs and code removed in this push (D12). Counted attempts: at most 2.
