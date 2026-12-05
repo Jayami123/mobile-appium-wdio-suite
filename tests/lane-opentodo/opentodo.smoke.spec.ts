@@ -2,13 +2,7 @@ import { strict as assert } from "node:assert";
 import { browser } from "@wdio/globals";
 import { emulatorUrl, readOpenTodoSeed } from "../../src/fixtures/product-seed.js";
 import { launchFresh } from "../../src/mobile/device.js";
-import {
-  connectSteps,
-  OT_HANDLERS,
-  settingsShown,
-  settingsSteps,
-  signInSteps,
-} from "../../src/mobile/opentodo/screens.js";
+import { connectSteps, OT, OT_HANDLERS, settingsSteps, signInSteps } from "../../src/mobile/opentodo/screens.js";
 import { readAppIdentity } from "../../src/mobile/pins.js";
 import { waitReady } from "../../src/mobile/ready.js";
 import { SmokeRun } from "../../src/mobile/smoke-run.js";
@@ -43,11 +37,11 @@ describe("P3-OT-SMOKE-001 OpenTodo sign-in reaches Settings", () => {
     for (const step of signInSteps(browser, seed, common)) await run.step(browser, step);
     for (const step of settingsSteps(browser, seed, common)) await run.step(browser, step);
 
-    const shown = await waitReady(browser, async () => settingsShown(browser), {
-      what: "Settings page",
+    const shown = await waitReady(browser, async () => browser.$(OT.settings).isDisplayed(), {
+      what: "Settings marker displayed",
       timeoutMs: 30_000,
     });
-    assert.equal(shown, true, "the Settings page is not showing");
+    assert.equal(shown, true, "the Settings screen marker is not displayed");
     run.log(`overlays closed, in order: ${run.fired.join(", ") || "none"}`);
   });
 });

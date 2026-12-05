@@ -26,14 +26,15 @@ export const OT = {
   firstTask: 'android=new UiSelector().className("android.app.Dialog").text("Add your first task")',
   close: button("Close"),
   /**
-   * Settings path, from the v1.11.0 source and one dump. The drawer's account button is named by the user
-   * (web/src/app/SidebarFooter.tsx:42 and :52; button seen in run 47489363149, opentodo/run/012-drawer-done.xml). Its
-   * menu holds "Settings" (SidebarFooter.tsx:61), and on a narrow screen the page it opens is headed "Settings"
-   * (web/src/app/SettingsView.tsx:133-136). "Sign out" is an item of that menu only (SidebarFooter.tsx:68).
+   * Settings path, from the v1.11.0 source and proven by run 47492949253 (artifact p3-ot-smoke-47492949253). The
+   * drawer's account button is named by the user (web/src/app/SidebarFooter.tsx:42 and :52). Its menu holds "Settings"
+   * (SidebarFooter.tsx:61), a MenuItem in opentodo/run/012-account-menu.xml. The page it opens is headed "Settings"
+   * (web/src/app/SettingsView.tsx:133-136).
    */
   account: (userName: string): string => button(userName),
-  settingsText: 'android=new UiSelector().text("Settings")',
-  accountMenuSignOut: 'android=new UiSelector().text("Sign out")',
+  settingsMenuItem: 'android=new UiSelector().className("android.view.MenuItem").text("Settings")',
+  /** The Settings screen marker, frozen: the page header, a TextView, in opentodo/run/013-settings.xml. */
+  settings: 'android=new UiSelector().className("android.widget.TextView").text("Settings")',
 } as const;
 
 const welcomeDialog: InterruptHandler = {
@@ -126,22 +127,10 @@ export function settingsSteps(browser: WebdriverIO.Browser, seed: OpenTodoSmokeS
     {
       name: "settings",
       run: async () => {
-        await tapOn(browser, OT.settingsText, { ...common, name: "settings menu item" });
-        await waitReady(browser, async () => settingsShown(browser), { what: "Settings page", timeoutMs: 30_000 });
-        await settle(browser, {
-          ...common,
-          what: "settings",
-          target: OT.settingsText,
-          quietMs: 3000,
-          timeoutMs: 30_000,
-        });
+        await tapOn(browser, OT.settingsMenuItem, { ...common, name: "settings menu item" });
+        await settle(browser, { ...common, what: "settings", target: OT.settings, quietMs: 3000, timeoutMs: 30_000 });
         return "Settings page shown";
       },
     },
   ];
-}
-
-/** The Settings page: the exact text "Settings" is there and the account menu, which holds the same word, is gone. */
-export async function settingsShown(browser: WebdriverIO.Browser): Promise<boolean> {
-  return (await browser.$(OT.settingsText).isExisting()) && !(await browser.$(OT.accountMenuSignOut).isExisting());
 }
