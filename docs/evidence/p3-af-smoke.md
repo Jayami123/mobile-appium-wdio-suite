@@ -6,15 +6,16 @@ their run; the excerpts below are what stays.
 
 ## Runs
 
-| Run         | Head      | Job             | Counted            | Verdict | Label           | Note                                                                                                                                  |
-| ----------- | --------- | --------------- | ------------------ | ------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| 47557726406 | `730e22f` | p3-af-badging   | no                 | green   | none            | APK identity read (below). All four jobs green.                                                                                       |
-| 47558585880 | `bcd2a96` | p3-af-discovery | no                 | green   | none            | Discovery. Reached the app; the viewer was **not** reached.                                                                           |
-| 47560611823 | `52b74bc` | p3-af-discovery | no                 | green   | none            | Second discovery (owner amendment). **Reached the viewer** by the picker route. Also confirmed the signer line fix in `identity.txt`. |
-| 47561628026 | `11f33e1` | p3-af-smoke     | **yes, attempt 1** | green   | none            | Spec passed in 15.3 s; emulator step 88 s. All four jobs green. Artifact `p3-af-smoke-47561628026`.                                   |
-| 47563998999 | `1a1b959` | p3-af-smoke     | **yes, attempt 2** | **red** | TEST BUG (race) | `StrictSelectorError`: the file-name marker selector matched 2 elements. Same code as attempt 1 (only docs differ).                   |
+| Run         | Head      | Job             | Counted            | Verdict | Label           | Note                                                                                                                                     |
+| ----------- | --------- | --------------- | ------------------ | ------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 47557726406 | `730e22f` | p3-af-badging   | no                 | green   | none            | APK identity read (below). All four jobs green.                                                                                          |
+| 47558585880 | `bcd2a96` | p3-af-discovery | no                 | green   | none            | Discovery. Reached the app; the viewer was **not** reached.                                                                              |
+| 47560611823 | `52b74bc` | p3-af-discovery | no                 | green   | none            | Second discovery (owner amendment). **Reached the viewer** by the picker route. Also confirmed the signer line fix in `identity.txt`.    |
+| 47561628026 | `11f33e1` | p3-af-smoke     | **yes, attempt 1** | green   | none            | Spec passed in 15.3 s; emulator step 88 s. All four jobs green. Artifact `p3-af-smoke-47561628026`.                                      |
+| 47563998999 | `1a1b959` | p3-af-smoke     | **yes, attempt 2** | **red** | TEST BUG (race) | `StrictSelectorError`: the file-name marker selector matched 2 elements. Same code as attempt 1 (only docs differ).                      |
+| 47565425471 | `3b3fd25` | p3-af-smoke     | **yes, attempt 3** | green   | none            | With the header-scoped viewer marker. Spec 20.5 s, emulator step 113 s, render 0.03004. History: the final head differs (see attempt 4). |
 
-Budget used: badging 1 of 1, discovery 2 of 2 (the second is the owner's amendment at H1), counted 2 so far (attempt 1 green, attempt 2 red) of 3 (the owner added one attempt at H2: attempt 3 is the push that carries the selector fix).
+Budget used: badging 1 of 1, discovery 2 of 2 (the second is the owner's amendment at H1), counted attempts: 1 green and 2 red and 3 green on earlier heads, then attempt 4 (owner amendment, the push that switches the artefact lane to `enableAdbRoot` from main). The pass claim counts only runs on the final head: attempt 4 plus the owner's re-runs; attempts 1 to 3 are history.
 
 ## Badging (run 47557726406, artifact `p3-af-badging-47557726406`)
 
@@ -188,3 +189,15 @@ resolved to 2 elements, expected 1` (`smoke.log`, thrown from the viewer marker 
 | text `Skip`                                               | first-run handler, also re-checked by later taps | 1 on the Welcome screen; 0 on home, the sheet and the viewer                                                           | unique                            |
 
 No change was needed beyond the viewer marker.
+
+## Attempt 3 (run 47565425471, artifact `p3-af-smoke-47565425471`): green
+
+After the viewer marker fix. `run/actions.log`: overlay `af-welcome-skip` once (4.3 s after launch), marker displayed,
+page region 0.03004, no crash or ANR and the process alive, fixture removed. Spec 20.5 s, emulator step 113 s.
+
+## Attempt 4: the `enableAdbRoot` switch (owner ruling)
+
+`main` gained `enableAdbRoot` in `src/mobile/device.ts` (PR #11). This head merges `origin/main`, makes `prepareDevice`
+call it for artefact, and deletes the lane's own `src/mobile/root.ts` and test, so only one retry exists. The result of
+the run on this head is not written here: it is read from the run itself. Margins above were measured on the earlier
+heads; the worst measured emulator step is now 113 s (attempt 3).

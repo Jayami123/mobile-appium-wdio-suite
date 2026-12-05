@@ -121,3 +121,10 @@ spike's reading. All four jobs of that run were green.
 
 `main` now has `enableAdbRoot` in `src/mobile/device.ts` (bounded retry, error text kept). The artefact lane's own
 helper (`src/mobile/root.ts`) is deleted and `prepareDevice` calls `enableAdbRoot` for artefact; no second retry exists.
+
+## Owner ruling after attempt 3 (6 Dec 2026)
+
+- Push the `enableAdbRoot` switch with the evidence rows. That push is **attempt 4** (owner amendment).
+- If attempt 4 is green: hold for the owner's five re-runs of that run. The pass claim counts only runs on the final head:
+  attempt 4 plus the re-runs. Attempts 1 to 3 stay in the evidence as history. The README row flips from pending only
+  after the re-runs, if they are 5 of 5 (void adb-root runs excluded, at most 7). If red: stop with label and evidence.
