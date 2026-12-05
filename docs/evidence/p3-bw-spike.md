@@ -114,4 +114,27 @@ Artifact `p3-bw-spike-47571220534`, folder `bitwarden/`.
 - **G4:** passed. Before redaction the master password occurs 3 times in `appium-server.log` and in no other of 43 files (`redaction-counts-before.txt`; two variable names, one value). Redaction changed 1 file; the scan
   found 0 hits in 43 files, twice (`run-wdio.sh` and the separate step). Canary: `plumbing.test.ts`, "G4 redaction and the scan canary". Harness down ran, and the guard found no harness containers left.
 - **G5:** passed. Phase A (PR #11) is merged, `adb root: ok on attempt 1 of 3`, no void run.
-- **G6:** not started. The owner runs 5 re-runs of `p3-bw-spike` on run 47571220534.
+
+## G6 stability: the owner's 5 re-runs of run 47571220534 (all attempts green)
+
+Re-runs are attempts 2 to 6 of the same run. Every attempt booted the emulator, started the spec, logged in, found the vault markers, found the token grant in the Vaultwarden log
+(`server side: 1 token grant line(s) in the window`), printed `1 passing`, redacted 1 file (`appium-server.log`, 3 occurrences before), scanned 43 files with 0 hits, and found no harness
+containers left. Numbers from the run and job logs.
+
+| Attempt | Kind    | Result  | Emulator step | Job time | Spec time |
+| ------: | ------- | ------- | ------------- | -------- | --------- |
+|       1 | counted | success | 1m37s         | 2m18s    | 23s       |
+|       2 | re-run  | success | 1m49s         | 2m36s    | 25.6s     |
+|       3 | re-run  | success | 1m45s         | 2m30s    | 23.9s     |
+|       4 | re-run  | success | 1m32s         | 2m17s    | 21.5s     |
+|       5 | re-run  | success | 1m45s         | 2m27s    | 24s       |
+|       6 | re-run  | success | 1m41s         | 2m20s    | 23.4s     |
+
+Run 47571836109 (head 655a388 plus the evidence commit, a docs push) also ran `p3-bw-spike` and was green (job 2m32s). It is not counted.
+
+- **G6: passed.** 5 of 5 re-runs green, plus the counted attempt. No failure, so no failure label, stack capture or void run applies; the `adb root` retry was never needed (the preparation succeeded each time).
+- **Failures:** none. No PRODUCT BUG (SUSPECTED) is raised: the main thread-blocking pattern of P3-EX-BUG-001 did not appear in any run. F5 (`runBlocking` in `SdkClientManagerImpl`) was never exercised as a hang.
+- **Label for the lane: stable.** For this scope only: seeded login on a fresh install to an empty vault, against Vaultwarden 1.37.5 over https.
+- **What the evidence does not show:** vault items (none created, so decryption of a real item on Android is untested); a second launch without clearing data (unlock instead of login); 2FA, organisations, autofill, passkeys, push; a larger vault (F7 lists search ANRs at thousands of entries);
+  runs on another emulator image or a physical device; the user agent on the server side; a screenshot of any screen (FLAG_SECURE, accepted); the same behaviour on another Bitwarden release.
+- **Proposed next step (not applied):** promote the lane to a smoke with the owner's id (default `P3-BW-SMOKE-001`) and add one gate: create one login item, lock, and unlock, so decryption on Android is shown. The id enters the README pass table only after the owner confirms it.
