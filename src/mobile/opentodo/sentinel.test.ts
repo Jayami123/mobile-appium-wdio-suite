@@ -25,9 +25,15 @@ void describe("CaseCleanup", () => {
   void it("runs last in first out and throws a labelled error naming what failed", async () => {
     const order: string[] = [];
     const c = new CaseCleanup("P3-OT-X-001");
-    c.add("first", async () => void order.push("first"));
+    c.add("first", () => {
+      order.push("first");
+      return Promise.resolve();
+    });
     c.add("boom", () => Promise.reject(new Error("secret-ish detail")));
-    c.add("third", async () => void order.push("third"));
+    c.add("third", () => {
+      order.push("third");
+      return Promise.resolve();
+    });
     await assert.rejects(c.run(), (e: unknown) => {
       return e instanceof CleanupError && e.message === "CLEANUP FAILED: P3-OT-X-001, boom";
     });
@@ -72,7 +78,10 @@ void describe("sweep and leak check", () => {
   void it("the leak check lists only QA-owned leftovers and fails when the list cannot be read", async () => {
     const client = new OtRest({ baseUrl: "http://x", fetch: server(tasks).fetch }).asToken("t");
     assert.deepEqual(await leakedTasks(client, "9"), ["p3ot-9-a-1"]);
-    const down = new OtRest({ baseUrl: "http://x", fetch: () => Promise.resolve(new Response("", { status: 500 })) }).asToken("t");
+    const down = new OtRest({
+      baseUrl: "http://x",
+      fetch: () => Promise.resolve(new Response("", { status: 500 })),
+    }).asToken("t");
     await assert.rejects(leakedTasks(down, "9"), /CLEANUP FAILED: leak check/);
   });
 });

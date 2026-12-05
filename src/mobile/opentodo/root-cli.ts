@@ -6,7 +6,9 @@ import { shell } from "../../oracles/adb.js";
  * Appium session starts (adb root restarts adbd and kills a running UiAutomator2 server). Exit 0 on root, 3 when root
  * failed after its tries: the attempt is then void (not a pass and not a fail). The text holds adb output only.
  */
-const log = (line: string): void => console.log(`ot-root: ${line}`);
+const log = (line: string): void => {
+  console.log(`ot-root: ${line}`);
+};
 
 try {
   await enableAdbRoot(log);

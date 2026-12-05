@@ -18,10 +18,12 @@ void describe("parsers", () => {
 });
 
 void describe("scanDataDir", () => {
-  const exec = (hit: boolean, readable = true) => async (command: string): Promise<string> => {
-    if (command.startsWith("find")) return readable ? `${DIR}/a\n${DIR}/b\n` : "";
-    return hit ? `${DIR}/a:2\n${DIR}/b:0\n` : `${DIR}/a:0\n${DIR}/b:0\n`;
-  };
+  const exec =
+    (hit: boolean, readable = true) =>
+    (command: string): Promise<string> => {
+      if (command.startsWith("find")) return Promise.resolve(readable ? `${DIR}/a\n${DIR}/b\n` : "");
+      return Promise.resolve(hit ? `${DIR}/a:2\n${DIR}/b:0\n` : `${DIR}/a:0\n${DIR}/b:0\n`);
+    };
 
   void it("finds a hit by file and sentinel and never returns contents", async () => {
     const scan = await scanDataDir(DIR, [S], exec(true));

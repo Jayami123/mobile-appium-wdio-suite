@@ -38,7 +38,13 @@ export class OtRest {
     this.timeoutMs = options.timeoutMs ?? 20_000;
   }
 
-  async request(method: string, path: string, auth?: Auth, body?: unknown, headers?: Record<string, string>): Promise<OtResponse & { setCookies: string[] }> {
+  async request(
+    method: string,
+    path: string,
+    auth?: Auth,
+    body?: unknown,
+    headers?: Record<string, string>,
+  ): Promise<OtResponse & { setCookies: string[] }> {
     const h: Record<string, string> = { ...(headers ?? {}) };
     if (body !== undefined) h["content-type"] = "application/json";
     if (auth?.kind === "bearer") h["authorization"] = `Bearer ${auth.token}`;
@@ -63,7 +69,11 @@ export class OtRest {
 
   /** `GET /api/v1/auth/status` (api.md route table). Public; with a cookie it tells whether that session is signed in. */
   async authStatus(cookiePair?: string): Promise<OtResponse> {
-    const { status, body } = await this.request("GET", "/api/v1/auth/status", cookiePair ? { kind: "cookie", pair: cookiePair } : undefined);
+    const { status, body } = await this.request(
+      "GET",
+      "/api/v1/auth/status",
+      cookiePair ? { kind: "cookie", pair: cookiePair } : undefined,
+    );
     return { status, body };
   }
 
@@ -94,7 +104,12 @@ export class OtTokenClient {
     protected readonly auth: Auth,
   ) {}
 
-  protected async call(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<OtResponse> {
+  protected async call(
+    method: string,
+    path: string,
+    body?: unknown,
+    headers?: Record<string, string>,
+  ): Promise<OtResponse> {
     const { status, body: parsed } = await this.rest.request(method, path, this.auth, body, headers);
     return { status, body: parsed };
   }
@@ -109,7 +124,12 @@ export class OtTokenClient {
   }
   /** `POST /api/v1/tasks` with an optional `Idempotency-Key` (api.md "Idempotency keys"). */
   createTask(fields: Record<string, unknown>, idempotencyKey?: string): Promise<OtResponse> {
-    return this.call("POST", "/api/v1/tasks", fields, idempotencyKey === undefined ? undefined : { "idempotency-key": idempotencyKey });
+    return this.call(
+      "POST",
+      "/api/v1/tasks",
+      fields,
+      idempotencyKey === undefined ? undefined : { "idempotency-key": idempotencyKey },
+    );
   }
   /** `PATCH /api/v1/tasks/{id}` (openapi.json). */
   updateTask(id: string, fields: Record<string, unknown>): Promise<OtResponse> {
@@ -143,7 +163,11 @@ export class OtTokenClient {
   }
   /** `PATCH /api/v1/projects/{id}/members/{userId}` `{role}`. */
   setMemberRole(projectId: string, userId: string, role: string): Promise<OtResponse> {
-    return this.call("PATCH", `/api/v1/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}`, { role });
+    return this.call(
+      "PATCH",
+      `/api/v1/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}`,
+      { role },
+    );
   }
   /** `POST /api/v1/projects/{id}/public-links` `{rights, name, layout}`: 201 with the link shown once (openapi.json). */
   createPublicLink(projectId: string, fields: { rights: string; name: string; layout: string }): Promise<OtResponse> {
@@ -151,7 +175,10 @@ export class OtTokenClient {
   }
   /** `DELETE /api/v1/projects/{id}/public-links/{linkId}`. */
   revokePublicLink(projectId: string, linkId: string): Promise<OtResponse> {
-    return this.call("DELETE", `/api/v1/projects/${encodeURIComponent(projectId)}/public-links/${encodeURIComponent(linkId)}`);
+    return this.call(
+      "DELETE",
+      `/api/v1/projects/${encodeURIComponent(projectId)}/public-links/${encodeURIComponent(linkId)}`,
+    );
   }
   /** `GET /api/v1/projects/{id}/public-links`: active links. */
   listPublicLinks(projectId: string): Promise<OtResponse> {

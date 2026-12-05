@@ -1,4 +1,10 @@
-import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import {
+  createServer,
+  request as httpRequest,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from "node:http";
 import type { Socket } from "node:net";
 
 /**
@@ -104,7 +110,9 @@ export class FaultProxy {
   }
 
   async start(): Promise<number> {
-    const server = createServer((req, res) => this.handle(req, res));
+    const server = createServer((req, res) => {
+      this.handle(req, res);
+    });
     server.on("connection", (socket) => {
       this.sockets.add(socket);
       socket.on("close", () => this.sockets.delete(socket));
@@ -112,7 +120,9 @@ export class FaultProxy {
     this.server = server;
     await new Promise<void>((resolve, reject) => {
       server.once("error", reject);
-      server.listen(this.options.port ?? 0, this.options.host ?? "127.0.0.1", () => resolve());
+      server.listen(this.options.port ?? 0, this.options.host ?? "127.0.0.1", () => {
+        resolve();
+      });
     });
     const address = server.address();
     if (address === null || typeof address === "string") throw new Error("fault proxy: no port");
@@ -125,10 +135,19 @@ export class FaultProxy {
     const server = this.server;
     this.server = undefined;
     if (server === undefined) return;
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) =>
+      server.close(() => {
+        resolve();
+      }),
+    );
   }
 
-  private log(req: IncomingMessage, status: ProxyEntry["status"], action: ProxyEntry["action"], started: number): number {
+  private log(
+    req: IncomingMessage,
+    status: ProxyEntry["status"],
+    action: ProxyEntry["action"],
+    started: number,
+  ): number {
     const url = new URL(req.url ?? "/", "http://proxy");
     this.entries.push({
       method: req.method ?? "GET",
@@ -183,7 +202,13 @@ export class FaultProxy {
     this.forward(req, res, started, "pass");
   }
 
-  private forward(req: IncomingMessage, res: ServerResponse, started: number, action: "pass" | "hold", entry?: number): void {
+  private forward(
+    req: IncomingMessage,
+    res: ServerResponse,
+    started: number,
+    action: "pass" | "hold",
+    entry?: number,
+  ): void {
     const target = this.options.target;
     const upstream = httpRequest(
       {

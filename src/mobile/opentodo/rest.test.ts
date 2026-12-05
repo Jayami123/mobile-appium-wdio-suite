@@ -9,6 +9,12 @@ interface Seen {
   body?: string;
 }
 
+function seenAt(seen: Seen[], index: number): Seen {
+  const value = seen[index];
+  assert.ok(value);
+  return value;
+}
+
 function fake(reply: (seen: Seen) => Response): { fetch: Fetch; seen: Seen[] } {
   const seen: Seen[] = [];
   return {
@@ -33,8 +39,8 @@ void describe("OtRest", () => {
     const r = await rest.asToken("tok").listTasks();
     assert.equal(r.status, 200);
     assert.deepEqual(taskTitles(r.body), ["a"]);
-    assert.equal(f.seen[0]?.headers["authorization"], "Bearer tok");
-    assert.equal(f.seen[0]?.url, "http://x/api/v1/tasks");
+    assert.equal(seenAt(f.seen, 0).headers["authorization"], "Bearer tok");
+    assert.equal(seenAt(f.seen, 0).url, "http://x/api/v1/tasks");
   });
 
   void it("creates with an idempotency key header", async () => {
@@ -42,8 +48,8 @@ void describe("OtRest", () => {
     const rest = new OtRest({ baseUrl: "http://x", fetch: f.fetch });
     const r = await rest.asToken("t").createTask({ title: "p3ot-1-a" }, "key-1");
     assert.equal(r.status, 201);
-    assert.equal(f.seen[0]?.headers["idempotency-key"], "key-1");
-    assert.equal(f.seen[0]?.body, '{"title":"p3ot-1-a"}');
+    assert.equal(seenAt(f.seen, 0).headers["idempotency-key"], "key-1");
+    assert.equal(seenAt(f.seen, 0).body, '{"title":"p3ot-1-a"}');
   });
 
   void it("a public read carries no credential", async () => {
@@ -51,21 +57,24 @@ void describe("OtRest", () => {
     const rest = new OtRest({ baseUrl: "http://x", fetch: f.fetch });
     const r = await rest.publicList("abc/def");
     assert.equal(r.status, 404);
-    assert.equal(f.seen[0]?.url, "http://x/api/v1/public/abc%2Fdef");
-    assert.deepEqual(f.seen[0]?.headers, {});
+    assert.equal(seenAt(f.seen, 0).url, "http://x/api/v1/public/abc%2Fdef");
+    assert.deepEqual(seenAt(f.seen, 0).headers, {});
   });
 
   void it("logs in, keeps the cookie inside the session and refuses a failed login without printing anything", async () => {
     const f = fake((s) =>
       s.url.endsWith("/auth/login")
-        ? new Response("{}", { status: 200, headers: { "set-cookie": "opentodo_session=abcdef123456; Path=/; HttpOnly" } })
+        ? new Response("{}", {
+            status: 200,
+            headers: { "set-cookie": "opentodo_session=abcdef123456; Path=/; HttpOnly" },
+          })
         : new Response(null, { status: 204 }),
     );
     const rest = new OtRest({ baseUrl: "http://x", fetch: f.fetch });
     const session = await rest.login("a@b", "pw");
     const out = await session.signOutEverywhere();
     assert.equal(out.status, 204);
-    assert.equal(f.seen[1]?.headers["cookie"], "opentodo_session=abcdef123456");
+    assert.equal(seenAt(f.seen, 1).headers["cookie"], "opentodo_session=abcdef123456");
     const bad = fake(() => new Response("{}", { status: 401 }));
     await assert.rejects(
       new OtRest({ baseUrl: "http://x", fetch: bad.fetch }).login("a@b", "pw"),
@@ -82,7 +91,7 @@ void describe("OtRest", () => {
     const session = await new OtRest({ baseUrl: "http://x", fetch: f.fetch }).login("a@b", "old");
     await session.changePassword("new");
     await session.reauth();
-    assert.equal(f.seen.at(-1)?.body, '{"password":"new"}');
+    assert.equal(seenAt(f.seen, f.seen.length - 1).body, '{"password":"new"}');
   });
 });
 
@@ -97,6 +106,14 @@ void describe("parsers", () => {
     assert.deepEqual(taskTitles(undefined), []);
     assert.deepEqual(taskTitles({ tasks: "no" }), []);
     assert.deepEqual(taskTitles({ tasks: [{ title: 3 }, { title: "ok" }] }), ["ok"]);
-    assert.deepEqual(taskRefs({ tasks: [{ id: "1", title: "t" }, { id: 2, title: "u" }] }), [{ id: "1", title: "t" }]);
+    assert.deepEqual(
+      taskRefs({
+        tasks: [
+          { id: "1", title: "t" },
+          { id: 2, title: "u" },
+        ],
+      }),
+      [{ id: "1", title: "t" }],
+    );
   });
 });

@@ -15,7 +15,11 @@ before(async () => {
     res.writeHead(200, { "content-type": "text/plain", "x-seen-origin": req.headers["origin"] ?? "none" });
     res.end("ok");
   });
-  await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", () => resolve()));
+  await new Promise<void>((resolve) =>
+    upstream.listen(0, "127.0.0.1", () => {
+      resolve();
+    }),
+  );
   upstreamPort = (upstream.address() as { port: number }).port;
   proxy = new FaultProxy({ target: new URL(`http://127.0.0.1:${String(upstreamPort)}`), holdLimitMs: 300 });
   base = `http://127.0.0.1:${String(await proxy.start())}`;
@@ -23,7 +27,11 @@ before(async () => {
 
 after(async () => {
   await proxy.stop();
-  await new Promise<void>((resolve) => upstream.close(() => resolve()));
+  await new Promise<void>((resolve) =>
+    upstream.close(() => {
+      resolve();
+    }),
+  );
 });
 
 void describe("FaultProxy", () => {
@@ -33,10 +41,11 @@ void describe("FaultProxy", () => {
     assert.equal(r.status, 200);
     assert.equal(r.headers.get("x-seen-origin"), "http://10.0.2.2:18082");
     const e = proxy.entries.at(-1);
-    assert.equal(e?.path, "/api/v1/auth/status");
-    assert.equal(e?.hasQuery, true);
-    assert.equal(e?.status, 200);
-    assert.equal(e?.action, "pass");
+    assert.ok(e);
+    assert.equal(e.path, "/api/v1/auth/status");
+    assert.equal(e.hasQuery, true);
+    assert.equal(e.status, 200);
+    assert.equal(e.action, "pass");
     assert.equal(JSON.stringify(e).includes("secret"), false);
   });
 

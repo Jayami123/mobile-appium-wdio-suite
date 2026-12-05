@@ -7,7 +7,7 @@ import { waitForeground } from "../../../src/mobile/opentodo/foreground.js";
 import { OtRest, taskRefs } from "../../../src/mobile/opentodo/rest.js";
 import { runPrefix } from "../../../src/mobile/opentodo/sentinel.js";
 import { readOtSeed, smokeSeedFor } from "../../../src/mobile/opentodo/seed.js";
-import { connectSteps, OT, OT_HANDLERS, settingsSteps, signInSteps } from "../../../src/mobile/opentodo/screens.js";
+import { connectSteps, OT_HANDLERS, settingsSteps, signInSteps } from "../../../src/mobile/opentodo/screens.js";
 import { readAppIdentity } from "../../../src/mobile/pins.js";
 import { waitReady } from "../../../src/mobile/ready.js";
 import { SmokeRun } from "../../../src/mobile/smoke-run.js";
@@ -20,16 +20,17 @@ import { tapOn } from "../../../src/mobile/typing.js";
  * Logged: statuses, field NAMES, file NAMES, counts and timings. Never a body, a header, a cookie or a credential.
  */
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-const first = (error: unknown): string => (error instanceof Error ? (error.message.split(/\r?\n/)[0] ?? "") : "unknown");
+const first = (error: unknown): string =>
+  error instanceof Error ? (error.message.split(/\r?\n/)[0] ?? "") : "unknown";
 const names = (body: unknown): string =>
-  typeof body === "object" && body !== null ? Object.keys(body as Record<string, unknown>).join(",") : typeof body;
+  typeof body === "object" && body !== null ? Object.keys(body).join(",") : typeof body;
 const DATA = "/data/data/app.opentodo";
 
 describe("P3-OT lane 1 discovery (records, never asserts)", () => {
   it("walks every lane 1 flow", async () => {
     const run = new SmokeRun("opentodo");
     const t0 = Date.now();
-    const probe = async (name: string, fn: () => Promise<string | void>): Promise<void> => {
+    const probe = async (name: string, fn: () => Promise<string | undefined>): Promise<void> => {
       run.log(`probe: ${name}`);
       const started = Date.now();
       try {
@@ -56,7 +57,9 @@ describe("P3-OT lane 1 discovery (records, never asserts)", () => {
     const owner = direct.asToken(seed.users.owner.apiToken);
     const proxy = new FaultProxy({ target: new URL(seed.baseUrl), port: OT_PROXY_PORT });
     await proxy.start();
-    run.log(`proxy listening on 127.0.0.1:${String(OT_PROXY_PORT)}; server publicUrl ${seed.publicUrl}; baseUrl ${seed.baseUrl}`);
+    run.log(
+      `proxy listening on 127.0.0.1:${String(OT_PROXY_PORT)}; server publicUrl ${seed.publicUrl}; baseUrl ${seed.baseUrl}`,
+    );
     const made: { tasks: string[]; projects: string[] } = { tasks: [], projects: [] };
     let projectId = "";
 
@@ -67,16 +70,23 @@ describe("P3-OT lane 1 discovery (records, never asserts)", () => {
     });
     await probe("rest-seed-data", async () => {
       const task = await owner.createTask({ title: `${prefix}-1` });
-      const id = (task.body as { id?: string; task?: { id?: string } } | undefined)?.id ?? (task.body as { task?: { id?: string } } | undefined)?.task?.id;
+      const id =
+        (task.body as { id?: string; task?: { id?: string } } | undefined)?.id ??
+        (task.body as { task?: { id?: string } } | undefined)?.task?.id;
       if (typeof id === "string") made.tasks.push(id);
       const links = await owner.createTask({
         title: `${prefix}-links`,
-        description: "javascript:void(1) file:///etc/hosts intent://x#Intent;scheme=http;end data:text/plain,hi opentodo://sso?code=a&state=b",
+        description:
+          "javascript:void(1) file:///etc/hosts intent://x#Intent;scheme=http;end data:text/plain,hi opentodo://sso?code=a&state=b",
       });
-      const lid = (links.body as { id?: string; task?: { id?: string } } | undefined)?.id ?? (links.body as { task?: { id?: string } } | undefined)?.task?.id;
+      const lid =
+        (links.body as { id?: string; task?: { id?: string } } | undefined)?.id ??
+        (links.body as { task?: { id?: string } } | undefined)?.task?.id;
       if (typeof lid === "string") made.tasks.push(lid);
       const project = await owner.createProject({ name: `${prefix}-proj`, color: "#336699" });
-      const pid = (project.body as { id?: string; project?: { id?: string } } | undefined)?.id ?? (project.body as { project?: { id?: string } } | undefined)?.project?.id;
+      const pid =
+        (project.body as { id?: string; project?: { id?: string } } | undefined)?.id ??
+        (project.body as { project?: { id?: string } } | undefined)?.project?.id;
       if (typeof pid === "string") {
         projectId = pid;
         made.projects.push(pid);
@@ -130,15 +140,22 @@ describe("P3-OT lane 1 discovery (records, never asserts)", () => {
     await probe("seeded-task-marker", async () => {
       const sel = `android=new UiSelector().textContains("${prefix}-1")`;
       const started = Date.now();
-      await waitReady(browser, async () => browser.$(sel).isExisting(), { what: "seeded task on screen", timeoutMs: 30_000 });
+      await waitReady(browser, async () => browser.$(sel).isExisting(), {
+        what: "seeded task on screen",
+        timeoutMs: 30_000,
+      });
       return `seeded title visible after ${String(Date.now() - started)} ms`;
     });
     await probe("data-directory-listing", async () => {
       const all = (await shell(`find ${DATA} -type f 2>/dev/null`)).split(/\r?\n/).filter((l) => l.startsWith(DATA));
       run.log(`data files: ${String(all.length)}`);
       for (const f of all.slice(0, 200)) run.log(`  file ${f.slice(DATA.length + 1)}`);
-      const cookieHolders = (await shell(`grep -rl opentodo_session ${DATA} 2>/dev/null`)).split(/\r?\n/).filter((l) => l !== "");
-      const sentinelHolders = (await shell(`grep -rl ${prefix}-1 ${DATA} 2>/dev/null`)).split(/\r?\n/).filter((l) => l !== "");
+      const cookieHolders = (await shell(`grep -rl opentodo_session ${DATA} 2>/dev/null`))
+        .split(/\r?\n/)
+        .filter((l) => l !== "");
+      const sentinelHolders = (await shell(`grep -rl ${prefix}-1 ${DATA} 2>/dev/null`))
+        .split(/\r?\n/)
+        .filter((l) => l !== "");
       const sqlite = (await shell("which sqlite3 2>/dev/null || echo none")).trim();
       return `files holding the cookie name: [${cookieHolders.map((f) => f.slice(DATA.length + 1)).join(", ")}]; files holding the seeded title: [${sentinelHolders.map((f) => f.slice(DATA.length + 1)).join(", ")}]; sqlite3: ${sqlite}`;
     });
@@ -165,7 +182,9 @@ describe("P3-OT lane 1 discovery (records, never asserts)", () => {
 
     await probe("link-001-forged-sso", async () => {
       const from = proxy.entries.length;
-      await shell('am start -a android.intent.action.VIEW -d "opentodo://sso?code=forgedcode&state=forgedstate" app.opentodo');
+      await shell(
+        'am start -a android.intent.action.VIEW -d "opentodo://sso?code=forgedcode&state=forgedstate" app.opentodo',
+      );
       await sleep(10_000);
       await run.snapshot(browser, "after-forged-sso");
       proxyLog(proxy, from, "after the forged opentodo://sso link");
@@ -173,17 +192,25 @@ describe("P3-OT lane 1 discovery (records, never asserts)", () => {
     });
 
     await probe("task-add-ui", async () => {
-      await tapOn(browser, 'android=new UiSelector().className("android.widget.Button").text("Add task")', { ...common, name: "add-task" });
+      await tapOn(browser, 'android=new UiSelector().className("android.widget.Button").text("Add task")', {
+        ...common,
+        name: "add-task",
+      });
       await sleep(3000);
       await run.snapshot(browser, "add-task-open");
       await shell("input keyevent 4");
       await sleep(1500);
       await run.snapshot(browser, "after-back-from-add-task");
+      return "dumped";
     });
     await probe("note-with-links-ui", async () => {
-      await tapOn(browser, `android=new UiSelector().textContains("${prefix}-links")`, { ...common, name: "open-links-task" });
+      await tapOn(browser, `android=new UiSelector().textContains("${prefix}-links")`, {
+        ...common,
+        name: "open-links-task",
+      });
       await sleep(3000);
       await run.snapshot(browser, "links-task-open");
+      return "dumped";
     });
     await probe("offline-block", async () => {
       proxy.setMode("block");
@@ -216,7 +243,9 @@ describe("P3-OT lane 1 discovery (records, never asserts)", () => {
       run.log(`sign-out-everywhere: ${String(out.status)}`);
       for (const secs of [15, 30, 45]) {
         await sleep(15_000);
-        run.log(`after ${String(secs)} s: focus ${(await shell("dumpsys window windows | grep mCurrentFocus")).trim().slice(0, 100)}`);
+        run.log(
+          `after ${String(secs)} s: focus ${(await shell("dumpsys window windows | grep mCurrentFocus")).trim().slice(0, 100)}`,
+        );
       }
       await run.snapshot(browser, "after-sign-out-everywhere");
       proxyLog(proxy, from, "after sign-out-everywhere");
