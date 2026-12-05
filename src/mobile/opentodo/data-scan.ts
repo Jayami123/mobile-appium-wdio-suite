@@ -74,6 +74,14 @@ export function sentinelPresent(scan: DataScan, sentinel: string): boolean {
   return scan.readable && scan.hits.some((h) => h.sentinel === sentinel);
 }
 
+/** Relative names of the files that hold the sentinel (names only, never contents). */
+export function holderNames(scan: DataScan, sentinel: string, dir: string): string[] {
+  return scan.hits
+    .filter((h) => h.sentinel === sentinel)
+    .map((h) => h.file.slice(dir.length + 1))
+    .sort();
+}
+
 /** Names of the files in a scan, for the evidence file (names only). */
 export function fileNames(scan: DataScan, dir: string): string[] {
   return scan.files.map((f) => f.slice(dir.length + 1)).sort();

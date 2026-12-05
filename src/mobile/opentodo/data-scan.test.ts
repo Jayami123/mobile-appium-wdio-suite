@@ -1,6 +1,14 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { fileNames, parseCounts, parseFileList, scanDataDir, sentinelAbsent, sentinelPresent } from "./data-scan.js";
+import {
+  fileNames,
+  holderNames,
+  parseCounts,
+  parseFileList,
+  scanDataDir,
+  sentinelAbsent,
+  sentinelPresent,
+} from "./data-scan.js";
 
 const DIR = "/data/data/app.opentodo";
 const S = "p3ot-12345-sess001";
@@ -31,6 +39,12 @@ void describe("scanDataDir", () => {
     assert.equal(sentinelPresent(scan, S), true);
     assert.equal(sentinelAbsent(scan), false);
     assert.deepEqual(fileNames(scan, DIR), ["a", "b"]);
+  });
+
+  void it("names the files that hold a sentinel, relative to the directory", async () => {
+    const scan = await scanDataDir(DIR, [S], exec(true));
+    assert.deepEqual(holderNames(scan, S, DIR), ["a"]);
+    assert.deepEqual(holderNames(scan, "p3ot-other-1", DIR), []);
   });
 
   void it("absent only when the directory was read and nothing hit", async () => {
