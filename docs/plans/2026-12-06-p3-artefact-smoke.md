@@ -86,3 +86,14 @@ spike's reading. All four jobs of that run were green.
   `92fa506003c3e83b933cea5dec33cdae9d4f4beb27bcadf48a15fd0e487401e9`. Not a debug certificate. (The summary lines in
   `identity.txt` missed the signer digest because the script matched `Signer #1`; the raw `apksigner.txt` has it. The
   script is temporary and is removed with the discovery code.)
+
+## Owner ruling at H1 (6 Dec 2026)
+
+- Budget amendment: one extra uncounted discovery run, no third. Discovery runs used after it: 2 (the first is run
+  47558585880, which did not tap `Open file`).
+- The extra run takes, in order: (a) the system picker route, Home, `Create`, `Open file`, DocumentsUI, `/sdcard/Download`,
+  the fixture by exact name; (b) Quick Preview with a `content://` data URI and the PDF mime type given to
+  `resolve-activity`. The content-intent and `file://` results stand and are not repeated.
+- If the viewer is reached: freeze the route, a viewer marker the refusal screen does not have, the non-blank
+  threshold and the logcat patterns, then HOLD at H1 again. If no route reaches it: ESCALATE E6 with the dumps.
+- The D1 commit `8579493` is approved; it changes only the Scope line and the one exception sentence.
