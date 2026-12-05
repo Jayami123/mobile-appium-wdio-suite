@@ -1,6 +1,6 @@
 # P3 spike v2: live emulator probe for OpenTodo, Artefact and Element X
 
-Status: **last run done (47400560542). Neither lane has a PASS on every gate check; see "Last capped run". Part C has not started.** Part C (the smokes, the page objects and the CI split) has not started. The repo text is unchanged.
+Status: **rebuild in progress (see "Rebuild, 5 Dec 2026"). One uncounted discovery run is done. Neither required screen (Element X Chats, OpenTodo Settings) has been reached yet.** The sections before the rebuild are history and are kept as written.
 
 ## Runs
 
@@ -210,3 +210,39 @@ Run URL: https://github.com/Jayami123/mobile-appium-wdio-suite/actions/runs/4740
 - Artifact copies to `docs/evidence/p3-spike-v2/`: not done. The artifact names above stay valid for 14 days.
 - Known issue: **actionlint** has not run. Its download was denied, and CI does not run it.
 - Not verified: the Element X post-login screen, the link handling, whether Element X trusts the user CA (U2), and OpenTodo past the setup screen.
+
+## Rebuild, 5 Dec 2026
+
+**Owner ruling (5 Dec).** Keep Element X and OpenTodo; do not move to Bitwarden; fix the method, not the apps. This reopens the two lanes dropped in the section above.
+
+**Budget rule.** Fresh budget for the rebuilt method. Discovery is uncounted. At most 2 counted CI attempts per lane in the proof phase, a root-caused note before attempt 2, and a lane that fails both drops. A second discovery run is allowed only if the first died before the app screen for an environment or CI cause. Local runs prove nothing for the verdict. The spike total stays as recorded above (15 lane-runs against a plan of 5), and run 47403346307 stays uncounted (specs not compiled).
+
+**Method.** The WebdriverIO 10.2.0 test runner with `@wdio/appium-service`, element API actions, one tolerant wait for the UiAutomator2 root-node error, a table of interrupt handlers with a quiet period, and failure capture through adb. WebdriverIO's `waitUntil` keeps polling when its condition throws and reports the error only at the timeout, so the wait wraps the condition (`src/mobile/ready.test.ts`). The local emulator loop was stopped for slow Google downloads, not for any virtualisation finding.
+
+### Runs
+
+| Run id      | Head    | Lane | Counted        | Job result                         | Required screen       | Label    |
+| ----------- | ------- | ---- | -------------- | ---------------------------------- | --------------------- | -------- |
+| 47488304327 | 0bbc535 | EX   | No (discovery) | success (never asserts), job 2m47s | Chats: not reached    | TEST BUG |
+| 47488304327 | 0bbc535 | OT   | No (discovery) | success (never asserts), job 4m00s | Settings: not reached | TEST BUG |
+
+`check` and `p3-foundation-spike` also passed in this run. Artifacts: `p3-discovery-ex-47488304327` and `p3-discovery-ot-47488304327` (14-day retention). In both, `redact-artifacts` changed 0 files and the secret scan had 0 hits, so no credential reached the logs. Neither Appium log has a root-node error, so the `waitForIdleTimeout` experiment was not run.
+
+### Element X, discovery result
+
+- Reached: CA written (hash 7d6fca86), cold launch of `.MainActivity`. No screen after that was read.
+- **Cause, TEST BUG.** The spec installed the CA after the Appium session existed, and the install runs `adb root`, which restarts adbd. `elementx/appium-server.log` shows the session created at 06:21:50.298 and both the instrumentation process and logcat ending with code 255 at 06:21:50.417. Every later command failed with "instrumentation process is not running". The old smoke installed the CA before it opened the session.
+- `elementx/failure-sign-in/screen.png` shows "Please wait…" with a spinner right after launch. The sign-in was never tried.
+- Unknown: the screens after login, the Chats marker, whether `setValue` works on Element X's fields, and why the app goes quiet after sign-in.
+
+### OpenTodo, discovery result
+
+- Reached: setup screen, plain-http warning, "CONNECT ANYWAY", the WebView sign-in form, sign-in. `setValue` worked on the native address field and on the WebView email field (both read back) and was used for the password (32 characters, not read back).
+- The welcome dialog "Thanks for installing OpenTodo" was first seen 2.5 s after the sign-in tap (`opentodo/run/003-welcome-dialog.xml`). "Open menu" had not been seen before it. The handler closed it with the exact "Close" button.
+- **A second first-run screen opened next:** a sheet, Dialog "Add your first task", "Step 1 of 3", with a Button "Close" (`opentodo/run/004-final.xml`, `004-final.png`). It was not in the handler table. "Open menu" stayed out of the accessibility tree for the 90 s of the next two steps.
+- **Cause, TEST BUG.** The handler table did not cover this sheet. It is the app's own first-run tour, not a defect.
+- Unknown: the drawer and the Settings screen. No Settings marker exists yet.
+
+### Frozen markers
+
+None. No marker is added to the code for Chats or Settings.
