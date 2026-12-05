@@ -15,11 +15,11 @@ The backend is the harness at `v0.6.16`. Working rules are in [CLAUDE.md](CLAUDE
 
 A case is listed after two green CI runs of the same spec.
 
-| Case            | App                     | What passes                                                                                | Green runs               |
-| --------------- | ----------------------- | ------------------------------------------------------------------------------------------ | ------------------------ |
-| P3-OT-SMOKE-001 | OpenTodo v1.11.0        | Connect through the plain-http warning, sign in as the seeded owner, open Settings         | 47493519940, 47494056503 |
-| P3-AF-SMOKE-001 | Artefact v3.0.0-beta.11 | Open a generated PDF from the file list through the system picker and see it in the viewer | pending, no pass claimed |
-| P3-EX-SMOKE-001 | Element X v26.11.1      | blocked by PRODUCT BUG P3-EX-BUG-001; no pass is claimed                                   | none                     |
+| Case            | App                     | What passes                                                                                | Green runs                                 |
+| --------------- | ----------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------ |
+| P3-OT-SMOKE-001 | OpenTodo v1.11.0        | Connect through the plain-http warning, sign in as the seeded owner, open Settings         | 47493519940, 47494056503                   |
+| P3-AF-SMOKE-001 | Artefact v3.0.0-beta.11 | Open a generated PDF from the file list through the system picker and see it in the viewer | 47566034207 (6 green jobs on head 9053edc) |
+| P3-EX-SMOKE-001 | Element X v26.11.1      | blocked by PRODUCT BUG P3-EX-BUG-001; no pass is claimed                                   | none                                       |
 
 [P3-EX-BUG-001](docs/findings/P3-EX-BUG-001-element-x-main-thread-hang-after-login.md): Element X's main thread hangs right after login.
 
