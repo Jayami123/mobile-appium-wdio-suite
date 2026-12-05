@@ -16,6 +16,8 @@
     "harness:down:synapse": "node node_modules/qa-portfolio-harness/scripts/down.mjs synapse",
     "harness:up:opentodo": "node node_modules/qa-portfolio-harness/scripts/up.mjs opentodo",
     "harness:down:opentodo": "node node_modules/qa-portfolio-harness/scripts/down.mjs opentodo",
+    "harness:up:vaultwarden": "node node_modules/qa-portfolio-harness/scripts/up.mjs vaultwarden",
+    "harness:down:vaultwarden": "node node_modules/qa-portfolio-harness/scripts/down.mjs vaultwarden",
     "apks:fetch": "node dist/scripts/fetch-apks.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint .",
@@ -30,7 +32,7 @@
     "scan:artifacts": "node dist/scripts/scan-artifacts.js artifacts"
   },
   "dependencies": {
-    "qa-portfolio-harness": "github:Jayami123/qa-portfolio-harness#v0.6.16"
+    "qa-portfolio-harness": "github:Jayami123/qa-portfolio-harness#v0.6.17"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -51,6 +53,6 @@
     "webdriverio": "10.2.0"
   },
   "allowScripts": {
-    "github:Jayami123/qa-portfolio-harness#v0.6.16": true
+    "github:Jayami123/qa-portfolio-harness#v0.6.17": true
   }
 }

@@ -1,6 +1,11 @@
-export type Lane = "elementx" | "opentodo" | "artefact";
+export type Lane = "elementx" | "opentodo" | "artefact" | "bitwarden";
 
-const SUITES: Readonly<Record<string, Lane>> = { ex: "elementx", ot: "opentodo", af: "artefact" };
+const SUITES: Readonly<Record<string, Lane>> = {
+  ex: "elementx",
+  ot: "opentodo",
+  af: "artefact",
+  bw: "bitwarden",
+};
 
 /** The lane named by `--suite` on the command line. Undefined when no known suite is given. */
 export function laneFromArgv(argv: readonly string[]): Lane | undefined {
@@ -10,5 +15,7 @@ export function laneFromArgv(argv: readonly string[]): Lane | undefined {
 }
 
 export function parseLane(value: string | undefined): Lane | undefined {
-  return value === "elementx" || value === "opentodo" || value === "artefact" ? value : undefined;
+  return value === "elementx" || value === "opentodo" || value === "artefact" || value === "bitwarden"
+    ? value
+    : undefined;
 }

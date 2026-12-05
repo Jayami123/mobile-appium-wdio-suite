@@ -29,6 +29,11 @@ fi
 
 # Element X diagnostics (capture only): what the emulator runs on.
 [ "$LANE" = "elementx" ] && bash scripts/ci/ex-diagnostics.sh facts "$ART"
+# Bitwarden: the APK identity (aapt2 badging) and the emulator facts, through the shared diagnostics script.
+if [ "$LANE" = "bitwarden" ]; then
+  bash scripts/ci/bw-evidence.sh badging "$ART" "$APK"
+  bash scripts/ci/ex-diagnostics.sh facts "$ART"
+fi
 START="$(date +%s)"
 
 # 14 minutes: above the mocha timeout (11), below the emulator step cap (22) with room for boot and install.
@@ -38,6 +43,14 @@ log "wdio $SUITE exit=$CODE (124 means the 14 minute cap was hit)"
 
 # After every Element X run, while the emulator and the harness are still up: container logs, logcat, top, load.
 [ "$LANE" = "elementx" ] && bash scripts/ci/ex-diagnostics.sh logs "$ART" "$START"
+# Bitwarden: the user CA listing (adbd is still root from the device preparation), then the shared logs capture.
+if [ "$LANE" = "bitwarden" ]; then
+  bash scripts/ci/bw-evidence.sh ca "$ART"
+  bash scripts/ci/ex-diagnostics.sh logs "$ART" "$START"
+fi
+
+# Bitwarden G4: how many redactions each file needs (counts only), before the redaction runs.
+[ "$LANE" = "bitwarden" ] && node dist/scripts/bw-count-secret.js artifacts 2>&1 | tee "$ART/redaction-counts-before.txt"
 
 # Nothing from the logs is printed unless the redaction ran and the fail-closed scan passed.
 if node dist/scripts/redact-artifacts.js artifacts && node dist/scripts/scan-artifacts.js artifacts; then

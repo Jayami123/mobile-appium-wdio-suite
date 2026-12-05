@@ -7,7 +7,9 @@ The three smokes (`P3-EX-SMOKE-001`, `P3-OT-SMOKE-001`, `P3-AF-SMOKE-001`) use t
 OpenTodo and Artefact ones; the Element X one is kept in the repo and not run, because of a product bug. Their evidence is in
 [docs/evidence/p3-spike-v2.md](docs/evidence/p3-spike-v2.md). An earlier Nextcloud and Joplin foundation smoke stays in
 the repo.
-The backend is the harness at `v0.6.16`. Working rules are in [CLAUDE.md](CLAUDE.md). The run guide is
+The Bitwarden Android lane (against Vaultwarden over https) is a spike, not a smoke: it answers feasibility gates, claims no case id and has no row in the pass table. Its evidence is in
+[docs/evidence/p3-bw-spike.md](docs/evidence/p3-bw-spike.md).
+The backend is the harness at `v0.6.17`. Working rules are in [CLAUDE.md](CLAUDE.md). The run guide is
 [docs/running.md](docs/running.md). Live evidence and gate verdicts are in
 [docs/evidence/lane0-spike.md](docs/evidence/lane0-spike.md).
 
