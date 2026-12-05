@@ -1,4 +1,7 @@
 import { permissionDialog, type InterruptHandler } from "../settle.js";
+import { tapOn, type FlowStep } from "../typing.js";
+import { typeValue } from "./typing.js";
+import type { VaultwardenSmokeSeed } from "../../fixtures/product-seed.js";
 
 /** Compose test tags show up as bare resource ids (no package prefix), as in the Element X lane. */
 const byId = (id: string): string => `android=new UiSelector().resourceId("${id}")`;
@@ -48,3 +51,51 @@ export const BW = {
 
 /** Overlays that can open over the expected screen. None has been seen yet; the table holds the system dialog only. */
 export const BW_HANDLERS: readonly InterruptHandler[] = [permissionDialog];
+
+/**
+ * Welcome, server address, email, master password, up to and including the log-in tap. The password goes through the lane's
+ * own typing step (`mobile: type`, never read back, never logged).
+ */
+export function signInSteps(
+  browser: WebdriverIO.Browser,
+  seed: VaultwardenSmokeSeed,
+  common: { handlers: readonly InterruptHandler[]; log: (line: string) => void },
+): FlowStep[] {
+  const tap = (name: string, selector: string, timeoutMs?: number): FlowStep => ({
+    name,
+    run: async () => {
+      await tapOn(browser, selector, { ...common, name, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
+      return "clicked";
+    },
+  });
+  const type = (name: string, selector: string, value: string, secret: boolean): FlowStep => ({
+    name,
+    run: async () => {
+      await typeValue(
+        {
+          execute: (script, args) => browser.execute(script, args),
+          isKeyboardShown: () => browser.isKeyboardShown(),
+          hideKeyboard: () => browser.hideKeyboard(),
+        },
+        {
+          focus: () => tapOn(browser, selector, { ...common, name: `focus ${name}` }),
+          text: () => browser.$(selector).getText(),
+        },
+        value,
+        { name, secret, log: common.log },
+      );
+      return secret ? "typed (not read back)" : "typed and read back";
+    },
+  });
+  return [
+    tap("welcome-log-in", BW.welcomeLogin, 60_000),
+    tap("region-selector", BW.regionSelector),
+    tap("region-self-hosted", BW.regionSelfHosted),
+    type("server", BW.serverUrl, seed.publicHttpsUrl, false),
+    tap("server-save", BW.serverSave),
+    type("email", BW.email, seed.email, false),
+    tap("email-continue", BW.continue),
+    type("password", BW.masterPassword, seed.masterPassword, true),
+    tap("log-in", BW.loginWithMasterPassword),
+  ];
+}
