@@ -1,6 +1,6 @@
 # P3 spike v2: live emulator probe for OpenTodo, Artefact and Element X
 
-Status: **rebuild in progress (see "Rebuild, 5 Dec 2026"). Both uncounted discovery runs are done. The Element X Chats marker is frozen. OpenTodo Settings has not been reached. No counted attempt has run.** The sections before the rebuild are history and are kept as written.
+Status: **rebuild finished (see "Rebuild, 5 Dec 2026" and "Phase 3"). Element X passed its counted attempt 2 and OpenTodo its attempt 1; OpenTodo was green a second time. No case id has moved to a README pass table: that needs the owner's second green run.** The sections before the rebuild are history and are kept as written.
 
 ## Runs
 
@@ -329,3 +329,29 @@ OBSERVATION, not a product bug: Element X reports "No distributors available" fo
 - Evidence: the failure capture shows the field reading `matrix.orghttps://10.0.2.2:8448` (`elementx/failure-*/page-source.xml`, `screen.png`). `appium-server.log`: the `clear` that `setValue` sends returned 200 at 07:15:43.289, the text was sent at .291, and every later read returned the appended value.
 - **Root cause, TEST BUG:** the field starts prefilled with "matrix.org", and the spec typed without confirming that the clear had taken effect. The likely reason it did not is timing, from one fail and one pass: here the clear was sent 0.4 s after the tap that opened the screen; in discovery run 47489363149 it was sent 2.0 s after, and it worked.
 - **Fix before attempt 2:** on the server screen, wait for 8 s without an interrupt, press the field's own "Clear" button, wait until the field no longer reads the prefill, then type. No retry is added; if the clear does not take, the step fails by that name.
+
+### Counted attempt 2 for Element X (run 47493519940, head 4d68e85)
+
+| Run id      | Head    | Lane | Counted                                  | Verdict  | Job time |
+| ----------- | ------- | ---- | ---------------------------------------- | -------- | -------- |
+| 47493519940 | 4d68e85 | EX   | Yes (attempt 2)                          | **PASS** | 3m04s    |
+| 47493519940 | 4d68e85 | OT   | No (re-run by the same push, after pass) | green    | 2m25s    |
+
+`check` (86 tests, 86 pass, 0 fail, 0 skipped) and `p3-foundation-spike` passed. Redaction changed 0 files and the secret scan had 0 hits.
+
+**Element X, PASS.** The server field's prefill was cleared with its "Clear" button and confirmed, then the address, user id and password were typed. "ex-notifications", "ex-analytics" and "ex-push-error" were closed by their handlers, in that order, and `home_screen-settings` stayed free of overlays for 8 s (`elementx/run/012-chats.xml`, `012-chats.png`). The pass is consistent with the attempt 1 root cause; it does not by itself prove the timing explanation.
+
+**OpenTodo, second green.** Same path, now asserting the marker frozen from the first passing dump (`opentodo/run/013-settings.xml`). This run came from the push for Element X's attempt 2. Between the two green runs the marker selector changed from the one taken from source to the one taken from the dump.
+
+### Verdict
+
+| Lane | Verdict | Required screen and marker                          | Counted attempts used | Green runs on the final spec                            |
+| ---- | ------- | --------------------------------------------------- | --------------------- | ------------------------------------------------------- |
+| EX   | PASS    | Chats, resource id `home_screen-settings`           | 2 of 2                | 1 (47493519940)                                         |
+| OT   | PASS    | Settings, `TextView` with the exact text "Settings" | 1 of 2                | 1 (47493519940), plus 47492949253 on the earlier marker |
+
+Neither lane drops, and Bitwarden is not needed for either slot. Spike totals before the rebuild stay as recorded above (15 lane-runs against a plan of 5). Artifacts are kept for 14 days.
+
+Still unknown: why Element X went quiet after sign-in in run 47405274481. No root-node stall happened in any run of the rebuilt method, so the `waitForIdleTimeout` experiment was never run.
+
+The push that adds this section starts both smokes once more. That run is not a counted attempt; its result is recorded in the PR body.
