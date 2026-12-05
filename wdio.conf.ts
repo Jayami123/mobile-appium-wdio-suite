@@ -90,8 +90,6 @@ export const config: WebdriverIO.Config = {
     ex: ["./tests/lane-elementx/elementx.smoke.spec.ts"],
     ot: ["./tests/lane-opentodo/opentodo.smoke.spec.ts"],
     bw: ["./tests/lane-bitwarden/bitwarden.spike.spec.ts"],
-    // TEMPORARY (Phase 2 discovery, uncounted): removed with the discovery code before the PR is ready.
-    bwd: ["./tests/lane-bitwarden/bitwarden.discovery.spec.ts"],
   },
   maxInstances: 1,
   capabilities: capabilities(),
