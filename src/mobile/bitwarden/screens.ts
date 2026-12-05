@@ -5,7 +5,8 @@ const byId = (id: string): string => `android=new UiSelector().resourceId("${id}
 
 /**
  * Bitwarden Android 2026.11.1 selectors, frozen from real dumps only. Run 47566326293 (uncounted discovery), artifact
- * p3-bw-discovery-47566326293, files under bitwarden/run/. Screens after the region dialog have not been observed yet.
+ * p3-bw-discovery-47566326293 (first run) and 47567332833 (second run), files under bitwarden/run/. The screens after the
+ * master-password screen have not been observed: the vault list marker is not frozen.
  */
 export const BW = {
   /** Welcome carousel ("1 of 4"): 002-walk-01.xml. The tag sits on the clickable View; the text is on a sibling. */
@@ -20,6 +21,21 @@ export const BW = {
    */
   regionSelfHosted:
     '//android.view.View[@resource-id="AlertRadioButtonOption"][.//android.widget.TextView[@text="Self-hosted"]]',
+  /**
+   * Self-hosted environment screen (run 47567332833, 005-walk-04.xml): the server field and the Save control in the header bar.
+   * 006-walk-05.xml shows the field holding the typed address.
+   */
+  serverUrl: byId("ServerUrlEntry"),
+  serverSave: byId("SaveButton"),
+  /** After Save the landing screen shows "Logging in on: Self-hosted" and a toast: 007-walk-06.xml. */
+  regionValueSelfHosted: 'android=new UiSelector().text("Self-hosted")',
+  /**
+   * Master-password screen (009-walk-08.xml). The empty field reports password="false" in the dump, so no selector may rely on
+   * that attribute. "Logging in as <email> on <host>" is in LoggingInAsLabel.
+   */
+  masterPassword: byId("MasterPasswordEntry"),
+  loginWithMasterPassword: byId("LogInWithMasterPasswordButton"),
+  loggingInAs: byId("LoggingInAsLabel"),
 } as const;
 
 /** Overlays that can open over the expected screen. None has been seen yet; the table holds the system dialog only. */
