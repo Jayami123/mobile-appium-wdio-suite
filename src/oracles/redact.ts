@@ -1,5 +1,23 @@
 import { findSecretNames, validateSecrets, type NamedSecret } from "./secret-scan.js";
 
+/** Shapes of tokens made at run time, which no seed lists: Synapse access tokens, bearer headers, token parameters. */
+const TOKENS: readonly [RegExp, string][] = [
+  [/\bsy[tr]_[A-Za-z0-9_=-]{10,}/g, "<REDACTED:ACCESS_TOKEN>"],
+  [/(\bBearer )[A-Za-z0-9._~+/=-]{16,}/g, "$1<REDACTED:BEARER>"],
+  [/((?:access|refresh)_token(?:=|":\s?"))(?!<)[^&"\s]{8,}/g, "$1<REDACTED:TOKEN>"],
+];
+
+/** Replaces token-shaped strings in a text file and counts them. */
+export function redactTokens(text: string): { text: string; count: number } {
+  let count = 0;
+  let out = text;
+  for (const [pattern, replacement] of TOKENS) {
+    count += out.match(pattern)?.length ?? 0;
+    out = out.replace(pattern, replacement);
+  }
+  return { text: out, count };
+}
+
 /**
  * Replaces seeded credential values in an artifact file before the fail-closed scan, as a second line behind the masking
  * at the source. Reports which variables were replaced, so a leak is still seen and can be fixed.

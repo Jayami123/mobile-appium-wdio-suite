@@ -159,7 +159,7 @@ jobs:
       - name: Emulator smoke (Element X)
         env:
           SCAN_PRODUCTS: synapse
-          ARTIFACT_NAME: p3-ex-smoke-${{ github.run_id }}
+          ARTIFACT_NAME: p3-ex-smoke-${{ github.run_id }}-${{ github.run_attempt }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
@@ -187,7 +187,8 @@ jobs:
         if: always() && steps.scan.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: p3-ex-smoke-${{ github.run_id }}
+          # The attempt number keeps the artifact of every re-run of this job.
+          name: p3-ex-smoke-${{ github.run_id }}-${{ github.run_attempt }}
           path: artifacts/
           if-no-files-found: warn
           retention-days: 14

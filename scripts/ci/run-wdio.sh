@@ -27,14 +27,22 @@ else
   log "appium driver install exit=$?"
 fi
 
+# Element X diagnostics (capture only): what the emulator runs on.
+[ "$LANE" = "elementx" ] && bash scripts/ci/ex-diagnostics.sh facts "$ART"
+START="$(date +%s)"
+
 # 14 minutes: above the mocha timeout (11), below the emulator step cap (22) with room for boot and install.
 timeout --kill-after=20 840 npx wdio run wdio.conf.ts --suite "$SUITE" > "$ART/smoke.log" 2>&1
 CODE=$?
 log "wdio $SUITE exit=$CODE (124 means the 14 minute cap was hit)"
 
+# On any Element X failure, while the emulator and the harness are still up: container logs, logcat, top, load.
+[ "$LANE" = "elementx" ] && [ "$CODE" != "0" ] && bash scripts/ci/ex-diagnostics.sh failure "$ART" "$START"
+
 # Nothing from the logs is printed unless the redaction ran and the fail-closed scan passed.
 if node dist/scripts/redact-artifacts.js artifacts && node dist/scripts/scan-artifacts.js artifacts; then
   node dist/scripts/ci-report.js "$LANE" "$CODE"
+  [ "$LANE" = "elementx" ] && node dist/scripts/ex-report.js
 else
   log "redaction or secret scan failed: no log tail printed"
   [ "$CODE" = "0" ] && CODE=1

@@ -9,6 +9,7 @@ export const CAPTURES: readonly { readonly file: string; readonly args: readonly
   { file: "window.txt", args: ["shell", "dumpsys", "window"] },
   { file: "activity-top.txt", args: ["shell", "dumpsys", "activity", "top"] },
   { file: "top.txt", args: ["shell", "top", "-b", "-n", "1", "-H"] },
+  { file: "loadavg.txt", args: ["shell", "cat", "/proc/loadavg"] },
 ];
 
 const TIMEOUT_MS = 15_000;

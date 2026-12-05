@@ -1,11 +1,11 @@
 /**
- * Replaces seeded credential values in artifact files before the fail-closed scan. Prints file paths and variable names
- * only. Usage: node dist/scripts/redact-artifacts.js <dir>; SCAN_PRODUCTS names the seeded products.
+ * Replaces seeded credential values, and token-shaped strings in text files, before the fail-closed scan. Prints file
+ * paths, variable names and counts only. Usage: node dist/scripts/redact-artifacts.js <dir>; SCAN_PRODUCTS names the seeded products.
  */
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { collectSecrets } from "../src/fixtures/harness-seed.js";
-import { redact } from "../src/oracles/redact.js";
+import { redact, redactTokens } from "../src/oracles/redact.js";
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((entry) => {
@@ -21,10 +21,13 @@ if (products.length === 0) throw new Error("redact-artifacts: SCAN_PRODUCTS is r
 const secrets = products.flatMap((product) => collectSecrets(process.cwd(), product));
 let replaced = 0;
 for (const file of walk(dir)) {
-  const result = redact(readFileSync(file), secrets);
-  if (result.names.length === 0) continue;
-  writeFileSync(file, result.bytes);
+  const seeded = redact(readFileSync(file), secrets);
+  const tokens = file.endsWith(".png") ? undefined : redactTokens(seeded.bytes.toString("utf8"));
+  const count = tokens?.count ?? 0;
+  if (seeded.names.length === 0 && count === 0) continue;
+  writeFileSync(file, tokens !== undefined && count > 0 ? tokens.text : seeded.bytes);
   replaced += 1;
-  console.log(`redact-artifacts: ${result.names.join(",")} replaced in ${file}`);
+  const names = [...seeded.names, ...(count > 0 ? [`${String(count)} token(s)`] : [])];
+  console.log(`redact-artifacts: ${names.join(",")} replaced in ${file}`);
 }
 console.log(`redact-artifacts: ${String(replaced)} file(s) changed`);
