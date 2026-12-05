@@ -63,8 +63,8 @@
       "size": 98233523,
       "sha256": "9f4e2dc177af3a6dd1ec45aea49eb2aa5929bca5ab7f0b3d33b3db8d5790c2b4",
       "githubDigest": "sha256:9f4e2dc177af3a6dd1ec45aea49eb2aa5929bca5ab7f0b3d33b3db8d5790c2b4",
-      "packageName": null,
-      "launchActivity": null
+      "packageName": "com.x8bit.bitwarden",
+      "launchActivity": "com.x8bit.bitwarden.MainActivity"
     },
     "artefact": {
       "product": "Artefact",
