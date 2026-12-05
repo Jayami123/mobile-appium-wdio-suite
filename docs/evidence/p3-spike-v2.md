@@ -1,6 +1,6 @@
 # P3 spike v2: live emulator probe for OpenTodo, Artefact and Element X
 
-Status: **rebuild in progress (see "Rebuild, 5 Dec 2026"). One uncounted discovery run is done. Neither required screen (Element X Chats, OpenTodo Settings) has been reached yet.** The sections before the rebuild are history and are kept as written.
+Status: **rebuild in progress (see "Rebuild, 5 Dec 2026"). Both uncounted discovery runs are done. The Element X Chats marker is frozen. OpenTodo Settings has not been reached. No counted attempt has run.** The sections before the rebuild are history and are kept as written.
 
 ## Runs
 
@@ -246,3 +246,48 @@ Run URL: https://github.com/Jayami123/mobile-appium-wdio-suite/actions/runs/4740
 ### Frozen markers
 
 None. No marker is added to the code for Chats or Settings.
+
+### Second and last discovery run (47489363149, head 02af594)
+
+**Owner ruling on E6.** One more uncounted discovery run, and no third. A required screen still not reached goes into counted attempt 1 with the best evidence available.
+
+**Changes before it.** The CA is installed in the runner's `onPrepare`, before any Appium session, and `src/mobile/prepare.test.ts` holds that ordering. OpenTodo got a handler for the "Add your first task" sheet. On a failed step, discovery saved a dump and a screenshot, tried the exact words Close, Not now, Skip, Got it, Maybe later, OK once each, recorded which one worked, and went on.
+
+| Run id      | Head    | Lane | Counted        | Job result                         | Required screen       |
+| ----------- | ------- | ---- | -------------- | ---------------------------------- | --------------------- |
+| 47489363149 | 02af594 | EX   | No (discovery) | success (never asserts), job 4m18s | Chats: **reached**    |
+| 47489363149 | 02af594 | OT   | No (discovery) | success (never asserts), job 3m27s | Settings: not reached |
+
+`check` and `p3-foundation-spike` also passed. Artifacts: `p3-discovery-ex-47489363149` and `p3-discovery-ot-47489363149`. `redact-artifacts` changed 0 files and the secret scan had 0 hits in both. Neither Appium log has a root-node error, so the `waitForIdleTimeout` experiment was not run.
+
+#### Element X
+
+Every sign-in step passed. Typing: server address with `setValue` (read back); user id: `setValue` did not take, `mobile: type` did (read back); password with `setValue` (not read back; the sign-in succeeded).
+
+Overlays after the login tap, in order:
+
+| #   | Screen                                                              | Closed by                      | Dump (`elementx/run/`)                         |
+| --- | ------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------- |
+| 1   | "Allow notifications and never miss a message"                      | its handler, "Not now"         | `009-after-login-overlay-ex-notifications.xml` |
+| 2   | "Help improve Element X" (analytics consent)                        | dismiss list, "Not now" (text) | `011-after-login-unknown-1.xml`                |
+| 3   | "Error ... Reason: No distributors available." (push notifications) | dismiss list, "OK" (text)      | `013-after-login-unknown-2.xml`                |
+
+Then the Chats screen, first seen 52 s after the login tap, a time that includes two 15 s waits before the dismiss passes, and stable for 30 s. **Marker frozen: resource id `home_screen-settings`** (`014-after-login-screen-4.xml`, `016-final.xml`; text "Chats" is on the same screen). A "Back up your chats" card sits on that screen and does not hide the marker. Screens 2 and 3 now have handlers in the table.
+
+Why Element X went quiet after sign-in in run 47405274481 is **still unknown**: no root-node stall happened in this run.
+
+OBSERVATION, not labelled a product bug: overlay 3 reports no push distributor. This is the F-Droid build on an emulator image where none was installed.
+
+#### OpenTodo
+
+Every sign-in step passed, with `setValue` on all three fields. The welcome dialog was already in the first dump after the sign-in tap, about 2 s later, and "Open menu" had not been seen before it.
+
+Overlays, in order: (1) "Thanks for installing OpenTodo", closed by its handler; (2) "Add your first task", "Step 1 of 3", closed by its handler with one "Close". No further overlay appeared.
+
+Then the task list, free of overlays for 8 s (`opentodo/run/011-task-list-done.xml`: buttons "Open menu", "Display options", "Inbox menu", "Add task"), and the drawer after "Open menu" (`012-drawer-done.xml`).
+
+**Settings was not reached.** The drawer has no element with the exact text "Settings", in view or after a scroll attempt. Its buttons are "Workspace: Personal", "Search and commands", "Calendar", "MORE", "PROJECTS , 0 ITEMS", "All projects", "Find in the sidebar", "Add or fold projects", "QA Owner", "Notifications", "Synced · Live updates connected" and "OpenTodo v1.11.0". The dismiss pass found nothing from the list. Label: **TEST BUG** (the assumed path, drawer then a "Settings" entry, is wrong). Which of those buttons leads to Settings is **unverified**; the account button "QA Owner" is the first candidate. No Settings marker is frozen.
+
+#### After the run
+
+The discovery jobs, specs and scripts were removed from the PR (they stay in history at `02af594`).
