@@ -41,10 +41,16 @@ export async function settle(browser: WebdriverIO.Browser, options: SettleOption
   let targetSeen = false;
   await waitReady(
     browser,
-    async () => {
+    async (wait) => {
       const interrupts: InterruptHandler[] = [];
-      for (const handler of options.handlers) if (await handler.present(browser)) interrupts.push(handler);
+      for (const handler of options.handlers) {
+        if (wait.expired()) return false;
+        if (await handler.present(browser)) interrupts.push(handler);
+      }
+      if (wait.expired()) return false;
       const targetPresent = options.target === undefined || (await browser.$(options.target).isExisting());
+      // A check that outlived the wait must not log, click or close anything any more.
+      if (wait.expired()) return false;
       if (targetPresent && !targetSeen && options.target !== undefined) {
         targetSeen = true;
         options.log(`${options.what}: expected screen first seen after ${String(Date.now() - started)} ms`);

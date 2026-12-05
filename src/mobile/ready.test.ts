@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { remote } from "webdriverio";
 import { waitReady } from "./ready.js";
 
@@ -81,6 +82,33 @@ void describe("waitUntil and waitReady", { concurrency: false }, () => {
       (error: unknown) => error === other,
     );
     assert.equal(calls, 1);
+  });
+
+  void it("pinned behaviour: waitUntil does not time out while the first check is still running", async () => {
+    const started = Date.now();
+    await assert.rejects(async () => {
+      await browser.waitUntil(() => sleep(600, false), { timeout: 100, interval: 20 });
+    });
+    assert.ok(Date.now() - started >= 550, `waitUntil ended early, after ${String(Date.now() - started)} ms`);
+  });
+
+  void it("times out at the limit when the first check stalls, and tells the check", async () => {
+    const started = Date.now();
+    let late: Promise<boolean> | undefined;
+    await assert.rejects(
+      waitReady(
+        browser,
+        (wait) => {
+          late = sleep(1500).then(() => wait.expired());
+          return late.then(() => "too late");
+        },
+        { what: "chats", timeoutMs: 200, intervalMs: 50 },
+      ),
+      /chats: not ready within 0\.2 s/,
+    );
+    const took = Date.now() - started;
+    assert.ok(took < 1000, `the wait ended after ${String(took)} ms`);
+    assert.equal(await late, true);
   });
 
   void it("times out with the name of what it waited for", async () => {
