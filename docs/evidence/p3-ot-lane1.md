@@ -138,3 +138,8 @@ final head), extra docs pushes 0.
 | p3-ot-l1-member  | under 5 min (3m37s in run 3) | 22 min            | at least 10 min                 |
 
 Mocha timeout 660 s and the wdio command cap 840 s were never reached; the longest single wait is 150 s.
+
+## Counted run 5 (47577698794, head af5fb73)
+
+All nine jobs green: `check`, `p3-ot-l1-core`, `p3-ot-l1-sess`, `p3-ot-l1-account`, `p3-ot-l1-member` and the other lanes' jobs. Counted runs used: 5 of 5.
+The owner's 5-of-5 re-run loop follows; its run ids are added here after it.
