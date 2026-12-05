@@ -71,3 +71,18 @@ Source: spike run 47050922498, artifact `p3-probe-af-47050922498` (not expired o
 | 4     | Evidence, README, PR body, final report                                     | final report                                |
 
 Nothing from Phase 2 on starts until the owner says go after H1.
+
+## Badging results (Phase 1, run 47557726406)
+
+Read from the CI artifact `p3-af-badging-47557726406` (`identity.txt`, `badging.txt`, `apksigner.txt`), which matches the
+spike's reading. All four jobs of that run were green.
+
+- Package `com.chethan616.clearpdf`, launchable activity `com.chethan616.clearpdf.MainActivity`, version
+  `3.0.0-beta.11` (versionCode 30000113), minSdk 29, targetSdk 37, native code `x86_64`. Written to `apps/pins.json`.
+- `INTERNET`: **no** (resolves A4: the GitHub APK is the build without a network permission). Permissions: `RECORD_AUDIO`,
+  `VIBRATE`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, and the app's own
+  `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`. No storage permission, as the manifest comment says.
+- Signer: APK Signature Scheme v2 only, one signer, certificate DN `CN=ClearPDF Upload, O=ClearPDF, C=IN`, SHA-256
+  `92fa506003c3e83b933cea5dec33cdae9d4f4beb27bcadf48a15fd0e487401e9`. Not a debug certificate. (The summary lines in
+  `identity.txt` missed the signer digest because the script matched `Signer #1`; the raw `apksigner.txt` has it. The
+  script is temporary and is removed with the discovery code.)
