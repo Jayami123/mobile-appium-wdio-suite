@@ -60,9 +60,12 @@ function capabilities(): WebdriverIO.Capabilities[] {
   return [{ ...sessionCapabilities(readAppIdentity(process.cwd(), lane)), "appium:autoLaunch": false }];
 }
 
-/** Element X only: the app's thread stacks, first, while whatever failed may still be stuck. */
+/** Lanes whose failures take the app's thread stacks (they need the root shell that onPrepare sets up). */
+const STACK_LANES: readonly Lane[] = ["elementx", "artefact"];
+
+/** The app's thread stacks, first, while whatever failed may still be stuck. */
 async function stacks(dir: string): Promise<void> {
-  if (lane !== "elementx") return;
+  if (lane === undefined || !STACK_LANES.includes(lane)) return;
   const { appPackage } = readAppIdentity(process.cwd(), lane);
   const actions = new Evidence(join(artifacts, "run"));
   await captureThreadStacks(dir, appPackage, (line) => {
