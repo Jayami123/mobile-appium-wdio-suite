@@ -34,7 +34,7 @@ log "apksigner: ${APKSIGNER:-NOT FOUND}"
   grep -E '^(uses-permission|uses-permission-sdk-23):' "$ART/badging.txt" || echo "none"
   if grep -q "android.permission.INTERNET" "$ART/badging.txt"; then echo "INTERNET: yes"; else echo "INTERNET: no"; fi
   echo "== signer (cut from apksigner.txt) =="
-  grep -E 'Signer #1 certificate (DN|SHA-256 digest)|^Verified using' "$ART/apksigner.txt" 2>/dev/null || echo "no apksigner output"
+  grep -E 'Signer( #1)?: certificate (DN|SHA-256 digest)|^Verified using' "$ART/apksigner.txt" 2>/dev/null || echo "no apksigner output"
   if grep -q "Android Debug" "$ART/apksigner.txt" 2>/dev/null; then echo "debug cert: yes"; else echo "debug cert: no"; fi
 } > "$ART/identity.txt"
 cat "$ART/identity.txt"
