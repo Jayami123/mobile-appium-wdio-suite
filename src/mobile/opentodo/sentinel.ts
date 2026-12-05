@@ -104,3 +104,25 @@ export async function leakedTasks(client: OtTokenClient, run: string): Promise<s
     .map((t) => t.title)
     .filter((t) => isQaOwned(t, run));
 }
+
+/** Removes every task of the client's account whose title equals the sentinel title exactly. Returns how many. */
+export async function removeTasksTitled(client: OtTokenClient, title: string): Promise<number> {
+  if (!isQaOwned(title)) throw new Error("removeTasksTitled: refusing a title that is not QA-owned");
+  const list = await client.listTasks();
+  if (list.status !== 200) throw new Error(`list tasks: status ${String(list.status)}`);
+  let removed = 0;
+  for (const task of taskRefs(list.body)) {
+    if (task.title !== title) continue;
+    await removeTask(client, task.id);
+    removed += 1;
+  }
+  return removed;
+}
+
+/** Soft-deletes then purges a project the case made. 404 counts as already gone. */
+export async function removeProject(client: OtTokenClient, id: string): Promise<void> {
+  const del = await client.deleteProject(id);
+  if (del.status !== 204 && del.status !== 404) throw new Error(`delete project: status ${String(del.status)}`);
+  const purge = await client.purgeProject(id);
+  if (![200, 204, 404, 409].includes(purge.status)) throw new Error(`purge project: status ${String(purge.status)}`);
+}
