@@ -3,7 +3,8 @@
 ## Scaffold (P3 Lane 0)
 
 Mobile suite for Element X Android and OpenTodo Android on the Android emulator, with Appium 3.9.1 and WebdriverIO 10.2.0.
-The two smokes (`P3-EX-SMOKE-001`, `P3-OT-SMOKE-001`) run on the WebdriverIO test runner; their evidence is in
+The two smokes (`P3-EX-SMOKE-001`, `P3-OT-SMOKE-001`) use the WebdriverIO test runner. CI runs the OpenTodo one; the
+Element X one is kept in the repo and not run, because of a product bug. Their evidence is in
 [docs/evidence/p3-spike-v2.md](docs/evidence/p3-spike-v2.md). An earlier Nextcloud and Joplin foundation smoke stays in
 the repo.
 The backend is the harness at `v0.6.16`. Working rules are in [CLAUDE.md](CLAUDE.md). The run guide is
@@ -14,11 +15,12 @@ The backend is the harness at `v0.6.16`. Working rules are in [CLAUDE.md](CLAUDE
 
 A case is listed after two green CI runs of the same spec.
 
-| Case            | App              | What passes                                                                        | Green runs               |
-| --------------- | ---------------- | ---------------------------------------------------------------------------------- | ------------------------ |
-| P3-OT-SMOKE-001 | OpenTodo v1.11.0 | Connect through the plain-http warning, sign in as the seeded owner, open Settings | 47493519940, 47494056503 |
+| Case            | App                | What passes                                                                        | Green runs               |
+| --------------- | ------------------ | ---------------------------------------------------------------------------------- | ------------------------ |
+| P3-OT-SMOKE-001 | OpenTodo v1.11.0   | Connect through the plain-http warning, sign in as the seeded owner, open Settings | 47493519940, 47494056503 |
+| P3-EX-SMOKE-001 | Element X v26.11.1 | blocked by PRODUCT BUG PD-1; no pass is claimed                                    | none                     |
 
-`P3-EX-SMOKE-001` (Element X) is not listed: it passed once and failed the next run, and is being measured.
+[PD-1](docs/findings/PD-1-element-x-main-thread-hang-after-login.md): Element X's main thread hangs right after login.
 
 ## History
 

@@ -395,3 +395,82 @@ The push that adds this section starts both smokes once more. That run is not a 
 - Element searches: 182, median 25 ms, max 37777 ms, 4 over 5 s, all of them after the login tap.
 
 No label and no fix are given yet: that follows the owner's 5 re-runs.
+
+## Element X: the measurement, the plain-http finding and the drop (PD-1)
+
+### First measurement (run 47495517842, head 01f887f)
+
+| Attempt      | Result | Emulator step | Search median / max |
+| ------------ | ------ | ------------- | ------------------- |
+| 1 (the push) | fail   | not counted   | 25 ms / 37.8 s      |
+| 2            | fail   | 5m28s         | 29 ms / 37.8 s      |
+| 3            | pass   | 1m56s         | 24 ms / 0.58 s      |
+| 4            | fail   | 4m05s         | 14 ms / 37.8 s      |
+| 5            | pass   | 2m02s         | 24 ms / 0.59 s      |
+| 6            | fail   | 4m13s         | 24 ms / 37.8 s      |
+
+In every failure Synapse answered the login with 200, uploads and syncs followed, KVM was in use and the emulator was
+nearly idle.
+
+### The plain-http finding (TEST BUG in this repo's setup)
+
+In the failed attempts of that run, only discovery and the login went through the https front on 8448. Every later
+request reached Synapse directly over plain http on 8008. The harness defaults `SYNAPSE_PUBLIC_BASEURL`, and with it
+Synapse's `public_baseurl`, to `http://10.0.2.2:8008`; that the login response hands the app this address is inferred,
+the response body is not logged. So the earlier Element X runs, including the counted pass in run 47493519940 (same
+configuration; its server logs were not saved), were https only up to the login.
+
+**Fix, to reuse when Element X returns:** `SYNAPSE_PUBLIC_BASEURL=https://10.0.2.2:8448` on the "Harness synapse up"
+step. The pinned harness v0.6.16 reads it (`src/config.ts`) and writes it into `public_baseurl`
+(`src/adapters/synapse-env.ts`). Commit 2482d39. In all five measured attempts that followed, keys and sync went through
+the https front and no app request bypassed it. The hang remained.
+
+### Second measurement (run 47547219586, head cdd71d8, https throughout)
+
+| Attempt      | Result                  | Emulator step | Search median / max | Keys upload / sync 200 (front) |
+| ------------ | ----------------------- | ------------- | ------------------- | ------------------------------ |
+| 1 (the push) | void: `adb root` failed | not counted   | no searches         | app not launched               |
+| 2            | fail                    | 8m50s         | 18 ms / 39.3 s      | 2 / 34                         |
+| 3            | fail                    | 8m53s         | 23 ms / 39.8 s      | 2 / 34                         |
+| 4            | fail                    | 9m00s         | 25 ms / 39.8 s      | 3 / 34                         |
+| 5            | pass                    | 2m02s         | 24 ms / 0.59 s      | 3 / 6                          |
+| 6            | fail                    | 8m58s         | 24 ms / 39.8 s      | 3 / 34                         |
+
+The void attempt: `adbd restarting as root` at 17:21:59.523, `adbd` exited with status 1 at 17:21:59.732, then
+"device preparation failed: adb root failed". Label ENVIRONMENT; the adb error text was not kept.
+
+Thread stacks were captured in all four failures: the main thread is in `runBlocking` inside the constructor of
+`DefaultNotificationChannels`. Excerpt: [pd-1-main-thread-stack.txt](pd-1-main-thread-stack.txt).
+
+### Why those failures took about 10 minutes (TEST BUG, fixed)
+
+WebdriverIO 10.2.0 does not time out a `waitUntil` while its first check is still running. The app was already hung when
+the Chats wait began, so the first check ran all ten element searches at about 37.8 s each, about 6.3 minutes of a 120 s
+wait. `waitReady` now has its own timer, and a check that outlives its wait no longer logs, clicks or closes anything.
+Both behaviours are pinned or held by `src/mobile/ready.test.ts`; the new test failed before the fix.
+
+### Verdict (owner ruling)
+
+7 of 10 counted attempts failed. The hang is recorded as PRODUCT BUG
+[PD-1](../findings/PD-1-element-x-main-thread-hang-after-login.md), with an unproven mechanism and only this emulator
+tried. The Element X lane is dropped from this pull request: the `p3-ex-smoke` job is removed, the spec and helpers stay,
+and no pass is claimed for `P3-EX-SMOKE-001`.
+
+### Worst case of the OpenTodo emulator step after the wait fix (no timeout or cap changed)
+
+| Part                                         | Bound                         |
+| -------------------------------------------- | ----------------------------- |
+| Emulator boot (`emulator-boot-timeout`)      | 300 s                         |
+| WebdriverIO command (`timeout` 840 s + 20 s) | 860 s                         |
+| Sum of the bounded parts                     | 1160 s of the 1320 s step cap |
+| Left for APK install, driver check, scan     | 160 s (seconds when observed) |
+
+Observed OpenTodo emulator steps: 1m36s to 2m03s (runs 47493519940, 47494056503, 47495517842, 47547219586). The APK
+install and the driver check have no time limit of their own.
+
+The repo's 10-minute margin is a job rule: 56 minutes minus 45 minutes of step caps leaves 11. The step itself keeps
+less than 10 minutes in its worst case, and about 20 minutes in the runs observed.
+
+Inside the test, the OpenTodo wait limits add up to 675 s, and up to 420 s more for the per-step page dumps, above the
+660 s mocha timeout, which therefore stays the bound on the test. With the fix, no single wait can overrun its limit
+because its first check stalled.

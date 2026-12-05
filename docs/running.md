@@ -5,9 +5,10 @@ CI is the primary path. The emulator needs KVM, which the GitHub Actions `ubuntu
 ## CI (primary)
 
 - `check` job: install, `npm run check`.
-- `p3-ex-smoke` job: pinned Element X APK, harness Synapse up (https on 8448 with the harness CA), emulator smoke,
-  scan, upload. Artifacts are under `artifacts/elementx/`.
-- `p3-ot-smoke` job: the same for OpenTodo against the harness OpenTodo server. Artifacts are under `artifacts/opentodo/`.
+- `p3-ot-smoke` job: pinned OpenTodo APK, harness OpenTodo server up, emulator smoke, scan, upload. Artifacts are under
+  `artifacts/opentodo/`.
+- Element X has no CI job: it is blocked by PRODUCT BUG PD-1
+  ([finding](findings/PD-1-element-x-main-thread-hang-after-login.md)). Its spec and helpers stay in the repo.
 - `p3-foundation-spike` job: pinned APKs, harness Nextcloud up, emulator smoke, scan, upload. The artifacts are under
   `artifacts/lane0/`.
 
