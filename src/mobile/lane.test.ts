@@ -7,7 +7,6 @@ void describe("laneFromArgv", () => {
     assert.equal(laneFromArgv(["node", "wdio", "run", "wdio.conf.ts", "--suite", "ex"]), "elementx");
     assert.equal(laneFromArgv(["wdio", "run", "wdio.conf.ts", "--suite", "ot"]), "opentodo");
     assert.equal(laneFromArgv(["wdio", "run", "wdio.conf.ts", "--suite", "af"]), "artefact");
-    assert.equal(laneFromArgv(["wdio", "run", "wdio.conf.ts", "--suite", "afd"]), "artefact");
   });
 
   void it("gives nothing without a known suite", () => {

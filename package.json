@@ -27,7 +27,6 @@
     "smoke:elementx": "wdio run wdio.conf.ts --suite ex",
     "smoke:opentodo": "wdio run wdio.conf.ts --suite ot",
     "smoke:artefact": "wdio run wdio.conf.ts --suite af",
-    "discover:artefact": "wdio run wdio.conf.ts --suite afd",
     "scan:artifacts": "node dist/scripts/scan-artifacts.js artifacts"
   },
   "dependencies": {
