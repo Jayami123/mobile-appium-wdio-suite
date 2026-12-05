@@ -26,6 +26,7 @@
     "smoke": "node --test dist-test/tests/lane0-foundation/foundation.smoke.spec.js",
     "smoke:elementx": "wdio run wdio.conf.ts --suite ex",
     "smoke:opentodo": "wdio run wdio.conf.ts --suite ot",
+    "smoke:artefact": "wdio run wdio.conf.ts --suite af",
     "scan:artifacts": "node dist/scripts/scan-artifacts.js artifacts"
   },
   "dependencies": {
