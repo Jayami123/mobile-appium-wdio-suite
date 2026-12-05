@@ -92,6 +92,7 @@ export const config: WebdriverIO.Config = {
   suites: {
     ex: ["./tests/lane-elementx/elementx.smoke.spec.ts"],
     ot: ["./tests/lane-opentodo/opentodo.smoke.spec.ts"],
+    afd: ["./tests/lane-artefact/artefact.discovery.spec.ts"],
   },
   maxInstances: 1,
   capabilities: capabilities(),
