@@ -1,7 +1,6 @@
 import { readSynapseSeed } from "../fixtures/product-seed.js";
-import { disableImeContactsPrompt, installUserCa } from "./device.js";
+import { disableImeContactsPrompt, enableAdbRoot, installUserCa } from "./device.js";
 import type { Lane } from "./lane.js";
-import { ensureAdbRoot } from "./root.js";
 
 export interface PrepareDeps {
   disableImePrompt(log: (line: string) => void): Promise<void>;
@@ -15,7 +14,7 @@ const DEVICE: PrepareDeps = {
   disableImePrompt: disableImeContactsPrompt,
   caCertPath: () => readSynapseSeed(process.cwd()).caCertPath,
   installCa: installUserCa,
-  ensureRoot: ensureAdbRoot,
+  ensureRoot: enableAdbRoot,
 };
 
 /**
