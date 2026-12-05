@@ -113,3 +113,28 @@ the wipe leaves is not decided here; it is a BACKLOG item for the maintainer, no
 | --------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | P3-OT-SESS-003 control and var. 1 | TEST BUG (proven)    | the control, which only re-serialises the real answer, also showed the sign-in form; so `revoked` is not the cause. The restart (`force-stop` + `am start`) drops the session cookie. The proxy log shows one `auth/status` answer per case. | contact the server by background and foreground instead of a restart (`resume` helper)                         |
 | P3-OT-IDOR-002                    | PARTIAL (3 red runs) | the Today row is not exposed in page-source (runs 47573901608, 47574727281, 47575841888), also after re-selecting Inbox then Today every 3 polls for 90 s; the screenshot of run 2 showed it. No proven root cause, so no fourth try.        | the spec moved to `tests/lane-opentodo/lane1/partial/idor-002.spec.ts`, out of every suite; README and BACKLOG |
+
+## Counted run 4 (47576652792, head c178994): per case
+
+Green: core 5/5, account 2/2, member (SESS-002, IDOR-001), SESS-001 ×2. `p3-ot-l1-sess` red: with `resume` (background then foreground)
+the app does not ask `auth/status` within 60 s, so all three SESS-003 variants failed with "the app asks the forged status
+route". With a cold start the status route is asked, but the session cookie is gone, so the sign-in form shows and the data-dir
+scan cannot tell a wipe from a kept copy (the leveldb log keeps the sentinel either way). SESS-003 is PARTIAL: three red
+runs and no oracle that discriminates. The spec is in `tests/lane-opentodo/lane1/partial/sess-003.spec.ts`.
+
+## Final status of the 12 cases
+
+Green in the suites: SMOKE-002, SMOKE-003, SESS-001 (2 modes), SESS-002, SESS-004, SESS-005, IDOR-001, IDOR-003 (REST only),
+LINK-001, LINK-002 (10 cases). PARTIAL: SESS-003, IDOR-002. Runs used: discovery 1, counted 4 (the fifth is the check of the
+final head), extra docs pushes 0.
+
+## Margin table
+
+| Job              | Worst whole wdio time        | Emulator step cap | Job margin                      |
+| ---------------- | ---------------------------- | ----------------- | ------------------------------- |
+| p3-ot-l1-core    | under 5 min                  | 22 min            | at least 10 min (workflow caps) |
+| p3-ot-l1-sess    | under 5 min                  | 22 min            | at least 10 min                 |
+| p3-ot-l1-account | under 5 min                  | 22 min            | at least 10 min                 |
+| p3-ot-l1-member  | under 5 min (3m37s in run 3) | 22 min            | at least 10 min                 |
+
+Mocha timeout 660 s and the wdio command cap 840 s were never reached; the longest single wait is 150 s.

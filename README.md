@@ -17,11 +17,23 @@ The backend is the harness at `v0.6.17`. Working rules are in [CLAUDE.md](CLAUDE
 
 A case is listed after two green CI runs of the same spec.
 
-| Case            | App                     | What passes                                                                                | Green runs                                 |
-| --------------- | ----------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------ |
-| P3-OT-SMOKE-001 | OpenTodo v1.11.0        | Connect through the plain-http warning, sign in as the seeded owner, open Settings         | 47493519940, 47494056503                   |
-| P3-AF-SMOKE-001 | Artefact v3.0.0-beta.11 | Open a generated PDF from the file list through the system picker and see it in the viewer | 47566034207 (6 green jobs on head 9053edc) |
-| P3-EX-SMOKE-001 | Element X v26.11.1      | blocked by PRODUCT BUG P3-EX-BUG-001; no pass is claimed                                   | none                                       |
+| Case            | App                     | What passes                                                                                                                                             | Green runs                                 |
+| --------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| P3-OT-SMOKE-001 | OpenTodo v1.11.0        | Connect through the plain-http warning, sign in as the seeded owner, open Settings                                                                      | 47493519940, 47494056503                   |
+| P3-OT-SMOKE-002 | OpenTodo v1.11.0        | Create a task in the app and find it once on the server                                                                                                 | pending owner re-runs                      |
+| P3-OT-SMOKE-003 | OpenTodo v1.11.0        | A task seeded through REST appears in the app                                                                                                           | pending owner re-runs                      |
+| P3-OT-SESS-001  | OpenTodo v1.11.0        | Sign out everywhere ends the session, app open and in the background (IndexedDB log residue noted)                                                      | pending owner re-runs                      |
+| P3-OT-SESS-002  | OpenTodo v1.11.0        | A deactivated member's device shows the sign-in and its queued edit is lost                                                                             | pending owner re-runs                      |
+| P3-OT-SESS-004  | OpenTodo v1.11.0        | An old session answers 401 after a password change                                                                                                      | pending owner re-runs                      |
+| P3-OT-SESS-005  | OpenTodo v1.11.0        | Change server clears the data directory and the schedule                                                                                                | pending owner re-runs                      |
+| P3-OT-IDOR-001  | OpenTodo v1.11.0        | Another user's private project never reaches the device                                                                                                 | pending owner re-runs                      |
+| P3-OT-IDOR-003  | OpenTodo v1.11.0        | A revoked public link answers 404 (REST only; the app-side list was not reached)                                                                        | pending owner re-runs                      |
+| P3-OT-LINK-001  | OpenTodo v1.11.0        | A forged opentodo://sso link redeems nothing                                                                                                            | pending owner re-runs                      |
+| P3-OT-LINK-002  | OpenTodo v1.11.0        | Dangerous link schemes in a note never open                                                                                                             | pending owner re-runs                      |
+| P3-OT-SESS-003  | OpenTodo v1.11.0        | partial: the wipe oracle cannot tell a wipe from a kept copy (leveldb residue, cookie lost on a cold start); runs 47574727281, 47575841888, 47576652792 | none                                       |
+| P3-OT-IDOR-002  | OpenTodo v1.11.0        | partial: the Today row is not exposed in page-source; runs 47573901608, 47574727281, 47575841888                                                        | none                                       |
+| P3-AF-SMOKE-001 | Artefact v3.0.0-beta.11 | Open a generated PDF from the file list through the system picker and see it in the viewer                                                              | 47566034207 (6 green jobs on head 9053edc) |
+| P3-EX-SMOKE-001 | Element X v26.11.1      | blocked by PRODUCT BUG P3-EX-BUG-001; no pass is claimed                                                                                                | none                                       |
 
 [P3-EX-BUG-001](docs/findings/P3-EX-BUG-001-element-x-main-thread-hang-after-login.md): Element X's main thread hangs right after login.
 
