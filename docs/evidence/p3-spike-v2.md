@@ -291,3 +291,24 @@ Then the task list, free of overlays for 8 s (`opentodo/run/011-task-list-done.x
 #### After the run
 
 The discovery jobs, specs and scripts were removed from the PR (they stay in history at `02af594`).
+
+## Phase 3: proof (counted)
+
+**Owner ruling at H2.** Go to Phase 3. At most 2 counted attempts per lane, a root cause before attempt 2, and a lane that fails both drops. A pass needs the owner's second green run before a case id moves to the README pass table. For OpenTodo, first find Settings from evidence; the final spec must use one path and one marker and must not search.
+
+### Where OpenTodo's Settings lives (read from the v1.11.0 source, commit 33bd8bd, read only)
+
+- "Open **Settings** from the menu of your name at the bottom of the sidebar": [docs/settings.md line 16](https://github.com/OpenTodoApp/OpenTodo/blob/v1.11.0/docs/settings.md?plain=1#L16).
+- The account control is named `user.name || user.email`: [web/src/app/SidebarFooter.tsx line 42](https://github.com/OpenTodoApp/OpenTodo/blob/v1.11.0/web/src/app/SidebarFooter.tsx#L42), the menu at [line 52](https://github.com/OpenTodoApp/OpenTodo/blob/v1.11.0/web/src/app/SidebarFooter.tsx#L52). In the drawer dump of run 47489363149 this is the button "QA Owner", the seeded owner's name.
+- Its menu item "Settings": [line 61](https://github.com/OpenTodoApp/OpenTodo/blob/v1.11.0/web/src/app/SidebarFooter.tsx#L61). "Sign out", an item of that menu: [line 68](https://github.com/OpenTodoApp/OpenTodo/blob/v1.11.0/web/src/app/SidebarFooter.tsx#L68).
+- On a narrow screen the page it opens is headed "Settings": [web/src/app/SettingsView.tsx lines 133-136](https://github.com/OpenTodoApp/OpenTodo/blob/v1.11.0/web/src/app/SettingsView.tsx#L133-L136).
+
+The path is therefore: "Open menu", the "QA Owner" button, "Settings". The candidate list was not needed. No dump of the Settings page existed before attempt 1, so its marker there is taken from the source: the exact text "Settings" with the account menu's "Sign out" gone.
+
+### Smoke specs
+
+- Element X (P3-EX-SMOKE-001): install the CA before the session, launch, sign in to `https://10.0.2.2:8448` as the seeded Alice, close known overlays by their handlers, assert `home_screen-settings`. Observed behaviour: `setValue` does not take on the user id field, so that field is typed with `mobile: type` (run 47489363149).
+- OpenTodo (P3-OT-SMOKE-001): address, first tap, assert the warning and "CONNECT ANYWAY", second tap, assert the WebView shows only `10.0.2.2:8082` (devtools socket), sign in, close the two first-run overlays, open Settings, assert the marker.
+- Each field has one typing method and there is no fallback. The old smoke's "logcat holds no seeded credential" check is not in these specs; artifacts, logcat included, still pass the secret scan before upload.
+
+OBSERVATION, not a product bug: Element X reports "No distributors available" for push notifications, because the CI emulator image has no push distributor.
