@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { OtRest, sessionPairFrom, taskRefs, taskTitles, type Fetch } from "./rest.js";
+import { errorCode, OtRest, sessionPairFrom, taskRefs, taskTitles, type Fetch } from "./rest.js";
 
 interface Seen {
   url: string;
@@ -92,6 +92,31 @@ void describe("OtRest", () => {
     await session.changePassword("new");
     await session.reauth();
     assert.equal(seenAt(f.seen, f.seen.length - 1).body, '{"password":"new"}');
+  });
+});
+
+void describe("cookie writes", () => {
+  void it("a bodiless cookie write sends an empty JSON object, a bearer write sends none", async () => {
+    const f = fake((s) =>
+      s.url.endsWith("/auth/login")
+        ? new Response("{}", { status: 200, headers: { "set-cookie": "opentodo_session=zzzzzzzz; Path=/" } })
+        : new Response(null, { status: 204 }),
+    );
+    const rest = new OtRest({ baseUrl: "http://x", fetch: f.fetch });
+    const session = await rest.login("a@b", "pw");
+    await session.signOutEverywhere();
+    const cookieWrite = seenAt(f.seen, 1);
+    assert.equal(cookieWrite.body, "{}");
+    assert.equal(cookieWrite.headers["content-type"], "application/json");
+    await rest.asToken("t").deleteTask("1");
+    assert.equal(seenAt(f.seen, 2).body, undefined);
+  });
+
+  void it("errorCode reads a string error, a nested code or none", () => {
+    assert.equal(errorCode({ error: "bad_origin" }), "bad_origin");
+    assert.equal(errorCode({ error: { code: "reauth_required" } }), "reauth_required");
+    assert.equal(errorCode({ code: "link_invalid" }), "link_invalid");
+    assert.equal(errorCode(undefined), "none");
   });
 });
 

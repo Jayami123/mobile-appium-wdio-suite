@@ -23,7 +23,8 @@ export function isForeground(focus: Focus | undefined, pkg: string): boolean {
 }
 
 export async function readFocus(): Promise<Focus | undefined> {
-  return parseFocus(await shell("dumpsys window windows | grep -E 'mCurrentFocus'"));
+  // The whole dump, filtered here: `dumpsys window windows | grep mCurrentFocus` exited 1 and made adb shell fail (run 47572533923).
+  return parseFocus(await shell("dumpsys window"));
 }
 
 /** Waits (bounded) until the package holds the focus. Throws with the wait's own message otherwise. */

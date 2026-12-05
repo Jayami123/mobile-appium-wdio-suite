@@ -46,13 +46,16 @@ export class OtRest {
     headers?: Record<string, string>,
   ): Promise<OtResponse & { setCookies: string[] }> {
     const h: Record<string, string> = { ...(headers ?? {}) };
-    if (body !== undefined) h["content-type"] = "application/json";
+    // A cookie write without a JSON body and without an Origin is refused with 403 bad_origin (api.md:76, found in run
+    // 47572533923: sign-out-everywhere and deactivate answered 403). Such a call sends an empty JSON object.
+    const wire = body === undefined && auth?.kind === "cookie" && method !== "GET" ? {} : body;
+    if (wire !== undefined) h["content-type"] = "application/json";
     if (auth?.kind === "bearer") h["authorization"] = `Bearer ${auth.token}`;
     if (auth?.kind === "cookie") h["cookie"] = auth.pair;
     const response = await this.fetchImpl(`${this.options.baseUrl}${path}`, {
       method,
       headers: h,
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(wire === undefined ? {} : { body: JSON.stringify(wire) }),
       signal: AbortSignal.timeout(this.timeoutMs),
     });
     const text = await response.text();
@@ -130,6 +133,18 @@ export class OtTokenClient {
       fields,
       idempotencyKey === undefined ? undefined : { "idempotency-key": idempotencyKey },
     );
+  }
+  /** `GET /api/v1/tasks/{id}` (openapi.json). A task the caller cannot see answers 404 `not_found` (api.md). */
+  getTask(id: string): Promise<OtResponse> {
+    return this.call("GET", `/api/v1/tasks/${encodeURIComponent(id)}`);
+  }
+  /** `GET /api/v1/me/member-invitations`: `{invitations:[{id, kind, targetId, …}]}` (api.md:236). */
+  memberInvitations(): Promise<OtResponse> {
+    return this.call("GET", "/api/v1/me/member-invitations");
+  }
+  /** `POST /api/v1/me/member-invitations/{id}/accept`: 200 `{kind, targetId, role}` (api.md:237). */
+  acceptInvitation(id: string): Promise<OtResponse> {
+    return this.call("POST", `/api/v1/me/member-invitations/${encodeURIComponent(id)}/accept`);
   }
   /** `PATCH /api/v1/tasks/{id}` (openapi.json). */
   updateTask(id: string, fields: Record<string, unknown>): Promise<OtResponse> {
@@ -212,6 +227,12 @@ export class OtSession extends OtTokenClient {
     if (r.status === 204) this.password = newPassword;
     return r;
   }
+  /** Changes the password from the given current one (used to restore a password after a case). */
+  async changePasswordTo(current: string, next: string): Promise<OtResponse> {
+    const r = await this.call("POST", "/api/v1/me/password", { currentPassword: current, newPassword: next });
+    if (r.status === 204) this.password = next;
+    return r;
+  }
   /** `POST /api/v1/users/{id}/deactivate`: owner and admins, fresh session; revokes sessions and tokens (openapi.json). */
   deactivateUser(userId: string): Promise<OtResponse> {
     return this.call("POST", `/api/v1/users/${encodeURIComponent(userId)}/deactivate`);
@@ -224,6 +245,18 @@ export class OtSession extends OtTokenClient {
   get cookiePair(): string {
     return (this.auth as { pair: string }).pair;
   }
+}
+
+/** The `error` code of an error body (api.md error table), or "none". It is a code word, never a credential. */
+export function errorCode(body: unknown): string {
+  if (typeof body !== "object" || body === null) return "none";
+  const e = (body as { error?: unknown; code?: unknown }).error;
+  if (typeof e === "string") return e;
+  if (typeof e === "object" && e !== null && typeof (e as { code?: unknown }).code === "string") {
+    return (e as { code: string }).code;
+  }
+  const c = (body as { code?: unknown }).code;
+  return typeof c === "string" ? c : "none";
 }
 
 /** Titles of the tasks in a `GET /api/v1/tasks` body. Anything that is not the documented shape gives an empty list. */
