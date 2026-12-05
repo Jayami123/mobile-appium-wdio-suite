@@ -2,12 +2,15 @@ import { execFile } from "node:child_process";
 
 /** Typed adb wrappers for the primitives used by the smoke spec. Only the commands proven in the probe rounds. */
 
-const SAFE_INPUT = /^[A-Za-z0-9_\-.:/]+$/;
+const SAFE_INPUT = /^[A-Za-z0-9_\-.:/@ ]+$/;
 
-/** Escapes text for `adb shell input text`. Refuses characters outside the proven-safe set rather than guessing. */
+/**
+ * Escapes text for `adb shell input text`. This is the only allow-list. A space is sent as %s, which is how
+ * `input text` reads it; "%" itself is not allowed, so that is unambiguous. Other characters are refused, not guessed.
+ */
 export function escapeInputText(text: string): string {
   if (!SAFE_INPUT.test(text)) throw new Error("escapeInputText: text contains characters outside the safe set");
-  return text;
+  return text.replaceAll(" ", "%s");
 }
 
 export function adb(args: readonly string[], timeoutMs = 60_000): Promise<Buffer> {

@@ -1,0 +1,88 @@
+P3-EX-BUG-001: trimmed excerpt of the Element X v26.11.1 thread dumps (debuggerd -j), run 47547219586.
+The CI artifacts expire after 14 days; this file keeps the part the finding rests on.
+
+Source: artifact p3-ex-smoke-47547219586-2,
+elementx/failure-signs-in-as-the-seeded-user-over-https-and-lands-on-Chats/thread-stacks.txt, main thread only.
+The main thread frames of attempts 3, 4 and 6 are identical to these (compared line by line).
+
+----- pid 2565 at 2026-12-05 17:41:33.314425538+0000 -----
+"main" prio=5 tid=1 TimedWaiting
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x72509f98 self=0x78f34c3d5380
+  | sysTid=2565 nice=-10 cgrp=top-app sched=0/0 handle=0x78f4204394f8
+  | state=S schedstat=( 1205739551 576269067 2670 ) utm=109 stm=11 core=0 HZ=100
+  | stack=0x7fffa8be6000-0x7fffa8be8000 stackSize=8188KB
+  | held mutexes=
+  at jdk.internal.misc.Unsafe.park(Native method)
+  - waiting on an unknown object
+  at java.util.concurrent.locks.LockSupport.parkNanos(LockSupport.java:252)
+  at kotlinx.coroutines.AwaitKt.runBlockingK(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:111)
+  at io.element.android.libraries.push.impl.notifications.channels.DefaultNotificationChannels.<init>(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:44)
+  at io.element.android.features.location.impl.live.DefaultActiveLiveLocationShareManager$MetroFactory.invoke(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:68)
+  at dev.zacsweers.metro.internal.DoubleCheck.getValue(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:27)
+  - locked <0x0d5d5956> (a dev.zacsweers.metro.internal.DoubleCheck)
+  at dev.zacsweers.metro.internal.DoubleCheck.invoke(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:1)
+  at io.element.android.features.home.impl.search.GlobalSearchPresenter$MetroFactory.invoke(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:35)
+  at io.element.android.appnav.intent.IntentResolver$MetroFactory.invoke(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:239)
+  at io.element.android.appnav.root.RootPresenter$MetroFactory.invoke(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:25)
+  at io.element.android.appnav.loggedin.LoggedInPresenter$MetroFactory.invoke(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:134)
+  at dev.zacsweers.metro.internal.DoubleCheck.getValue(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:27)
+  - locked <0x007b6dd7> (a dev.zacsweers.metro.internal.DoubleCheck)
+  at dev.zacsweers.metro.internal.DoubleCheck.invoke(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:1)
+  at io.element.android.libraries.slashcommands.impl.CommandParser$MetroFactory.invoke(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:88)
+  at io.element.android.features.home.impl.search.GlobalSearchPresenter$MetroFactory.invoke(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:151)
+  at dev.zacsweers.metro.internal.DoubleCheck.getValue(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:27)
+  - locked <0x0b4f76c4> (a dev.zacsweers.metro.internal.DoubleCheck)
+  at dev.zacsweers.metro.internal.DoubleCheck.invoke(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:1)
+  at io.element.android.features.space.impl.root.SpacePresenter$MetroFactory.invoke(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:309)
+  at dev.zacsweers.metro.internal.DoubleCheck.getValue(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:27)
+  - locked <0x069d79ad> (a dev.zacsweers.metro.internal.DoubleCheck)
+  at dev.zacsweers.metro.internal.DoubleCheck.invoke(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:1)
+  at io.element.android.appnav.loggedin.SendQueues$MetroFactory.invoke(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:728)
+  at io.element.android.appnav.RootFlowNodeAssistedFactory$Impl.create(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:1244)
+  at io.element.android.appnav.LoggedInAppScopeFlowNode.resolve(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:44)
+  at retrofit2.Retrofit.childEntry(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:23)
+  at io.element.android.x.MainActivity$setupLockManagement$1$1$1.emit(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:1236)
+  at kotlinx.coroutines.flow.StateFlowImpl.collect(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:158)
+  at kotlinx.coroutines.flow.ReadonlyStateFlow.collect(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:3)
+  at coil3.network.NetworkFetcher$doFetch$2.invokeSuspend(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:60)
+  at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:8)
+  at kotlinx.coroutines.DispatchedTask.run(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:114)
+  at kotlinx.coroutines.EventLoop.processUnconfinedEvent(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:16)
+  at kotlinx.coroutines.CancellableContinuationImpl.dispatchResume(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:95)
+  at kotlinx.coroutines.CancellableContinuationImpl.completeResume(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:3)
+  at kotlinx.coroutines.channels.BufferedChannel.tryResumeReceiver(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:56)
+  at kotlinx.coroutines.channels.BufferedChannel.updateCellSend(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:53)
+  at kotlinx.coroutines.channels.BufferedChannel.send(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:71)
+  at kotlinx.coroutines.flow.internal.CombineKt$combineInternal$2$1$1.emit(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:68)
+  at kotlinx.coroutines.flow.DistinctFlowImpl$collect$2.emit(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:2329)
+  at kotlinx.coroutines.flow.FlowKt__TransformKt$filterNotNull$$inlined$unsafeTransform$1$2.emit(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:599)
+  at app.cash.sqldelight.coroutines.FlowQuery$mapToList$$inlined$map$1$2.emit(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:100)
+  at app.cash.sqldelight.coroutines.FlowQuery$mapToOneOrNull$$inlined$map$1$2$1.invokeSuspend(unavailable:13)
+  at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:8)
+  at kotlinx.coroutines.DispatchedTask.run(r8-map-id-9a8404b26f11fdfec7e45ceba3dac7c71f01f16934fa2ed68e188f78b4c6cbce:114)
+  at android.os.Handler.handleCallback(Handler.java:958)
+  at android.os.Handler.dispatchMessage(Handler.java:99)
+  at android.os.Looper.loopOnce(Looper.java:205)
+  at android.os.Looper.loop(Looper.java:294)
+  at android.app.ActivityThread.main(ActivityThread.java:8177)
+  at java.lang.reflect.Method.invoke(Native method)
+  at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+  at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+
+Main thread scheduler counters in the two dumps of each failed attempt (first: failure hook; second: worker exit):
+attempt 2  pid 2565 at 2026-12-05 17:41:33.314425538+0000
+    | state=S schedstat=( 1205739551 576269067 2670 ) utm=109 stm=11 core=0 HZ=100
+attempt 2  pid 2565 at 2026-12-05 17:41:49.929787870+0000
+    | state=S schedstat=( 1205739551 576269067 2670 ) utm=109 stm=11 core=0 HZ=100
+attempt 3  pid 2592 at 2026-12-05 17:51:56.734212348+0000
+    | state=S schedstat=( 1440134826 582434465 2685 ) utm=129 stm=14 core=1 HZ=100
+attempt 3  pid 2592 at 2026-12-05 17:52:13.364742872+0000
+    | state=S schedstat=( 1440134826 582434465 2685 ) utm=129 stm=14 core=1 HZ=100
+attempt 4  pid 2584 at 2026-12-05 18:02:33.632050008+0000
+    | state=S schedstat=( 1599417727 682640768 2838 ) utm=141 stm=18 core=1 HZ=100
+attempt 4  pid 2584 at 2026-12-05 18:02:50.294107826+0000
+    | state=S schedstat=( 1599417727 682640768 2838 ) utm=141 stm=18 core=1 HZ=100
+attempt 6  pid 2607 at 2026-12-05 18:16:12.681372014+0000
+    | state=S schedstat=( 1416693325 545267815 2537 ) utm=125 stm=16 core=0 HZ=100
+attempt 6  pid 2607 at 2026-12-05 18:16:29.311865627+0000
+    | state=S schedstat=( 1416693325 545267815 2537 ) utm=125 stm=16 core=0 HZ=100

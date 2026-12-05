@@ -4,15 +4,15 @@ import { expectedDefect, namedSkip } from "./verdicts.js";
 
 void describe("expectedDefect", () => {
   void it("records the id and the evidence reference", () => {
-    assert.deepEqual(expectedDefect("PD-1", "run 46184982762"), {
+    assert.deepEqual(expectedDefect("SAMPLE-BUG-001", "run 46184982762"), {
       kind: "expected-defect",
-      id: "PD-1",
+      id: "SAMPLE-BUG-001",
       evidence: "run 46184982762",
     });
   });
 
   void it("refuses to be used without evidence", () => {
-    assert.throws(() => expectedDefect("PD-1", "  "), /evidence/);
+    assert.throws(() => expectedDefect("SAMPLE-BUG-001", "  "), /evidence/);
   });
 });
 
