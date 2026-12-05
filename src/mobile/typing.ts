@@ -32,12 +32,22 @@ export async function typeInto(
     log: options.log,
   });
   const field = browser.$(selector);
-  await field.setValue(value, { mask: options.secret === true });
   let method: TypingMethod = "setValue";
   if (options.secret === true) {
+    await field.setValue(value, { mask: true });
     options.log(`${options.name}: typed with setValue, ${String(value.length)} characters (not read back)`);
   } else {
-    if ((await field.getText()) !== value) {
+    let took = false;
+    try {
+      await field.setValue(value);
+      took = (await field.getText()) === value;
+      if (!took) options.log(`${options.name}: setValue did not take`);
+    } catch (error) {
+      options.log(
+        `${options.name}: setValue threw: ${error instanceof Error ? (error.message.split("\n")[0] ?? "") : ""}`,
+      );
+    }
+    if (!took) {
       method = "mobile: type";
       await field.click();
       await field.clearValue();
@@ -55,8 +65,20 @@ export async function typeInto(
 
 export async function hideKeyboardIfShown(browser: WebdriverIO.Browser, log: (line: string) => void): Promise<void> {
   if (!(await browser.isKeyboardShown())) return;
-  await browser.hideKeyboard();
-  log("keyboard hidden");
+  try {
+    await browser.hideKeyboard();
+    log("keyboard hidden");
+  } catch (error) {
+    // The next wait still has to find its element, so a keyboard that is in the way fails there, by name.
+    log(`hideKeyboard threw: ${error instanceof Error ? (error.message.split(/\r?\n/)[0] ?? "") : ""}`);
+  }
+}
+
+/** One named action of a lane's flow, so a runner can report, and in discovery recover, step by step. */
+export interface FlowStep {
+  readonly name: string;
+  /** Returns a short note for the log, such as the typing method. Never a value. */
+  run(): Promise<string>;
 }
 
 /** Interrupts first, then waits for the element and clicks it. */

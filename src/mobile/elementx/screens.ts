@@ -1,5 +1,5 @@
 import { permissionDialog, type InterruptHandler } from "../settle.js";
-import { tapOn, typeInto, type TypingMethod } from "../typing.js";
+import { tapOn, typeInto, type FlowStep, type TypeOptions } from "../typing.js";
 import type { SynapseSmokeSeed } from "../../fixtures/product-seed.js";
 
 /** Compose test tags show up as bare resource ids. */
@@ -32,29 +32,28 @@ const notificationsPrompt: InterruptHandler = {
 export const EX_HANDLERS: readonly InterruptHandler[] = [permissionDialog, notificationsPrompt];
 
 /** Onboarding, server address and the seeded user's credentials, up to and including the login tap. */
-export async function signIn(
+export function signInSteps(
   browser: WebdriverIO.Browser,
   seed: SynapseSmokeSeed,
-  log: (line: string) => void,
-  onScreen: (name: string) => Promise<void> = () => Promise.resolve(),
-): Promise<Record<string, TypingMethod>> {
-  const common = { handlers: EX_HANDLERS, log };
-  const methods: Record<string, TypingMethod> = {};
-  await tapOn(browser, EX.signIn, { ...common, name: "sign in manually", timeoutMs: 60_000 });
-  methods["server"] = await typeInto(browser, EX.server, seed.publicHttpsUrl, { ...common, name: "server" });
-  await onScreen("server-typed");
-  await tapOn(browser, EX.continue, { ...common, name: "server continue" });
-  methods["username"] = await typeInto(browser, EX.username, seed.aliceUserId, {
-    ...common,
-    name: "username",
-    timeoutMs: 90_000,
+  common: Pick<TypeOptions, "handlers" | "log">,
+): FlowStep[] {
+  const tap = (name: string, selector: string, timeoutMs?: number): FlowStep => ({
+    name,
+    run: async () => {
+      await tapOn(browser, selector, { ...common, name, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
+      return "clicked";
+    },
   });
-  methods["password"] = await typeInto(browser, EX.password, seed.alicePassword, {
-    ...common,
-    name: "password",
-    secret: true,
+  const type = (name: string, selector: string, value: string, extra: Partial<TypeOptions> = {}): FlowStep => ({
+    name,
+    run: async () => typeInto(browser, selector, value, { ...common, ...extra, name }),
   });
-  await onScreen("credentials-typed");
-  await tapOn(browser, EX.continue, { ...common, name: "login continue" });
-  return methods;
+  return [
+    tap("sign-in-manually", EX.signIn, 60_000),
+    type("server", EX.server, seed.publicHttpsUrl),
+    tap("server-continue", EX.continue),
+    type("username", EX.username, seed.aliceUserId, { timeoutMs: 90_000 }),
+    type("password", EX.password, seed.alicePassword, { secret: true }),
+    tap("login-continue", EX.continue),
+  ];
 }
