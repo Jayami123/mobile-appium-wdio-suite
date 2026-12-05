@@ -60,9 +60,9 @@ function capabilities(): WebdriverIO.Capabilities[] {
   return [{ ...sessionCapabilities(readAppIdentity(process.cwd(), lane)), "appium:autoLaunch": false }];
 }
 
-/** Element X only: the app's thread stacks, first, while whatever failed may still be stuck. */
+/** Element X and Bitwarden only: the app's thread stacks, first, while whatever failed may still be stuck. */
 async function stacks(dir: string): Promise<void> {
-  if (lane !== "elementx") return;
+  if (lane !== "elementx" && lane !== "bitwarden") return;
   const { appPackage } = readAppIdentity(process.cwd(), lane);
   const actions = new Evidence(join(artifacts, "run"));
   await captureThreadStacks(dir, appPackage, (line) => {
@@ -89,6 +89,7 @@ export const config: WebdriverIO.Config = {
   suites: {
     ex: ["./tests/lane-elementx/elementx.smoke.spec.ts"],
     ot: ["./tests/lane-opentodo/opentodo.smoke.spec.ts"],
+    bw: ["./tests/lane-bitwarden/bitwarden.spike.spec.ts"],
   },
   maxInstances: 1,
   capabilities: capabilities(),
