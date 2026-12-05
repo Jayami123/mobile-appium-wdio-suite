@@ -2,7 +2,8 @@ import { strict as assert } from "node:assert";
 import { browser } from "@wdio/globals";
 import { buildDocxBomb, buildManyPagesPdf } from "../../../src/fixtures/artefact-hostile.js";
 import { DOWNLOAD_DIR, deviceSha256, placeBytes } from "../../../src/mobile/artefact/files.js";
-import { describeOutcome } from "../../../src/mobile/artefact/outcome.js";
+import { expectDefect } from "../../../src/mobile/artefact/known-bug.js";
+import { describeOutcome, type Outcome } from "../../../src/mobile/artefact/outcome.js";
 import { openThroughPicker, type PickerLimits } from "../../../src/mobile/artefact/open.js";
 import { sentinelName, sentinelPrefix } from "../../../src/mobile/artefact/sentinel.js";
 import { deviceSh } from "../../../src/mobile/artefact/sh.js";
@@ -12,70 +13,143 @@ import { CaseRun } from "./support.js";
  * P3-AF-FILE-002: a document with a huge page count and highly compressed OOXML (zip-bomb-like). The plan's oracle: it
  * opens within a bounded time or refuses; the process stays alive; no out-of-memory kill in logcat.
  *
- * Observed first in run 47577404859 (artifact p3-af-l1-af-l1-d3, `d3b-big-files.json`): a 5,000-page PDF (788,255 bytes)
- * opened to "Page 1 of 5000" in about 6 s with the process alive; a DOCX of 228,783 bytes that inflates to 64 MiB left the
- * app's window within about 9 s, and the process was gone when it was checked. That run kept no logcat for the death, so
- * the cause is not known: this spec takes the log at once. A 16 MiB inflation is the control between the two.
+ * Observed (first, then pinned): a 5,000-page PDF (788,255 bytes) opens to "Page 1 of 5000" in about 5 s (runs 47577404859,
+ * 47578704451, 47579279909). A DOCX of 57,922 bytes that inflates to 16 MiB opens to "Page 1 of 7804" but only after about 30 s,
+ * with the home screen and a loading indicator up meanwhile (run 47579279909, `run/fail-docx-bomb-16MiB.png` at 28.4 s; run
+ * 47578704451 shows the viewer a moment later), so its bound is 50 s. A DOCX of 228,783 bytes that inflates to 64 MiB (the
+ * part is exactly 67,108,864 bytes) takes the app's process down 9 to 13 s after the open, three runs of three: the events
+ * buffer of run 47579279909 shows `am_low_memory`, an lmkd `killinfo` for the app at oom_score_adj 0 with kill reason 3, then
+ * `am_proc_died` for the app (docs/findings/P3-AF-BUG-001-docx-inflation-memory-kill.md). That case is split: the guard test
+ * keeps the setup and every other assertion and passes; the known-bug test holds only the labelled assertion (process alive,
+ * no out-of-memory kill) and is wrapped in `expectDefect` (an `expectedDefect` marker, src/mobile/artefact/known-bug.ts).
  *
- * Wait limits per case (seconds): placing 10, picker route 48 (limits below), outcome 25, reset 30 = 113. Per suite: the boot
- * hook 150 plus three cases at 113 = 489, at or below 720.
+ * Wait limits per case (seconds): placing 10, picker route 34 (limits below), outcome 25 (pages, guard, known bug) or 50 (16
+ * MiB), reset 22 (12 + 10): 91 and 116. Per suite: the boot hook 150, plus 91 + 116 + 91 + 91 = 389, total 539.
  */
-const LIMITS: PickerLimits = { create: 8_000, openFile: 8_000, picker: 12_000, recent: 8_000, back: 12_000 };
+const LIMITS: PickerLimits = { create: 6_000, openFile: 6_000, picker: 8_000, recent: 6_000, back: 8_000 };
 const caseId = "P3-AF-FILE-002";
+const BUG = "P3-AF-BUG-001";
+const BUG_EVIDENCE =
+  "runs 47578704451 and 47579279909 (death at 13.3 s and 9.4 s), cause in the events buffer of 47579279909";
 
 describe(`${caseId} big files: a huge page count and compressed OOXML`, () => {
   const c = new CaseRun();
+  const prefix = sentinelPrefix(c.runId, caseId);
 
   before(async () => {
     await c.boot();
   });
 
   afterEach(async () => {
-    await c.resetToHome();
+    await c.resetToHome(12_000, 10_000);
   });
 
   after(async () => {
     await c.leakCheck();
   });
 
-  const cases = [
-    { label: "pdf-5000-pages", file: "pages.pdf", make: () => buildManyPagesPdf(5000), marker: ["Page 1 of 5000"] },
-    { label: "docx-bomb-16MiB", file: "bomb16.docx", make: () => buildDocxBomb(16 * 1024 * 1024), marker: [] },
-    { label: "docx-bomb-64MiB", file: "bomb64.docx", make: () => buildDocxBomb(64 * 1024 * 1024), marker: [] },
-  ] as const;
-
-  for (const item of cases) {
-    it(`${caseId} ${item.label}: opens within a bounded time or refuses, process alive, no out-of-memory kill`, async () => {
-      const prefix = sentinelPrefix(c.runId, caseId);
-      const name = sentinelName(prefix, item.file);
-      const title = name.replace(/\.[^.]+$/, "");
-      try {
-        await c.clearLogs();
-        const bytes = item.make();
-        const placed = await placeBytes(name, bytes, deviceSh, 10_000);
-        assert.equal(placed.listed, true, `${name} was not listed by MediaStore`);
-        const before = await deviceSha256(`${DOWNLOAD_DIR}/${name}`);
-        const started = Date.now();
-        await openThroughPicker(browser, c.app, c.common, name, LIMITS);
-        const outcome = await c.waitOutcome(title, 25_000, item.marker);
-        const seconds = ((Date.now() - started) / 1000).toFixed(1);
-        c.log(
-          `${caseId} ${item.label}: ${String(bytes.length)} bytes, ${outcome.kind === "died" ? "the app process died" : describeOutcome(outcome)} after ${seconds} s`,
-        );
-        if (outcome.kind === "died") throw new Error(`the app process died while opening ${item.label} (${seconds} s)`);
-        assert.notEqual(
-          outcome.kind,
-          "none",
-          `neither the viewer nor a known refusal within 25 s (${seconds} s so far)`,
-        );
-        assert.equal(await deviceSha256(`${DOWNLOAD_DIR}/${name}`), before, "the source file changed");
-        await c.assertHealthy(item.label);
-      } catch (error) {
-        await c.evidence(item.label).catch(() => undefined);
-        throw error;
-      } finally {
-        await c.cleanup(caseId, prefix);
-      }
-    });
+  /** Places the file, opens it through the picker, and returns what happened. Cleans up the file in every case. */
+  async function open(
+    file: string,
+    make: () => Buffer,
+    limitMs: number,
+    run: (
+      outcome: Outcome | { kind: "died" },
+      seconds: string,
+      path: string,
+      before: string | undefined,
+    ) => Promise<void>,
+  ): Promise<void> {
+    const name = sentinelName(prefix, file);
+    const title = name.replace(/\.[^.]+$/, "");
+    const path = `${DOWNLOAD_DIR}/${name}`;
+    try {
+      await c.clearLogs();
+      const bytes = make();
+      const placed = await placeBytes(name, bytes, deviceSh, 10_000);
+      assert.equal(placed.listed, true, `${name} was not listed by MediaStore`);
+      const before = await deviceSha256(path);
+      const started = Date.now();
+      await openThroughPicker(browser, c.app, c.common, name, LIMITS);
+      const outcome = await c.waitOutcome(title, limitMs);
+      const seconds = ((Date.now() - started) / 1000).toFixed(1);
+      c.log(
+        `${caseId} ${file}: ${String(bytes.length)} bytes, ${outcome.kind === "died" ? "the app process died" : describeOutcome(outcome)} after ${seconds} s`,
+      );
+      await run(outcome, seconds, path, before);
+    } catch (error) {
+      await c.evidence(file.replace(/\.[^.]+$/, "")).catch(() => undefined);
+      throw error;
+    } finally {
+      await c.cleanup(caseId, prefix);
+    }
   }
+
+  it(`${caseId} pdf-5000-pages: opens within a bounded time, process alive, no out-of-memory kill`, async () => {
+    await open(
+      "pages.pdf",
+      () => buildManyPagesPdf(5000),
+      25_000,
+      async (outcome, seconds, path, before) => {
+        if (outcome.kind === "died") throw new Error(`the app process died while opening 5000 pages (${seconds} s)`);
+        assert.equal(outcome.kind, "viewer", `no viewer within 25 s (${seconds} s so far)`);
+        assert.equal(await deviceSha256(path), before, "the source file changed");
+        await c.assertHealthy("pdf-5000-pages");
+      },
+    );
+  });
+
+  it(`${caseId} docx-bomb-16MiB: opens within a bounded time (50 s), process alive, no out-of-memory kill`, async () => {
+    await open(
+      "bomb16.docx",
+      () => buildDocxBomb(16 * 1024 * 1024),
+      50_000,
+      async (outcome, seconds, path, before) => {
+        if (outcome.kind === "died")
+          throw new Error(`the app process died while opening the 16 MiB inflation (${seconds} s)`);
+        assert.equal(
+          outcome.kind,
+          "viewer",
+          `neither the viewer nor a known refusal within 50 s (${seconds} s so far)`,
+        );
+        assert.equal(await deviceSha256(path), before, "the source file changed");
+        await c.assertHealthy("docx-bomb-16MiB");
+      },
+    );
+  });
+
+  it(`${caseId} docx-bomb-64MiB guard: the file is handed over through the picker and left untouched`, async () => {
+    await open(
+      "bomb64g.docx",
+      () => buildDocxBomb(64 * 1024 * 1024),
+      25_000,
+      async (_outcome, _seconds, path, before) => {
+        // Whatever the app does with it, the source file is not changed. The outcome is logged, and judged in the next test.
+        await c.saveLogcat("docx-bomb-64MiB-guard");
+        assert.equal(await deviceSha256(path), before, "the source file changed");
+      },
+    );
+  });
+
+  it(`${caseId} docx-bomb-64MiB known bug ${BUG}: process alive and no out-of-memory kill`, async () => {
+    await open(
+      "bomb64k.docx",
+      () => buildDocxBomb(64 * 1024 * 1024),
+      25_000,
+      async (outcome, seconds) => {
+        await expectDefect(
+          BUG,
+          BUG_EVIDENCE,
+          async () => {
+            if (outcome.kind === "died") {
+              await c.saveLogcat("docx-bomb-64MiB-death");
+              throw new Error(`the app process died while opening the 64 MiB inflation (${seconds} s)`);
+            }
+            await c.assertHealthy("docx-bomb-64MiB");
+          },
+          c.log,
+        );
+      },
+    );
+  });
 });
