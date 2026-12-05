@@ -9,7 +9,9 @@ file: only statuses, field names, file names, counts and timings.
 | ----------- | ------- | ------------------ | ------------------------------- | --------------------------------------- |
 | 47572533923 | a762d6c | discovery (1 of 1) | all jobs green, probes recorded | artifact p3-ot-l1-discovery-47572533923 |
 
-Budget used: discovery 1 of 1, counted 0 of 5, void 0, extra 0 of 2.
+| 47573901608 | ad5ea46 | counted 1 | core 3 of 5 green, sess 0 of 3 green, account 1 of 2 green, member 1 of 3 green | labels below |
+
+Budget used: discovery 1 of 1, counted 1 of 5, void 0, extra 0 of 2.
 
 ## Discovery findings (run 47572533923, artifact p3-ot-l1-discovery-47572533923)
 
@@ -64,3 +66,22 @@ job stays well under the 840 s command cap; (c) the seeded password lives in see
 `POST /api/v1/me/member-invitations/{id}/accept`, `POST/GET /api/v1/projects/{id}/public-links`,
 `DELETE /api/v1/projects/{id}/public-links/{linkId}`, `GET /api/v1/public/{token}`,
 `POST /api/v1/me/sign-out-everywhere`, `POST /api/v1/me/password`, `POST /api/v1/users/{id}/deactivate` and `/reactivate`.
+
+## Counted run 1 (47573901608, head ad5ea46): per case
+
+Green: P3-OT-SMOKE-003, P3-OT-IDOR-003 (REST oracle only), P3-OT-LINK-001, P3-OT-SESS-004, P3-OT-IDOR-001. The adb root
+step worked in all four jobs (no void). Whole wdio times: core 2m15s for 5 tests, sess 2m08s, account 1m47s, member 2m37s.
+
+Red, each labelled from the failure folder, the action log and the source, before any change:
+
+| Case                                 | Label        | Evidence and root cause                                                                                                                                                                                                      | Fix in the next attempt                                                                                                                                                             |
+| ------------------------------------ | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P3-OT-SMOKE-002                      | TEST BUG     | log "keyboard hidden" right after typing; the failure screen shows the Inbox with no dialog: `typeInto` ends with `hideKeyboard`, which dismissed the dialog and lost the text                                               | type with setValue and no hideKeyboard; the submit button is above the keyboard (dump 011)                                                                                          |
+| P3-OT-LINK-002                       | TEST BUG     | `StrictSelectorError`: the first link label resolved to 2 nodes                                                                                                                                                              | wait on `$$` count, snapshot, tap every displayed match                                                                                                                             |
+| P3-OT-SESS-001 (open and background) | undetermined | positive control true (583 files, sentinel in plaintext); after the sign-in form showed, 1 file still held the sentinel. Either the wipe finishes after the form shows or the wipe leaves a copy                             | poll up to 60 s, log time and holder file names; a copy that stays is a SUSPECTED PRODUCT BUG                                                                                       |
+| P3-OT-SESS-003                       | TEST BUG     | the forged answer had `authenticated:false`, which signs the page out by itself; the plan oracle is about the wipe                                                                                                           | two variants: real answer plus a bogus `revoked` value (tasks stay shown), and the full revoked shape (sign-in may show, data directory must stay intact); proxy `patch` mode added |
+| P3-OT-SESS-005                       | TEST BUG     | the Settings page (dump 020) has no "Change server"; the source offers it on the native error screen (R.id.change_server, MainActivity.kt:151), as an app shortcut (shortcuts.xml, ACTION_CHANGE_SERVER MainActivity.kt:909) | send the shortcut's intent with adb as root and confirm the platform dialog                                                                                                         |
+| P3-OT-SESS-002                       | TEST BUG     | the failure screen shows the first-run sheet on an emptied Inbox: a completed row leaves the list, so "toggle checked" never becomes true                                                                                    | the local edit is shown by the row leaving the list                                                                                                                                 |
+| P3-OT-IDOR-002                       | TEST BUG     | the Today view showed "Nothing due today." for a task due yesterday (UTC)                                                                                                                                                    | use the device's own date from `date +%Y-%m-%d`; the undone edit is the row coming back                                                                                             |
+
+Per-case red counts after run 1: one for each red case above.
