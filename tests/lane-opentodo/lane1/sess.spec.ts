@@ -18,7 +18,7 @@ import { OTX } from "../../../src/mobile/opentodo/lane1-screens.js";
 import { errorCode } from "../../../src/mobile/opentodo/rest.js";
 import { OT } from "../../../src/mobile/opentodo/screens.js";
 import { waitReady } from "../../../src/mobile/ready.js";
-import { positiveControl, restart, seedTask, waitGone } from "./helpers.js";
+import { positiveControl, resume, seedTask, waitGone } from "./helpers.js";
 
 /**
  * OpenTodo lane 1, group ot-l1-sess: P3-OT-SESS-001 and P3-OT-SESS-003. The owner is on the device. Sign-out-everywhere
@@ -111,7 +111,7 @@ describe("P3-OT-SESS-003 a forged revoked answer wipes nothing", () => {
           });
         }
         const from = kit.proxy.entries.length;
-        await restart(browser, kit);
+        await resume(browser, kit);
         await waitReady(
           browser,
           () => Promise.resolve(kit.proxy.entries.slice(from).some((e) => e.action === "forge") ? true : undefined),

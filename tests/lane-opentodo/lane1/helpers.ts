@@ -73,3 +73,14 @@ export async function restart(browser: WebdriverIO.Browser, kit: Kit): Promise<v
   await shell(`am start -n ${kit.app.appPackage}/${kit.app.appActivity}`);
   await waitForeground(browser, kit.app.appPackage, 60_000);
 }
+
+/**
+ * Sends the app to the background and back without stopping it, so the page asks the server afresh and keeps its session
+ * cookie. A stop and start dropped the cookie (run 47575841888: the control variant, which changes nothing, showed the sign-in).
+ */
+export async function resume(browser: WebdriverIO.Browser, kit: Kit): Promise<void> {
+  await shell("input keyevent 3");
+  await sleep(3000);
+  await shell(`am start -n ${kit.app.appPackage}/${kit.app.appActivity}`);
+  await waitForeground(browser, kit.app.appPackage, 60_000);
+}

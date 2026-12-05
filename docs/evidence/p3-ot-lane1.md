@@ -101,3 +101,15 @@ P3-OT-IDOR-001, P3-OT-SESS-003 variant 2.
 Per-case red counts after run 2: SESS-001 2, SESS-002 2, SESS-003 v1 1, IDOR-002 2. SESS-001 and SESS-002 get a third try
 only because run 3 changes the oracle for a proven reason (residue in a logical-delete store); IDOR-002 likewise has a
 proven cause. If any of them is red again they become PARTIAL.
+
+## Counted run 3 (47575841888, head fdf16d2, includes the merge of origin/main): per case
+
+Green: core 5/5, account 2/2, P3-OT-SESS-001 (open and background), P3-OT-SESS-002, P3-OT-IDOR-001, P3-OT-SESS-003 variant 2.
+SESS-001 and SESS-002 pass with the OBSERVATION line: after the sign-in form shows, `IndexedDB/http_10.0.2.2_18082.indexeddb.leveldb/000003.log`
+still holds the sentinel (also after 30 s). No other file holds it. Whether this is only an unflushed leveldb log or a copy
+the wipe leaves is not decided here; it is a BACKLOG item for the maintainer, not an `expectedDefect` (no S1).
+
+| Case                              | Label                | Evidence and root cause                                                                                                                                                                                                                      | Next step                                                                                                      |
+| --------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| P3-OT-SESS-003 control and var. 1 | TEST BUG (proven)    | the control, which only re-serialises the real answer, also showed the sign-in form; so `revoked` is not the cause. The restart (`force-stop` + `am start`) drops the session cookie. The proxy log shows one `auth/status` answer per case. | contact the server by background and foreground instead of a restart (`resume` helper)                         |
+| P3-OT-IDOR-002                    | PARTIAL (3 red runs) | the Today row is not exposed in page-source (runs 47573901608, 47574727281, 47575841888), also after re-selecting Inbox then Today every 3 polls for 90 s; the screenshot of run 2 showed it. No proven root cause, so no fourth try.        | the spec moved to `tests/lane-opentodo/lane1/partial/idor-002.spec.ts`, out of every suite; README and BACKLOG |
