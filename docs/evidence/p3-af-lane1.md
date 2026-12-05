@@ -6,14 +6,15 @@ excerpts here are what stays. No secret appears in this file.
 
 ## Runs
 
-| Run         | Head      | Kind                          | Result                                                                                                          | Label                         | Note                                                                                                                                                                |
-| ----------- | --------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 47577404859 | `43a0c55` | discovery (uncounted, 1 of 1) | check, p3-af-smoke, p3-ot-smoke, p3-bw-spike, p3-foundation-spike green; discovery d1, d2, d4, d5 green, d3 red | TEST BUG (discovery code, d3) | Five discovery suites on five runners. d3 failed at its last line: `pidof` exits non-zero when the app is gone and `adb` reports that as a failure. Findings below. |
+| Run         | Head      | Kind                          | Result                                                                                                                                               | Label                         | Note                                                                                                                                                                |
+| ----------- | --------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 47577404859 | `43a0c55` | discovery (uncounted, 1 of 1) | check, p3-af-smoke, p3-ot-smoke, p3-bw-spike, p3-foundation-spike green; discovery d1, d2, d4, d5 green, d3 red                                      | TEST BUG (discovery code, d3) | Five discovery suites on five runners. d3 failed at its last line: `pidof` exits non-zero when the app is gone and `adb` reports that as a failure. Findings below. |
+| 47578704451 | `fc1401c` | counted attempt 1             | file group: 6 of 7 suites green (pdf, docx, xlsx, pptx pickers 5 of 5 each; routes-a, routes-b 12 of 12 each); `af-l1-file-big` 1 passing, 2 failing | see below                     | Job times 2m45s to 3m48s; spec times 1m01s to 1m38s; the other jobs of the run (check, smoke, ot, bw) green.                                                        |
 
 ## Budget
 
 Discovery 1 of 1 used (a second only if the first died of an ENVIRONMENT or CI cause before it probed anything: it did not).
-Counted 0 of 5 before the push that carries this text. Voids 0 (two is S5). Extra docs pushes 0 of 2.
+Counted 1 of 5 used (run 47578704451); attempt 2 is the push after this note. Voids 0 (two is S5). Extra docs pushes 0 of 2.
 
 ## Checks
 
@@ -75,6 +76,26 @@ about every 140 ms (533 samples in 75 s) and showed the working copy appear unde
 open, the picked file unchanged, and no new MediaStore row (`d4-mediastore-diff.json`: only the placed file). No text was typed into
 a DOCX, nothing was saved, and no kill point exists yet. The discovery budget (1, never a second for a code cause) is spent, so the
 edit group (P3-AF-SMOKE-002, STATE-001, STATE-002, RACE-001, KILL-001, KILL-002) has no frozen route: see the stop report.
+
+## Counted attempt 1 (run 47578704451, head `fc1401c`)
+
+Artifacts `p3-af-l1-af-l1-<suite>-47578704451`. `adb root` ok on attempt 1 in every suite (0 void).
+
+- **P3-AF-FILE-001: all 20 picker variants and all 24 route variants passed** on this head, as pinned from the discovery run. Pickers: pdf
+  1m06.8s, docx 1m10.4s, xlsx 1m00.7s, pptx 1m10.7s of spec time for 5 cases each. Routes: 1m37.9s and 1m10.1s for 12 cases each
+  (`run/actions.log`: `refusal screen shown` on every route, valid or truncated).
+- **P3-AF-FILE-002 `pdf-5000-pages`: passed.** 788,255 bytes, viewer `Page 1 of 5000` after 4.9 s, process alive, no crash.
+- **P3-AF-FILE-002 `docx-bomb-16MiB`: red, TEST BUG.** The spec accepted the page-count text `Page 1 of 1` and `Page 1 of 5000` only. The
+  viewer was up (`run/fail-docx-bomb-16MiB.png`: header `Page 1 of 7804`, the text of the document on the page; `run/fail-docx-bomb-16MiB.xml`),
+  57,922 bytes zipped, so the case saw "no viewer and no known error text" after 28.9 s. Fix: any `Page 1 of <n>` counts as the viewer marker
+  (`classifyOutcome`, unit tests).
+- **P3-AF-FILE-002 `docx-bomb-64MiB`: red, PRODUCT BUG (SUSPECTED).** The app process was gone 13.3 s after the open (`run/actions.log`:
+  `the app process died`), the second time it was observed (the first: discovery run 47577404859, a 228,783-byte file in both runs, same
+  generator). The cause is still not read: the main log kept only the last 500 lines and the Appium page-source polling fills the buffer
+  (`logcat-docx-bomb-64MiB.txt` is 499 lines of `appium : The following child nodes...`; the failure folder log has no line with the package name). That
+  is a second, **TEST BUG in the evidence capture** and is fixed first: the specs now clear every buffer (`logcat -b all -c`, the events buffer
+  survives `-c` otherwise) and read the crash and events buffers, which the polling does not flood (`events-crash-<case>.txt`). The case is not changed
+  and stays red until the cause is in a log. A death that the log attributes to the app is then S1 with `P3-AF-BUG-001`.
 
 ## Source reading (tag v3.0.0-beta.11, read-only clone, 6 Dec 2026)
 
