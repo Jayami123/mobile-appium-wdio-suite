@@ -17,3 +17,7 @@ Open items that were deferred. Each line says where it came from and what "done"
   Welcome screen and the "viewer" was the "This one won't open" refusal screen (see `docs/evidence/p3-af-smoke.md`).
   Proposed PR title: `docs: correct the artefact spike evidence`. **Done when** the Artefact section no longer claims a
   viewer or editor screen was seen.
+- **Add a Downloads fallback to the artefact picker route.** `P3-AF-SMOKE-001` takes the fixture from DocumentsUI Recent
+  and fails with "fixture not in DocumentsUI Recent" when it is not there; the Downloads route was never observed.
+  Proposed PR title: `test: add a downloads fallback to the artefact picker route`. **Done when** a discovery run has
+  shown the picker's Downloads navigation on this image, with dumps, and the spec uses it only after that evidence.
