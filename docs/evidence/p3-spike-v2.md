@@ -1,6 +1,6 @@
 # P3 spike v2: live emulator probe for OpenTodo, Artefact and Element X
 
-Status: **rebuild finished (see "Rebuild, 5 Dec 2026" and "Phase 3"). Element X passed its counted attempt 2 and OpenTodo its attempt 1; OpenTodo was green a second time. No case id has moved to a README pass table: that needs the owner's second green run.** The sections before the rebuild are history and are kept as written.
+Status: **rebuild finished, with one open problem. Element X passed its counted attempt 2 and then failed the next run (47494056503), cause not established. OpenTodo passed attempt 1 and was green in the two runs after it. No case id has moved to a README pass table.** The sections before the rebuild are history and are kept as written.
 
 ## Runs
 
@@ -355,3 +355,18 @@ Neither lane drops, and Bitwarden is not needed for either slot. Spike totals be
 Still unknown: why Element X went quiet after sign-in in run 47405274481. No root-node stall happened in any run of the rebuilt method, so the `waitForIdleTimeout` experiment was never run.
 
 The push that adds this section starts both smokes once more. That run is not a counted attempt; its result is recorded in the PR body.
+
+### The run after the verdict (47494056503, head c152491, not a counted attempt)
+
+| Lane | Result  | Note                                                    |
+| ---- | ------- | ------------------------------------------------------- |
+| EX   | **red** | "chats: not ready within 120 s"                         |
+| OT   | green   | Second consecutive green with the marker from the dump. |
+
+`check` (86 tests, 86 pass, 0 fail, 0 skipped) and `p3-foundation-spike` passed. Secret scans had 0 hits. Only documentation and the package description differ from head 4d68e85, where Element X passed.
+
+**Element X.** Every step up to the login tap (07:29:09) passed. The failure capture's screenshot, taken at about 07:31, still shows the sign-in page with a spinner on "Continue" (`elementx/failure-*/screen.png`); no interrupt fired and Chats never appeared. In that window single element searches took 20 to 38 s (`appium-server.log`), against well under a second before the tap. There is no root-node error. The UiAutomator2 process ending at 07:31:31 comes after the step had already timed out, while the failure capture and teardown were running. `page-source.xml` could not be taken.
+
+**Label: ENVIRONMENT, likely but unproven. Cause not established.** The artifacts do not show whether Synapse received or answered the login request, because the server's logs are not saved. This is one run, so it is not labelled a product bug. It may be related to the quiet period seen after sign-in in run 47405274481; that is not shown either.
+
+**Effect on the verdict.** Element X's counted pass stands (attempt 2), but it has no second consecutive green run, so `P3-EX-SMOKE-001` is not ready for a pass table. Since the sign-in passed in runs 47489363149 and 47493519940 and hung in this one, treat the lane as unstable until the cause is known. No change was made after this run.
