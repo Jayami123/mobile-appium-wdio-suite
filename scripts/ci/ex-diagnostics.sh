@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Element X diagnostics, capture only: it changes no timeout, wait or emulator setting. Runs inside the emulator step.
 # Usage: ex-diagnostics.sh facts <artifact dir>
-#        ex-diagnostics.sh failure <artifact dir> <run start, epoch seconds>
+#        ex-diagnostics.sh logs <artifact dir> <run start, epoch seconds>
+# "logs" runs after passed and failed runs alike, so the two can be compared.
 set -uo pipefail
 MODE="$1"
 ART="$2"
@@ -30,7 +31,7 @@ case "$MODE" in
     facts 2>&1 | tee "$ART/emulator-facts.txt"
     echo "::endgroup::"
     ;;
-  failure)
+  logs)
     START="$3"
     DIR="$ART/diagnostics"
     mkdir -p "$DIR"

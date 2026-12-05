@@ -13,6 +13,7 @@ import { captureFailure } from "./src/mobile/capture.js";
 import { laneFromArgv, parseLane, type Lane } from "./src/mobile/lane.js";
 import { readAppIdentity } from "./src/mobile/pins.js";
 import { prepareDevice } from "./src/mobile/prepare.js";
+import { captureThreadStacks } from "./src/mobile/threads.js";
 
 export const APPIUM = {
   hostname: "127.0.0.1",
@@ -59,9 +60,22 @@ function capabilities(): WebdriverIO.Capabilities[] {
   return [{ ...sessionCapabilities(readAppIdentity(process.cwd(), lane)), "appium:autoLaunch": false }];
 }
 
+/** Element X only: the app's thread stacks, first, while whatever failed may still be stuck. */
+async function stacks(dir: string): Promise<void> {
+  if (lane !== "elementx") return;
+  const { appPackage } = readAppIdentity(process.cwd(), lane);
+  const actions = new Evidence(join(artifacts, "run"));
+  await captureThreadStacks(dir, appPackage, (line) => {
+    actions.log(line);
+    console.log(line);
+  });
+}
+
 async function capture(name: string): Promise<void> {
   const { browser } = await import("@wdio/globals");
-  await captureFailure(join(artifacts, `failure-${name.replace(/[^A-Za-z0-9-]+/g, "-").slice(0, 60)}`), {
+  const dir = join(artifacts, `failure-${name.replace(/[^A-Za-z0-9-]+/g, "-").slice(0, 60)}`);
+  await stacks(dir);
+  await captureFailure(dir, {
     pageSource: async () => browser.getPageSource(),
   });
 }
@@ -127,6 +141,9 @@ export const config: WebdriverIO.Config = {
   },
   onWorkerEnd: async (_cid, exitCode) => {
     // Covers a dead session or worker: adb only.
-    if (exitCode !== 0) await captureFailure(join(artifacts, "failure-worker-exit"));
+    if (exitCode === 0) return;
+    const dir = join(artifacts, "failure-worker-exit");
+    await stacks(dir);
+    await captureFailure(dir);
   },
 };

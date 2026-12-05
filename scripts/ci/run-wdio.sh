@@ -36,8 +36,8 @@ timeout --kill-after=20 840 npx wdio run wdio.conf.ts --suite "$SUITE" > "$ART/s
 CODE=$?
 log "wdio $SUITE exit=$CODE (124 means the 14 minute cap was hit)"
 
-# On any Element X failure, while the emulator and the harness are still up: container logs, logcat, top, load.
-[ "$LANE" = "elementx" ] && [ "$CODE" != "0" ] && bash scripts/ci/ex-diagnostics.sh failure "$ART" "$START"
+# After every Element X run, while the emulator and the harness are still up: container logs, logcat, top, load.
+[ "$LANE" = "elementx" ] && bash scripts/ci/ex-diagnostics.sh logs "$ART" "$START"
 
 # Nothing from the logs is printed unless the redaction ran and the fail-closed scan passed.
 if node dist/scripts/redact-artifacts.js artifacts && node dist/scripts/scan-artifacts.js artifacts; then

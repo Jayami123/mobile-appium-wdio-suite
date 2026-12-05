@@ -1,6 +1,6 @@
 /**
- * Prints into the job log how long every element search took and, after a failure, what the harness containers logged
- * about the login. Call only after the secret scan has passed over the artifacts.
+ * Prints into the job log how long every element search took and what the harness containers logged about the login.
+ * Call only after the secret scan has passed over the artifacts.
  */
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -33,7 +33,7 @@ let files: string[] = [];
 try {
   files = readdirSync(diagnostics);
 } catch {
-  // No diagnostics folder: the run passed.
+  // No diagnostics folder: the run stopped before the logs were collected.
 }
 if (files.length > 0) {
   console.log(
