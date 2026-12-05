@@ -1,10 +1,15 @@
 /**
- * Session configuration for the P3 Lane 0 smoke. Appium 3.9.1 with appium-uiautomator2-driver 8.7.3 is started on the
- * CI runner (scripts/ci/run-smoke.sh). The spec opens its WebDriver session with webdriverio's remote() using these values.
- * No test-runner framework is added here: the spec uses node:test, which keeps the dependency set to the pinned stack.
+ * WebdriverIO 10.2.0 test-runner configuration for the P3 lanes: Appium 3.9.1 with appium-uiautomator2-driver 8.7.3,
+ * started by @wdio/appium-service, so local and CI runs use one configuration. Run with `--suite <name>`; the suite
+ * picks the lane, and the lane picks the app from apps/pins.json.
  *
- * Every selector and coordinate has an evidence reference in docs/evidence/lane0-spike.md (run IDs and artifact names).
+ * The Nextcloud and Joplin foundation smoke still runs on node:test and only reads the constants below. Its selectors
+ * and coordinates have evidence references in docs/evidence/lane0-spike.md.
  */
+import { join } from "node:path";
+import { captureFailure } from "./src/mobile/capture.js";
+import { laneFromArgv, parseLane, type Lane } from "./src/mobile/lane.js";
+import { readAppIdentity } from "./src/mobile/pins.js";
 
 export const APPIUM = {
   hostname: "127.0.0.1",
@@ -39,3 +44,70 @@ export function sessionCapabilities(app: { appPackage: string; appActivity: stri
     "appium:autoGrantPermissions": true,
   };
 }
+
+// The launcher sees --suite; the workers inherit the lane through the environment.
+const lane: Lane | undefined = laneFromArgv(process.argv) ?? parseLane(process.env["P3_LANE"]);
+if (lane !== undefined) process.env["P3_LANE"] = lane;
+const artifacts = join(process.cwd(), "artifacts", lane ?? "no-lane");
+
+function capabilities(): WebdriverIO.Capabilities[] {
+  if (lane === undefined) return [];
+  // The specs install state (CA, fresh data) before they launch the app themselves.
+  return [{ ...sessionCapabilities(readAppIdentity(process.cwd(), lane)), "appium:autoLaunch": false }];
+}
+
+async function capture(name: string): Promise<void> {
+  const { browser } = await import("@wdio/globals");
+  await captureFailure(join(artifacts, `failure-${name.replace(/[^A-Za-z0-9-]+/g, "-").slice(0, 60)}`), {
+    pageSource: async () => browser.getPageSource(),
+  });
+}
+
+export const config: WebdriverIO.Config = {
+  runner: "local",
+  hostname: APPIUM.hostname,
+  port: APPIUM.port,
+  path: APPIUM.path,
+  specs: [],
+  suites: {
+    "discovery-ex": ["./tests/discovery/elementx.discovery.spec.ts"],
+    "discovery-ot": ["./tests/discovery/opentodo.discovery.spec.ts"],
+  },
+  maxInstances: 1,
+  capabilities: capabilities(),
+  services: [
+    [
+      "appium",
+      {
+        args: {
+          address: APPIUM.hostname,
+          port: APPIUM.port,
+          log: join(artifacts, "appium-server.log"),
+          logLevel: "info:debug",
+          logTimestamp: true,
+        },
+        appiumStartTimeout: 90_000,
+      },
+    ],
+  ],
+  framework: "mocha",
+  mochaOpts: { ui: "bdd", timeout: 660_000 },
+  reporters: ["spec"],
+  logLevel: "warn",
+  waitforTimeout: 20_000,
+  waitforInterval: 1000,
+  // Creating a UiAutomator2 session installs its server first, which takes a while on a cold emulator.
+  connectionRetryTimeout: 180_000,
+  // The tolerant wait owns retrying, so one 10 s root-node stall costs about 10 s and not four times that.
+  connectionRetryCount: 0,
+  afterTest: async (test, _context, result) => {
+    if (!result.passed) await capture(test.title);
+  },
+  afterHook: async (test, _context, result) => {
+    if (!result.passed) await capture(`hook-${test.title}`);
+  },
+  onWorkerEnd: async (_cid, exitCode) => {
+    // Covers a dead session or worker: adb only.
+    if (exitCode !== 0) await captureFailure(join(artifacts, "failure-worker-exit"));
+  },
+};
