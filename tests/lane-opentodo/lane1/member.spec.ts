@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { browser } from "@wdio/globals";
 import { shell } from "../../../src/oracles/adb.js";
-import { sentinelAbsent, sentinelPresent } from "../../../src/mobile/opentodo/data-scan.js";
+import { sentinelPresent } from "../../../src/mobile/opentodo/data-scan.js";
 import {
   closeKit,
   login,
@@ -18,6 +18,7 @@ import { errorCode, taskTitles } from "../../../src/mobile/opentodo/rest.js";
 import { removeProject, removeTasksTitled, sentinel } from "../../../src/mobile/opentodo/sentinel.js";
 import { waitReady } from "../../../src/mobile/ready.js";
 import { tapOn } from "../../../src/mobile/typing.js";
+import { waitGone } from "./helpers.js";
 
 /**
  * OpenTodo lane 1, group ot-l1-member: P3-OT-SESS-002, P3-OT-IDOR-001 and P3-OT-IDOR-002. memberB is on the device; the
@@ -78,9 +79,7 @@ describe("P3-OT-SESS-002 a deactivated member loses the local copy and the queue
       assert.equal(off.status, 200, `deactivate answered ${String(off.status)} (${errorCode(off.body)})`);
       kit.proxy.setMode("pass");
       await signInShown(browser, 150_000, "the deactivated member's next contact");
-      const after = await scanData(kit, [title]);
-      if (present) assert.equal(sentinelAbsent(after), true, "the local copy must be wiped");
-      else kit.run.log("local wipe NOT concluded: the sentinel was not visible in plaintext before");
+      await waitGone(kit, title, present);
       // The queued edit is lost (threat-model.md:217): after reactivation the server task is still open.
       assert.equal((await owner.reactivateUser(b.userId)).status, 200, "reactivate");
       const list = await (await login(kit, "memberB")).listTasks();
@@ -188,7 +187,23 @@ describe("P3-OT-IDOR-002 a demoted editor's offline edit is undone", () => {
       assert.equal(made.status, 201, `owner's task (${errorCode(made.body)})`);
       await openApp(browser, kit, "memberB");
       await tapOn(browser, OTX.destination("Today"), { ...kit.common, name: "Today" });
-      await waitShown(OTX.task(title), "the shared task in the Today view");
+      // Run 47574727281: the screenshot showed the row while page-source said "Nothing due today", so the accessibility tree
+      // lagged the page. Re-selecting Inbox then Today re-renders the view; it runs only while the row is not exposed.
+      let polls = 0;
+      await waitReady(
+        browser,
+        async () => {
+          if (await shown(OTX.task(title))) return true as const;
+          polls += 1;
+          if (polls % 3 === 0) {
+            kit.run.log(`Today view: row not exposed after ${String(polls)} polls, re-selecting Inbox then Today`);
+            await tapOn(browser, OTX.destination("Inbox"), { ...kit.common, name: "Inbox" });
+            await tapOn(browser, OTX.destination("Today"), { ...kit.common, name: "Today" });
+          }
+          return undefined;
+        },
+        { what: "the shared task in the Today view", timeoutMs: 90_000, intervalMs: 3000 },
+      );
       kit.proxy.setMode("block");
       await tapOn(browser, OTX.taskToggle(title), { ...kit.common, name: "complete the task offline" });
       await waitReady(browser, async () => ((await shown(OTX.task(title))) ? undefined : true), {

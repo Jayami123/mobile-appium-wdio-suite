@@ -76,13 +76,14 @@ describe("P3-OT-SESS-003 a forged revoked answer wipes nothing", () => {
   // threat-model.md:203: the device wipes only when the answer carries the HMAC its own key makes. Neither forged answer
   // below carries one. Variant 1 adds a bogus `revoked` value to the real answer; variant 2 is the full revoked shape.
   const variants = [
-    { name: "a bogus revoked value on the real answer", authenticated: true },
-    { name: "the full revoked answer shape without a valid HMAC", authenticated: false },
+    { name: "a patched answer with no revoked field (control)", authenticated: true, control: true },
+    { name: "a bogus revoked value on the real answer", authenticated: true, control: false },
+    { name: "the full revoked answer shape without a valid HMAC", authenticated: false, control: false },
   ] as const;
   for (const variant of variants) {
     it(`keeps the tasks and the data directory with ${variant.name}`, async () => {
       await withCase(kit, "P3-OT-SESS-003", async (c) => {
-        const title = await seed(c, variant.authenticated ? "1" : "2");
+        const title = await seed(c, variant.control ? "0" : variant.authenticated ? "1" : "2");
         await openApp(browser, kit, "owner");
         await waitReady(browser, async () => (await browser.$(OTX.task(title)).isDisplayed()) || undefined, {
           what: "the seeded title on screen",
@@ -96,7 +97,11 @@ describe("P3-OT-SESS-003 a forged revoked answer wipes nothing", () => {
         });
         const bogus = "0".repeat(64);
         if (variant.authenticated) {
-          kit.proxy.patch({ method: "GET", path: "/api/v1/auth/status", set: { revoked: bogus } });
+          kit.proxy.patch({
+            method: "GET",
+            path: "/api/v1/auth/status",
+            set: variant.control ? {} : { revoked: bogus },
+          });
         } else {
           kit.proxy.forge({
             method: "GET",
@@ -113,9 +118,19 @@ describe("P3-OT-SESS-003 a forged revoked answer wipes nothing", () => {
           { what: "the app asks the forged status route", timeoutMs: 60_000, intervalMs: 2000 },
         );
         await sleep(15_000);
-        await kit.run.snapshot(browser, `after-forged-status-${variant.authenticated ? "1" : "2"}`);
+        await kit.run.snapshot(
+          browser,
+          `after-forged-status-${variant.control ? "0" : variant.authenticated ? "1" : "2"}`,
+        );
         const signInShownNow = await browser.$(OT.signIn).isExisting();
         kit.run.log(`sign-in shown after the forged answer: ${String(signInShownNow)}`);
+        kit.run.log(
+          `proxy: ${kit.proxy.entries
+            .slice(from)
+            .filter((e) => e.path.startsWith("/api/v1/auth/status"))
+            .map((e) => `${String(e.status)} ${e.action}`)
+            .join(", ")}`,
+        );
         if (variant.authenticated) {
           assert.equal(signInShownNow, false, "no sign-out after a bogus revoked value on a real answer");
           assert.equal(await browser.$(OT.openMenu).isDisplayed(), true, "the task list is still shown");
