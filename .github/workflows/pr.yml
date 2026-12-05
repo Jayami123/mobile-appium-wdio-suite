@@ -151,6 +151,9 @@ jobs:
         run: npm run build && npm run apks:fetch
         timeout-minutes: 5
       - name: Harness synapse up, readiness, masks
+        env:
+          # Synapse's public_baseurl. The harness default is plain http on 8008, and the app moved there after the login.
+          SYNAPSE_PUBLIC_BASEURL: https://10.0.2.2:8448
         run: |
           npm run harness:up:synapse
           node node_modules/qa-portfolio-harness/scripts/ready.mjs synapse
