@@ -259,12 +259,14 @@ jobs:
         if: always()
         run: npm run harness:down:vaultwarden
         timeout-minutes: 3
-      - name: Scan artifacts for credential values (fail closed, before upload)
+      - name: Redact, then scan artifacts for credential values (fail closed, before upload)
         id: scan
         if: always()
         env:
           SCAN_PRODUCTS: vaultwarden
-        run: npm run scan:artifacts -- artifacts
+        run: |
+          node dist/scripts/redact-artifacts.js artifacts
+          npm run scan:artifacts -- artifacts
         timeout-minutes: 2
       - name: Upload artifacts (only after a passed scan)
         if: always() && steps.scan.outcome == 'success'
