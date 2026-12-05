@@ -16,7 +16,7 @@ Rules for working in this repo. Written for the maintainer's workflow; the maint
 - APKs are never committed. They are fetched by `npm run apks:fetch` and checked against `apps/pins.json` (size and SHA-256).
 - Start and stop backends only through the harness scripts: `npm run harness:up:synapse` / `harness:down:synapse`, `npm run harness:up:opentodo` / `harness:down:opentodo`, and `harness:up` / `harness:down` for the foundation smoke's Nextcloud. Never run `docker compose` by hand.
 - Selectors, Page Objects and specs come only from artifacts of real emulator runs. No guessed selector, package name, activity or URL scheme.
-- Probe-only specs and scripts never land on the Lane 0 PR. Probe code lives only on the never-merged probe branch.
+- Probe-only specs and scripts never land on the Lane 0 PR. Probe code lives only on the never-merged probe branch. One exception: during Phase 2 of the Element X and OpenTodo rebuild only, a temporary discovery job and its specs may sit on that PR. They must be removed before the PR is marked ready.
 - No blind retries, no silent skips. `expectedDefect()` only for a proven product bug with evidence; `namedSkip()` only for a documented environment gap.
 - Never print, log, commit or upload a password, app password or token. Mask values with `::add-mask::` before first use. Print variable names, never values.
 - Workflows trigger on `pull_request` and `push` to `main` only. No `workflow_dispatch`, no schedule. Pin third-party actions by full commit SHA with the version in a trailing comment.
