@@ -12,9 +12,7 @@ export interface PrepareDeps {
 const DEVICE: PrepareDeps = {
   disableImePrompt: disableImeContactsPrompt,
   caCertPath: (lane) =>
-    lane === "bitwarden"
-      ? readVaultwardenSeed(process.cwd()).caCertPath
-      : readSynapseSeed(process.cwd()).caCertPath,
+    lane === "bitwarden" ? readVaultwardenSeed(process.cwd()).caCertPath : readSynapseSeed(process.cwd()).caCertPath,
   installCa: installUserCa,
 };
 
