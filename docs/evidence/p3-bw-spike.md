@@ -15,7 +15,9 @@ Pins: Bitwarden Android `2026.11.1` (tag `v2026.11.1-bwpm`, asset `com.x8bit.bit
 
 Owner amendment (recorded): a second discovery run is allowed although the first died for a TEST BUG, not an ENVIRONMENT or CI cause. No third run. Counted-attempt and void budgets are unchanged.
 
-Budget: discovery 2 of 2 used (no third run, owner ruling); counted attempts 0 of 2; void runs 0.
+Owner amendment (recorded): one final discovery run is allowed after the second run stopped on a walker TEST BUG. It is the last; if it stops short the spike closes as E6 with the dumps.
+
+Budget: discovery 3 of 3 allowed (the third is the last, owner ruling; its run id is recorded when it finishes); counted attempts 0 of 2; void runs 0.
 
 ## G0 setup: pass so far
 
