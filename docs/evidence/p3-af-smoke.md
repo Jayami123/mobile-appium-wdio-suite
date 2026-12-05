@@ -6,13 +6,14 @@ their run; the excerpts below are what stays.
 
 ## Runs
 
-| Run         | Head      | Job             | Counted | Verdict | Label | Note                                                                                                                                  |
-| ----------- | --------- | --------------- | ------- | ------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| 47557726406 | `730e22f` | p3-af-badging   | no      | green   | none  | APK identity read (below). All four jobs green.                                                                                       |
-| 47558585880 | `bcd2a96` | p3-af-discovery | no      | green   | none  | Discovery. Reached the app; the viewer was **not** reached.                                                                           |
-| 47560611823 | `52b74bc` | p3-af-discovery | no      | green   | none  | Second discovery (owner amendment). **Reached the viewer** by the picker route. Also confirmed the signer line fix in `identity.txt`. |
+| Run         | Head      | Job             | Counted            | Verdict | Label | Note                                                                                                                                  |
+| ----------- | --------- | --------------- | ------------------ | ------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 47557726406 | `730e22f` | p3-af-badging   | no                 | green   | none  | APK identity read (below). All four jobs green.                                                                                       |
+| 47558585880 | `bcd2a96` | p3-af-discovery | no                 | green   | none  | Discovery. Reached the app; the viewer was **not** reached.                                                                           |
+| 47560611823 | `52b74bc` | p3-af-discovery | no                 | green   | none  | Second discovery (owner amendment). **Reached the viewer** by the picker route. Also confirmed the signer line fix in `identity.txt`. |
+| 47561628026 | `11f33e1` | p3-af-smoke     | **yes, attempt 1** | green   | none  | Spec passed in 15.3 s; emulator step 88 s. All four jobs green. Artifact `p3-af-smoke-47561628026`.                                   |
 
-Budget used: badging 1 of 1, discovery 2 of 2 (the second is the owner's amendment at H1), counted 0 of 2.
+Budget used: badging 1 of 1, discovery 2 of 2 (the second is the owner's amendment at H1), counted 1 of 2 so far (attempt 2 is the push that carries this file).
 
 ## Badging (run 47557726406, artifact `p3-af-badging-47557726406`)
 
@@ -112,3 +113,35 @@ Two cautions for the smoke, both seen in this run:
 - AF-MASVS: `dumpsys package` of the installed app is in the discovery artifact (`discovery/dumpsys-package.txt`).
 - AF-A11Y: the Welcome `Skip` and `Continue` and the home tab names are `TextView`s inside an unnamed clickable `View`;
   the `Create` description sits on a non-clickable `View`.
+
+## Attempt 1 (run 47561628026, artifact `p3-af-smoke-47561628026`)
+
+Steps from `run/actions.log`, times of day 19:49:24 to 19:49:38: fixture placed and listed by MediaStore; launch; first-run
+overlay `af-welcome-skip` (the only one), home after 3.7 s; `Create` and `Open file` clicked; DocumentsUI foreground and
+the fixture found in Recent by its exact text; viewer marker displayed; page region non-background fraction 0.02546;
+no crash or ANR for the package and the process alive; fixture removed. `adb root` ok on attempt 1. Dumps
+`run/001-overlay-af-welcome-skip.xml`, `run/002-home.xml`, `run/003-viewer.xml` and the screenshots next to them.
+
+## Margins (rule: against the worst measured run)
+
+| Check                                                                                    | Value                                            | Result                      |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------ | --------------------------- |
+| Worst measured emulator step (88 s) plus two failure captures of up to 2 min each        | about 5.5 min against the 22 min step cap        | about 16 min left           |
+| Job: timeout 48 minus step caps (1+1+3+1+5+22+2+2 = 37)                                  | 11 min                                           | at least 10: ok             |
+| Test timeout (mocha 660 s) against the worst measured test time                          | 15.3 s                                           | ok                          |
+| Sum of the spec's wait limits                                                            | 460 s, below 660 s, below the 840 s cap          | ok                          |
+| Theoretical worst case: test command at its 840 s cap, every diagnostic at its own limit | 840 s of 1320 s leaves 8 min before the step cap | **under 10 min**, see below |
+
+The 840 s command cap belongs to `scripts/ci/run-wdio.sh`, shared with OpenTodo, and no shared constant is raised here.
+
+## Found, not fixed
+
+- **Theoretical 840 s case leaves 8 min of the 22 min emulator step** (same shape as the OpenTodo report). Proposed PR:
+  `ci: leave ten minutes between the wdio command cap and the emulator step cap`.
+- **Downloads fallback for the picker route** is untested; BACKLOG item. Proposed PR:
+  `test: add a downloads fallback to the artefact picker route`.
+- **Spike evidence is wrong for Artefact** (SP-7 "viewer" was the refusal screen). BACKLOG item. Proposed PR:
+  `docs: correct the artefact spike evidence`.
+- **Page source lags behind the window after the picker opens** (run 47560611823, dump `004-picker-1.xml` was the app's
+  window). The smoke does not read page source there. Proposed PR: `fix: wait for the foreground window before dumping page source`.
+- **The PR body footer** ("Generated by Claude Code") is re-added by the environment after every edit; the owner removes it in the UI.
