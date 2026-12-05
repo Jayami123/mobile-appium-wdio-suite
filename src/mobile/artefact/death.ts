@@ -5,6 +5,8 @@
  * been seen at the time of writing (the first observation of an app death, run 47577404859, left no logcat).
  */
 export interface DeathVerdict {
+  /** `am_proc_died` in the events buffer: the process ended, whatever the reason. */
+  readonly procDied: boolean;
   readonly oomKill: boolean;
   readonly javaOom: boolean;
   readonly nativeCrash: boolean;
@@ -18,6 +20,7 @@ export function classifyDeath(log: string, appPackage: string): DeathVerdict {
   const pkg = escape(appPackage);
   const lines = log.split(/\r?\n/);
   const hits: string[] = [];
+  let procDied = false;
   let oomKill = false;
   let javaOom = false;
   let nativeCrash = false;
@@ -27,7 +30,12 @@ export function classifyDeath(log: string, appPackage: string): DeathVerdict {
     "i",
   );
   const fatalSignal = new RegExp(`Fatal signal \\d+ \\(\\w+\\).*(?:${pkg}|>>> ${pkg})`);
+  const died = new RegExp(`am_proc_died.*\\b${pkg}\\b`);
   lines.forEach((line, index) => {
+    if (died.test(line)) {
+      procDied = true;
+      hits.push(line.trim());
+    }
     if (killed.test(line)) {
       oomKill = true;
       hits.push(line.trim());
@@ -48,7 +56,8 @@ export function classifyDeath(log: string, appPackage: string): DeathVerdict {
       }
     }
   });
-  return { oomKill, javaOom, nativeCrash, javaCrash, lines: hits.slice(0, 12) };
+  return { procDied, oomKill, javaOom, nativeCrash, javaCrash, lines: hits.slice(0, 12) };
 }
 
-export const diedFromLog = (v: DeathVerdict): boolean => v.oomKill || v.javaOom || v.nativeCrash || v.javaCrash;
+export const diedFromLog = (v: DeathVerdict): boolean =>
+  v.procDied || v.oomKill || v.javaOom || v.nativeCrash || v.javaCrash;

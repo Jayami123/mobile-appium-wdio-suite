@@ -36,6 +36,13 @@ void describe("classifyDeath", () => {
     assert.equal(diedFromLog(classifyDeath(java, PKG)), true);
   });
 
+  void it("finds a process death in the events buffer", () => {
+    const line = `12-05 22:49:05.123  505  520 I am_proc_died: [0,7157,${PKG},935,3]`;
+    assert.equal(classifyDeath(line, PKG).procDied, true);
+    assert.equal(diedFromLog(classifyDeath(line, PKG)), true);
+    assert.equal(classifyDeath("I am_proc_died: [0,12,com.other.app,0,0]", PKG).procDied, false);
+  });
+
   void it("does not count a Process line without a FATAL EXCEPTION header", () => {
     assert.equal(classifyDeath(`I something: Process: ${PKG}, PID: 7157`, PKG).javaCrash, false);
   });

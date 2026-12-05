@@ -22,12 +22,17 @@ export const ERROR_TEXTS = {
   pptxZip: "not a PPTX file: invalid Zip archive: Could not find EOCD",
 } as const;
 
+/** `Page 1 of <n>`: the page count of any document (5,000 pages in run 47578704451; 7,804 for the 16 MiB bomb, same run). */
+const PAGE_COUNT = /^Page 1 of \d+$/;
+
 export function classifyOutcome(xml: string, title: string, extraViewerMarkers: readonly string[] = []): Outcome {
-  for (const marker of [...VIEWER_SECONDARY, ...extraViewerMarkers]) {
+  const nodes = parseNodes(xml);
+  const pageCounts = nodes.map((n) => n.text).filter((t) => PAGE_COUNT.test(t));
+  for (const marker of [...new Set([...VIEWER_SECONDARY, ...pageCounts, ...extraViewerMarkers])]) {
     if (viewerMarkerShown(xml, title, marker)) return { kind: "viewer", marker };
   }
   const known = Object.values(ERROR_TEXTS);
-  for (const node of parseNodes(xml)) {
+  for (const node of nodes) {
     const name = nodeName(node);
     if (known.some((text) => name.includes(text))) return { kind: "error", text: name };
   }

@@ -16,7 +16,11 @@ void describe("classifyOutcome", () => {
       kind: "viewer",
       marker: "Page 1 of 5000",
     });
-    assert.equal(classifyOutcome(viewer("Page 1 of 5000"), "p3af-1-x").kind, "none");
+    assert.deepEqual(classifyOutcome(viewer("Page 1 of 7804"), "p3af-1-x"), {
+      kind: "viewer",
+      marker: "Page 1 of 7804",
+    });
+    assert.equal(classifyOutcome(viewer("Page 2 of 5000"), "p3af-1-x").kind, "none");
   });
 
   void it("does not take a home entry with the same name for the viewer", () => {
