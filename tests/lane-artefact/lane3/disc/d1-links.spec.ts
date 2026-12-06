@@ -2,7 +2,7 @@
 import { browser } from "@wdio/globals";
 import { buildLinkPdf, type PlacedLink } from "../../../../src/fixtures/artefact-links.js";
 import { placeBytes } from "../../../../src/mobile/artefact/files.js";
-import { openThroughPicker } from "../../../../src/mobile/artefact/open.js";
+import { openThroughPicker, relaunchWithoutClearing } from "../../../../src/mobile/artefact/open.js";
 import { nodeName, parseNodes, selectorFor, visibleNames } from "../../../../src/mobile/artefact/nodes.js";
 import { largestInnerNode, parseBounds } from "../../../../src/mobile/artefact/probe-nodes.js";
 import { pidOf } from "../../../../src/mobile/artefact/process-death.js";
@@ -90,7 +90,15 @@ describe(`${caseId} discovery: link taps (records only)`, () => {
           viewerMarkerShown(xml, shown, VIEWER_PAGE_COUNT)
         )
           return xml;
-        note(`d1: viewer not in the foreground, reopening through the picker`);
+        // Cheaper first: start the launcher activity again without a force-stop, then the picker route only if the viewer is gone.
+        note(`d1: viewer not in the foreground, relaunching without clearing`);
+        await relaunchWithoutClearing(browser, c.app, note, 15_000);
+        const relaunched = await browser.getPageSource();
+        if (viewerMarkerShown(relaunched, shown, VIEWER_PAGE_COUNT)) {
+          note(`d1: viewer back after the relaunch`);
+          return relaunched;
+        }
+        note(`d1: viewer not back after the relaunch, reopening through the picker`);
         await c.resetToHome(10_000, 10_000);
         await openThroughPicker(browser, c.app, c.common, name);
         const outcome = await c.waitOutcome(shown, 12_000);
