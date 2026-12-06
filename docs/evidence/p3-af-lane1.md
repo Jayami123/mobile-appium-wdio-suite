@@ -127,6 +127,12 @@ Artifacts `p3-af-l1-af-l1-<suite>-47578704451`. `adb root` ok on attempt 1 in ev
 | Suite wait limits (sum), worst case  | pickers 150 + 5 x 106 = 680; routes 150 + 12 x 35 = 570; big 539; all at or below 720 |
 | Measured suite time against 420 s    | 61 to 98 s of spec time                                                               |
 
+## Owner re-runs on the final head (6 Dec 2026)
+
+**5 of 5 green on run 47620614048, head `4c4c8e9`, void none** (owner report; every case job of the lane, 11 suites: `af-l1-file-pdf`, `-docx`, `-xlsx`, `-pptx`, `-routes-a`, `-routes-b`, `-big`,
+`af-l1-state`, `-race`, `-kill`, `-smoke`). The two known-bug tests passed as expected failures in each. No `CRASH SIGNATURE PRESENT` line was reported. The README rows say
+"47620614048 (5 of 5 owner re-runs on head 4c4c8e9)". Job ids and per-re-run times were not given to the build session and are not written here.
+
 ## Known-bug runs (P3-AF-BUG-001 as an expected failure; closeout needs three)
 
 | #   | Run         | Head      | Result                                                                                              |
