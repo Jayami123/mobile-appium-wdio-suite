@@ -33,6 +33,16 @@ void describe("redactTokens", () => {
     assert.equal(result.count, 3);
   });
 
+  void it("replaces an opentodo_session cookie value and leaves a cleared one", () => {
+    const result = redactTokens("Cookie: opentodo_session=AbCdEf0123456789xyz; theme=dark");
+    assert.equal(result.text, "Cookie: opentodo_session=<REDACTED:SESSION>; theme=dark");
+    assert.equal(result.count, 1);
+    assert.deepEqual(redactTokens("Set-Cookie: opentodo_session=; Max-Age=0"), {
+      text: "Set-Cookie: opentodo_session=; Max-Age=0",
+      count: 0,
+    });
+  });
+
   void it("leaves ordinary log lines alone", () => {
     const line = '"POST /_matrix/client/v3/login HTTP/1.1" 200 89 access_token=<redacted>';
     assert.deepEqual(redactTokens(line), { text: line, count: 0 });

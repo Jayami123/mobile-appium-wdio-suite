@@ -94,6 +94,11 @@ export const config: WebdriverIO.Config = {
     ot: ["./tests/lane-opentodo/opentodo.smoke.spec.ts"],
     bw: ["./tests/lane-bitwarden/bitwarden.spike.spec.ts"],
     af: ["./tests/lane-artefact/artefact.smoke.spec.ts"],
+    // OpenTodo lane 1. These names are unknown to laneFromArgv, so the jobs set P3_LANE=opentodo.
+    "ot-l1-core": ["./tests/lane-opentodo/lane1/core.spec.ts"],
+    "ot-l1-sess": ["./tests/lane-opentodo/lane1/sess.spec.ts"],
+    "ot-l1-account": ["./tests/lane-opentodo/lane1/account.spec.ts"],
+    "ot-l1-member": ["./tests/lane-opentodo/lane1/member.spec.ts"],
   },
   maxInstances: 1,
   capabilities: capabilities(),
