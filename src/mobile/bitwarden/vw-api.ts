@@ -191,6 +191,25 @@ export class VwClient {
     return str(record(res.text, "vaultwarden cipher"), "id", "vaultwarden cipher");
   }
 
+  /** Updates a login cipher as the runner (the stale-edit race). Returns the status; the body is never returned. */
+  async updateLogin(session: VwSession, id: string, name: string, username: string, password: string): Promise<number> {
+    const crypto = await loadHarnessCrypto(this.repoRoot);
+    const enc = (text: string): string => crypto.encryptEncString(Buffer.from(text, "utf8"), session.userKey);
+    const res = await this.call("PUT", `/api/ciphers/${encodeURIComponent(id)}`, session.accessToken, {
+      type: 1,
+      name: enc(name),
+      encryptedFor: session.userId,
+      login: { username: enc(username), password: enc(password), uris: [] },
+    });
+    return res.status;
+  }
+
+  /** A cipher as its owner sees it, for the unchanged-on-the-server checks: decrypted name and revision date. */
+  async cipherState(session: VwSession, id: string): Promise<{ name: string; revisionDate: string } | undefined> {
+    const found = (await this.listCiphers(session)).find((c) => c.id === id);
+    return found === undefined ? undefined : { name: found.name, revisionDate: found.revisionDate };
+  }
+
   /** Status only, for the IDOR and race checks. */
   async rawCipher(
     session: VwSession | { accessToken: string },

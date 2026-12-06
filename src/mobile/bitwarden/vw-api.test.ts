@@ -97,3 +97,32 @@ void describe("VwClient", () => {
     );
   });
 });
+
+void describe("VwClient writes", () => {
+  void it("updates a login without sending the plain name and reports only the status", async () => {
+    const seen: string[] = [];
+    const send: Transport = (method, path, _h, body) => {
+      seen.push(`${method} ${path}`);
+      if (path === "/identity/connect/token")
+        return Promise.resolve({ status: 200, text: JSON.stringify({ access_token: "t" }) });
+      if (path === "/api/accounts/profile") {
+        return loadHarnessCrypto().then((crypto) => ({
+          status: 200,
+          text: JSON.stringify({
+            id: "u1",
+            key: crypto.encryptEncString(
+              Buffer.alloc(64, 7),
+              crypto.stretchMasterKey(crypto.deriveMasterKey(PASSWORD, EMAIL)),
+            ),
+          }),
+        }));
+      }
+      assert.ok(body !== undefined && !body.includes("plain-new-name"));
+      return Promise.resolve({ status: 400, text: "The client copy of this cipher is out of date" });
+    };
+    const client = new VwClient(send);
+    const session = await client.login(EMAIL, PASSWORD);
+    assert.equal(await client.updateLogin(session, "c1", "plain-new-name", "u", "p"), 400);
+    assert.ok(seen.includes("PUT /api/ciphers/c1"));
+  });
+});
