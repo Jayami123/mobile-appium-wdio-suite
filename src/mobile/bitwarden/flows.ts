@@ -1,9 +1,8 @@
-import { tapOn } from "../typing.js";
+import { tapOn, typeInto } from "../typing.js";
 import { waitReady } from "../ready.js";
 import type { InterruptHandler } from "../settle.js";
 import { BW, BW_HANDLERS, signInSteps } from "./screens.js";
 import type { SmokeRun } from "../smoke-run.js";
-import { typeValue } from "./typing.js";
 import type { VaultwardenRunnerSeed } from "./seed.js";
 
 /**
@@ -60,16 +59,7 @@ export function makeFlows(browser: WebdriverIO.Browser, run: SmokeRun, seed: Vau
     await tapOn(browser, selector, { ...common, name, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
   };
   const type: Flows["type"] = async (name, selector, value, secret) => {
-    await typeValue(
-      {
-        execute: (script, args) => browser.execute(script, args),
-        isKeyboardShown: () => browser.isKeyboardShown(),
-        hideKeyboard: () => browser.hideKeyboard(),
-      },
-      { focus: () => tap(`focus ${name}`, selector), text: () => browser.$(selector).getText() },
-      value,
-      { name, secret, log: run.log },
-    );
+    await typeInto(browser, selector, value, { ...common, name, secret, method: "mobile: type" });
   };
   const shown = async (selector: string): Promise<boolean> => {
     try {
