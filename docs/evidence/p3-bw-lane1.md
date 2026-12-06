@@ -6,9 +6,11 @@ Branch feat/2026-12-06-p3-bw-lane1, PR #16 (draft). PR 0 (CLAUDE.md, v0.6.17 and
 
 | Run         | Head    | Kind                         | Result                                                               | Notes     |
 | ----------- | ------- | ---------------------------- | -------------------------------------------------------------------- | --------- |
-| 47577930959 | 9622959 | discovery 1 of 1 (uncounted) | job green (continue-on-error, never asserts); 12 of 34 probes failed | see below |
+| 47577930959 | 9622959 | discovery 1 of 2 (uncounted) | job green (continue-on-error, never asserts); 12 of 34 probes failed | see below |
 
-Budget used: discovery 1 of 1, counted 0 of 5, void 0, extra 0.
+| 47612133565 | 86b7b04 | discovery 2 of 2 (uncounted, final, approved by the owner) | job green (continue-on-error); most probes failed | see "Discovery run 2" |
+
+Budget used: discovery 2 of 2, counted 0 of 5, void 0, extra 0.
 
 ## Checks
 
@@ -48,3 +50,26 @@ The add-item field tags and Save, the item view, the edit screen (RACE-001), the
 
 - package.json description names only Element X and OpenTodo (shared file): chore: update the package description.
 - The two spike follow-ups (D16) wait for the closeout.
+
+## Discovery run 2 (47612133565, final)
+
+Label: TEST BUG (mine). I changed the type-chooser selector to the shared id `AlertSelectionOption`, which matches five rows (strict mode violation), so the tap on Login failed, the add-item screen and the autofill dialog were never opened, and every later probe ran on the wrong screen. The autofill dialog's text and dismissal path were therefore not captured live. Nothing was enabled: the autofill service was never touched.
+
+What the run did settle:
+
+- Two-step screen as C: the code field is located by class and position, `android=new UiSelector().className("android.widget.EditText").instance(0)`, with exactly 1 EditText on the screen. A wrong code gives the text "An error has occurred". "Continue" is a content description.
+- Unchanged from run 1: the same client IP 172.18.0.1 for the runner and the app; IDOR statuses GET 400, PUT 422, DELETE 400; the 2FA body field names; the security-stamp reset then a 401 on the app's `GET /api/sync`.
+
+What the source at Bitwarden Android v2026.11.1-bwpm says (read, not yet seen in a dump; each is settled by the first counted run):
+
+- The "Bitwarden Autofill Service" dialog is `DialogState.InitialAutofillPrompt` (VaultAddEditScreen.kt lines 546 to 550); its `onDismissRequest` sends `InitialAutofillDialogDismissed` (lines 277 to 278), so Back dismisses it. The lane dismisses it with Back, and with Okay only if Back does not. It never enables the service.
+- Lock is in the vault list's overflow menu ("More options", `HeaderBarOptionsButton`): items "Sync" and "Lock" (VaultScreen.kt lines 245 to 253). It is not in Account security.
+- `SaveButton` (VaultAddEditScreen.kt line 372), `LoginUsernameEntry` (VaultAddEditLoginItems.kt line 232), `LoginPasswordEntry` (line 283), `EditItemButton` on the item view (VaultItemScreen.kt line 274), `UnlockVaultButton` on the unlock screen (VaultUnlockScreen.kt line 334). The item name field has no tag in the files read; the lane uses the first EditText of the add-item screen and records it.
+
+Deviation from the prompt (rule 22 and the first line of section 0): these tags come from the pinned source, not from a dump. They are used in counted run 1 and the failure folder of a miss shows the real screen. The unlock-screen error text (LOCK-003), the item view and the edit screen are also first seen in a counted run.
+
+## Plan corrections
+
+- LOCK-001/002/003 and SMOKE-001 lock through the vault overflow menu "Lock" (source), not "Lock now" in Account security. If the menu item is not found live, LOCK-001..003 use `VaultTimeoutChooser` = "Immediately" plus backgrounding (owner ruling, condition 4), and that is recorded here.
+- The vault timeout setting is called "Session timeout" in this build.
+- IDOR freezes the measured statuses (GET 400, PUT 422, DELETE 400); the main assertion is that nothing of the other user comes back and nothing changes on the server, checked through the REST client.
