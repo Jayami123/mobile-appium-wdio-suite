@@ -38,6 +38,11 @@ nothing outside the display. Settings, how reached: `More options` menu `Today |
 
 **Recents with no lock (h3a).** The card region is not blank (non-background fraction 0.2850); no `FLAG_SECURE`/`setRecentsScreenshotEnabled` at the tag (P3-AF-OBS-001).
 
+## Owner ruling at stop S1 (6 Dec 2026)
+
+P3-AF-BUG-003 accepted with the padding check (no padding to 48 dp in the source, tabs are an explicit `GlassChip(height = 46.dp)`, unchanged at `40fd78e`; recorded in the finding). The 4-component
+allowlist of MASVS-001 is the merged manifest's, with the library receiver logged as an observation.
+
 ## Plan corrections
 
 1. The merged manifest exports four components, not five (plan) or three (owner's ruling): the fourth is a library receiver guarded by `DUMP`.
