@@ -66,3 +66,16 @@ now compare with the committed baselines (diff 0.00000 for all four pictures, ru
 | MASVS-002 | TEST BUG (proven)         | the checkbox was not found: the failure dump shows the "Search and commands" dialog open. My scroll swipe started at y=380, on the bottom bar the keyboard had lifted to y 360 to 420. | swipe from y=320 to 170, above the bar          |
 
 Per-case red counts after run 2: A11Y-001 1 (fixed), A11Y-002 2, STATE-001 2, MASVS-002 2. MASVS-002 gets a third try for the proven cause above.
+
+## Counted run 3 (47618080559, head 1cf263a): per case
+
+Green: masvs 3/3; NET-001, NET-002, STATE-002, RACE-001, RACE-002; A11Y-001; A11Y-003; VIS-001 and VIS-002 (compare with the baselines).
+Red: A11Y-002 (3rd red, the same 19 targets, P3-OT-BUG-1), STATE-001 (3rd red, P3-OT-BUG-2), MASVS-002.
+
+MASVS-002 got further: both passphrase fields were typed (the scroll above the bottom bar worked) and the failure dump
+(`failure-turns-encryption-on-…/page-source.xml`) still shows the passphrase form with the "Next" button after the click; the next
+step ("acknowledgement checkbox") never appeared in 60 s. No proven root cause (not the selector, not the scroll, not the passphrase length): this is
+the third red of the case, so it becomes PARTIAL. The spec stays in the repo, out of its suite, when the lane is finished; the README row and a BACKLOG
+line follow (D12).
+
+Counted runs used: 3 of 5. Extra docs pushes: 0 of 2.
