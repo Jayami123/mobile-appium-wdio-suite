@@ -37,3 +37,19 @@ Running log. Plan note: docs/plans/2026-12-06-p3-ot-lane2.md. Branch `feat/2026-
 - Full-screen containers (80% of the display or more) are not controls in the A11Y audits.
 - MASVS-002 turns encryption on for memberA in the app; the job's harness is torn down, so the account is not restored.
 - FILE-001: `am` cannot send 100 URIs, so the many-files part is not covered (recorded here).
+
+## Counted run 1 (47616476964, head 7b51127): per case
+
+Green: P3-OT-MASVS-001, MASVS-003, FILE-001 (masvs 3/3); NET-001, NET-002, STATE-002, RACE-001, RACE-002 (net 5 of 6); A11Y-003 (light and dark),
+VIS-001 and VIS-002 (they wrote candidate PNGs, noise between two captures of the same screen 0.00000, no baseline to compare yet). Whole wdio times
+are under 5 minutes in every job. The adb root step worked in all four jobs.
+
+| Case          | Label                 | Evidence and root cause                                                                                                                                                                                                                                                                              | Next step                                                                              |
+| ------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| A11Y-001      | TEST BUG              | the only "unnamed" nodes were the add dialog's two clickable Views [0,24][320,394], which enclose Close, the field and the chips (dump 026-audit-add-dialog.xml): containers, not controls. The three full screens had no unnamed control.                                                           | a node that encloses another interactive node is a container (audit rule, in the spec) |
+| A11Y-002      | SUSPECTED PRODUCT BUG | 19 targets under 48 dp on the four screens, the same ones as discovery run 47615556303: Open menu 40x41, Display options 32x33, Inbox menu 36x33, Close 36x32, the add dialog's chips 38x38, Open Upcoming 98x18, Close the day 126x32. Font scale 2.0 keeps the primary actions inside the display. | counted run 2 as second evidence; then finding file and stop S1 (D16)                  |
+| STATE-001     | SUSPECTED PRODUCT BUG | after `user_rotation=1` the add dialog is still open but its field is empty (hint only, `text=""`, dump 027-after-rotation.xml); the same in discovery run 47615556303 (dump 014).                                                                                                                   | counted run 2 as second evidence; then finding file and stop S1                        |
+| MASVS-002     | TEST BUG              | the path works up to "Set up encryption"; with the keyboard up the form is longer than the viewport and only the first password field is in the page source.                                                                                                                                         | type the first field, scroll until the second is exposed; scroll to the buttons        |
+| VIS baselines | D15                   | candidates committed as baselines under tests/lane-opentodo/baselines/ (light-inbox, light-today, dark-inbox, dark-today); the next run compares.                                                                                                                                                    | compare in counted run 2                                                               |
+
+Per-case red counts after run 1: A11Y-001 1, A11Y-002 1, STATE-001 1, MASVS-002 1.
