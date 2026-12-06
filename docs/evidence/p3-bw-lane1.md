@@ -14,7 +14,9 @@ Branch feat/2026-12-06-p3-bw-lane1, PR #16 (draft). PR 0 (CLAUDE.md, v0.6.17 and
 
 | 47614461719 | cf06b56 | counted 2 of 5 | l1-rate green; smoke, l1-lock, l1-server red | see "Counted run 2" |
 
-Budget used: discovery 2 of 2, counted 2 of 5, void 0, extra 0.
+| 47615338205 | 6f0a844 | counted 3 of 5 | l1-server (4 cases) and l1-rate green; smoke and l1-lock red | see "Counted run 3" |
+
+Budget used: discovery 2 of 2, counted 3 of 5, void 0, extra 0.
 
 ## Checks
 
@@ -108,3 +110,15 @@ Green: P3-BW-SESS-003 (job p3-bw-l1-rate), P3-BW-IDOR-001, P3-BW-RACE-001 and P3
 | P3-BW-SESS-001                         | ENVIRONMENT: the cleanup login hit the same 429 (hook failure). Same fix.                                                                                                                                                                                                                                                                                                                                                                                               |
 
 New live facts: the Logins list rows are `VaultItemCell` with `CipherNameLabel` and `CipherSubTitleLabel` (page "Logins", `CloseButton` desc "Back").
+
+## Counted run 3 (47615338205, head 6f0a844)
+
+The push before it (f80ac73) started no run: the PR conflicted with main (README), so GitHub created no pull_request run. Main (OpenTodo lane 1, 75295db) was merged by hand (README table taken from main, the Bitwarden row added), `npm run check` 235 tests green, then pushed as 6f0a844. This was a rule 35 slip on my side (I pushed before merging), without a counted run lost.
+
+Green: P3-BW-IDOR-001, P3-BW-RACE-001, P3-BW-SESS-002, P3-BW-SESS-001 (job p3-bw-l1-server, 4 passing, 2 m 22 s), P3-BW-SESS-003 (job p3-bw-l1-rate, 1 m 40 s), P3-BW-LOCK-002 (Immediately locks after a 3 s passage, the 15 minute control stays unlocked), P3-BW-RACE-002 (both tests).
+
+| Case                                  | Label and cause                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P3-BW-SMOKE-001                       | TEST BUG: every UI step passed (login, create, lock through the overflow, unlock, item listed). The server check expected `POST /api/ciphers`; the app sends `POST /api/ciphers/create` (handler `post_ciphers_create`, 200). Pinned to the real route.                                                                                                                                                                   |
+| P3-BW-LOCK-001, LOCK-003 (first test) | ENVIRONMENT: `am kill` did not end the background process within 20 s in two runs (47614461719, 47615338205), although Home had run and LOCK-002 proves the app does go to the background. The lane now logs the process state, ends the process with SIGKILL as root (what the low-memory killer does) and records which method ended it. The oracle (unlock screen after process death, item name absent) is unchanged. |
+| P3-BW-LOCK-003 (control)              | TEST BUG: the unlock field keeps what a failed attempt typed, so the correct password was appended to four wrong ones, counted as a 5th failure, and the app logged out (Vaultwarden log shows only `GET /api/config`, the landing screen). The field is cleared before every unlock. The counter logic itself matches the source (VaultLockManagerImpl.kt lines 336 to 352).                                             |
