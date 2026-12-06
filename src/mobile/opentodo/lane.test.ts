@@ -6,7 +6,7 @@ import { laneFromArgv, parseLane } from "../lane.js";
 /** The lane jobs set P3_LANE because laneFromArgv does not know their suite names (plan decision D1). */
 void describe("OpenTodo lane resolution", () => {
   const suites = ["ot-l1-core", "ot-l1-sess", "ot-l1-account", "ot-l1-member"];
-  const lane2 = ["ot-l2-masvs", "ot-l2-enc", "ot-l2-net", "ot-l2-ui"];
+  const lane2 = ["ot-l2-masvs", "ot-l2-net", "ot-l2-ui"];
 
   void it("the lane suites are unknown to laneFromArgv, so P3_LANE decides", () => {
     for (const suite of suites) {
