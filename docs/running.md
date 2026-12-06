@@ -9,6 +9,11 @@ CI is the primary path. The emulator needs KVM, which the GitHub Actions `ubuntu
   `artifacts/opentodo/`.
 - `p3-af-smoke` job: pinned Artefact APK, no backend, emulator smoke, scan, upload. Artifacts are under
   `artifacts/artefact/`. It opens a generated PDF through the system picker and checks the viewer.
+- `p3-af-l1-file` job (a matrix of seven suites) and `p3-af-l1-edit` job (a matrix of four suites): the Artefact lane 1 cases
+  (`P3-AF-FILE-001`, `P3-AF-FILE-002`, then `P3-AF-SMOKE-002`, `P3-AF-STATE-001` and `-002`, `P3-AF-RACE-001`, `P3-AF-KILL-001` and
+  `-002`). Pinned Artefact APK, no backend, `P3_LANE: artefact`, `scripts/ci/run-wdio.sh <suite> artefact`. Artifacts are
+  `p3-af-l1-<suite>-<run id>`. Suites: `af-l1-file-pdf`, `-docx`, `-xlsx`, `-pptx`, `-routes-a`, `-routes-b`, `-big`, `af-l1-state`,
+  `af-l1-race`, `af-l1-kill`, `af-l1-smoke`. A test wrapped in `expectDefect` (a known-bug test) passes while its bug exists.
 - Element X has no CI job: it is blocked by PRODUCT BUG P3-EX-BUG-001
   ([finding](findings/P3-EX-BUG-001-element-x-main-thread-hang-after-login.md)). Its spec and helpers stay in the repo.
 - `p3-foundation-spike` job: pinned APKs, harness Nextcloud up, emulator smoke, scan, upload. The artifacts are under
@@ -36,3 +41,20 @@ hypervisor). There is no verified local command output in this repo yet; add it 
 
 The owner and database passwords stay in the harness state file. They are read in-process and masked in CI. Never print
 or upload them.
+
+## OpenTodo lane 1
+
+Four jobs: `p3-ot-l1-core`, `p3-ot-l1-sess`, `p3-ot-l1-account`, `p3-ot-l1-member`. Each runs `scripts/ci/ot-root.sh <suite> opentodo`,
+which turns on adb root (a failed root is a void attempt, exit 3) and starts Appium and WebdriverIO. The jobs set
+`OPENTODO_PUBLIC_URL=http://10.0.2.2:18082`; the app talks to the fault proxy the spec starts on 127.0.0.1:18082.
+Parked cases live in `tests/lane-opentodo/lane1/partial/` and run in no suite. Evidence: `docs/evidence/p3-ot-lane1.md`.
+
+## Bitwarden lane 1
+
+Four jobs: `p3-bw-smoke` (suite `bw`, `P3-BW-SMOKE-001`), `p3-bw-l1-lock`, `p3-bw-l1-server`, `p3-bw-l1-rate` (suites `bw-l1-lock`,
+`bw-l1-server`, `bw-l1-rate`). Each starts the harness Vaultwarden (`npm run harness:up:vaultwarden`), runs
+`bash scripts/ci/run-wdio.sh <suite> bitwarden` in the emulator step (the new suites set `P3_LANE: bitwarden`, because
+`src/mobile/lane.ts` only knows `bw`), then redacts and scans the artifacts before upload. The app is FLAG_SECURE, so its
+screenshots are blank: the page source, the Vaultwarden log and the REST oracle are the evidence. Runner logins share the
+per-IP login limit with the app (burst 10, then one per 60 s). Evidence: `docs/evidence/p3-bw-lane1.md`; plan:
+`docs/plans/2026-12-06-p3-bw-lane1.md`.
