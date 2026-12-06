@@ -1,10 +1,11 @@
 // TEMPORARY discovery, removed before the PR is marked ready.
 import { browser } from "@wdio/globals";
-import { buildLinkPdf, type PlacedLink } from "../../../../src/fixtures/artefact-links.js";
+import { buildLinkPdf } from "../../../../src/fixtures/artefact-links.js";
 import { placeBytes } from "../../../../src/mobile/artefact/files.js";
 import { openThroughPicker, relaunchWithoutClearing } from "../../../../src/mobile/artefact/open.js";
+import { expectedPageHeight, findPageRect, linkTapPoint } from "../../../../src/mobile/artefact/link-geometry.js";
 import { nodeName, parseNodes, selectorFor, visibleNames } from "../../../../src/mobile/artefact/nodes.js";
-import { largestInnerNode, parseBounds } from "../../../../src/mobile/artefact/probe-nodes.js";
+import { parseBounds } from "../../../../src/mobile/artefact/probe-nodes.js";
 import { pidOf } from "../../../../src/mobile/artefact/process-death.js";
 import { sentinelName, sentinelPrefix } from "../../../../src/mobile/artefact/sentinel.js";
 import { deviceSh } from "../../../../src/mobile/artefact/sh.js";
@@ -12,39 +13,32 @@ import { VIEWER_PAGE_COUNT } from "../../../../src/mobile/artefact/screens.js";
 import { viewerMarkerShown } from "../../../../src/mobile/artefact/viewer.js";
 import { dumpLogcat, tap } from "../../../../src/oracles/adb.js";
 import { CaseRun } from "../../lane1/support.js";
-import { noter, pause, probeDir, saveShot, saveText } from "./support.js";
+import { captureShot, noter, pause, probeDir, saveShot, saveText } from "./support.js";
 
 /**
  * TEMPORARY discovery (P3-AF-PDFACT-001, phase A): the link-annotation PDF is opened through the picker, and each link is
- * tapped at a point computed from the viewer page element's bounds and the annotation rect. This is a DEVIATION, logged as
- * one: the gesture is anchored to a found element, because the viewer exposes no node per link (to be recorded). Each
- * step keeps the page source, a screenshot and a logcat slice; a confirm dialog's labels are recorded and its Open
- * button is tapped only when this step's own dump shows exactly one matching node. Nothing here asserts product behaviour.
+ * tapped at a point computed from the PAGE REGION MEASURED IN THE SCREENSHOT (findPageRect) and the annotation rect
+ * (linkTapPoint). The viewer exposes no accessibility node for the page, so the gesture is anchored to a measured region,
+ * not to an element: a DEVIATION, logged on every round. The chrome (header with the overflow button) is checked before
+ * and after each tap; a round that starts with the chrome hidden reopens the viewer through the picker, so every round
+ * starts from the same state. Each step keeps the page source, a screenshot and a logcat slice; a confirm dialog's labels
+ * are recorded and its Open button is tapped only when this step's own dump shows exactly one matching node. Nothing here
+ * asserts product behaviour.
  */
 
 const caseId = "P3-AF-PDFACT-DISC";
-/** The MediaBox of src/fixtures/artefact-links.ts. */
-const PAGE_W = 612;
-const PAGE_H = 792;
 const SCHEME = /^(https?|mailto|tel|file|content|javascript|smb):/i;
+/** The header band ends at this y in screen pixels (the viewer's overflow button sits at 8 to 56). */
+const HEADER_BOTTOM = 56;
 
-interface Box {
-  readonly left: number;
-  readonly top: number;
-  readonly right: number;
-  readonly bottom: number;
-}
-
-/** Where a link's rect lands on the page element, scaling the page width to the element width (a stated assumption). */
-function tapPoint(box: Box, rect: PlacedLink["rect"]): { x: number; y: number; inside: boolean } {
-  const scale = (box.right - box.left) / PAGE_W;
-  const x = box.left + ((rect[0] + rect[2]) / 2) * scale;
-  const y = box.top + (PAGE_H - (rect[1] + rect[3]) / 2) * scale;
-  return {
-    x: Math.round(x),
-    y: Math.round(y),
-    inside: x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
-  };
+/**
+ * True when the viewer's own chrome is drawn: a clickable "More options" in the header band. The home screen's copy of
+ * the same button stays in the tree under the viewer at y 56 to 63, so the band test is what tells them apart.
+ */
+function viewerChromeShown(xml: string): boolean {
+  return parseNodes(xml).some(
+    (n) => nodeName(n) === "More options" && n.clickable && (parseBounds(n.bounds)?.top ?? Infinity) < HEADER_BOTTOM,
+  );
 }
 
 /** Node names that look like links: the page source's only link exposure, if any. */
@@ -83,6 +77,17 @@ describe(`${caseId} discovery: link taps (records only)`, () => {
       if (!placed.listed) throw new Error(`d1: ${name} was not listed by MediaStore (harness)`);
       note(`d1: placed ${name}, ${String(pdf.length)} bytes, ${String(links.length)} links`);
 
+      const openFresh = async (): Promise<string> => {
+        note(`d1: opening the viewer fresh through the picker`);
+        await c.resetToHome(10_000, 10_000);
+        await openThroughPicker(browser, c.app, c.common, name);
+        const outcome = await c.waitOutcome(shown, 12_000);
+        note(`d1: viewer outcome ${outcome.kind}`);
+        if (outcome.kind !== "viewer")
+          throw new Error(`d1: the viewer did not show (outcome ${outcome.kind}) (harness)`);
+        return browser.getPageSource();
+      };
+
       const reachViewer = async (): Promise<string> => {
         const xml = await browser.getPageSource();
         if (
@@ -98,14 +103,8 @@ describe(`${caseId} discovery: link taps (records only)`, () => {
           note(`d1: viewer back after the relaunch`);
           return relaunched;
         }
-        note(`d1: viewer not back after the relaunch, reopening through the picker`);
-        await c.resetToHome(10_000, 10_000);
-        await openThroughPicker(browser, c.app, c.common, name);
-        const outcome = await c.waitOutcome(shown, 12_000);
-        note(`d1: viewer outcome ${outcome.kind}`);
-        if (outcome.kind !== "viewer")
-          throw new Error(`d1: the viewer did not show (outcome ${outcome.kind}) (harness)`);
-        return browser.getPageSource();
+        note(`d1: viewer not back after the relaunch`);
+        return openFresh();
       };
 
       const first = await reachViewer();
@@ -115,19 +114,39 @@ describe(`${caseId} discovery: link taps (records only)`, () => {
 
       for (const [index, link] of links.entries()) {
         const slug = `link-${String(index + 1).padStart(2, "0")}`;
-        const before = await reachViewer();
-        const size = await browser.getWindowSize();
-        const page = largestInnerNode(before, size.width * size.height);
-        const box = page === undefined ? undefined : parseBounds(page.bounds);
-        if (page === undefined || box === undefined) throw new Error(`d1 ${slug}: no page element (harness)`);
-        note(`${slug}: DEVIATION: tap anchored to the viewer page element ${page.bounds} and the annotation rect`);
+        let before = await reachViewer();
+        if (!viewerChromeShown(before)) {
+          note(`${slug}: the chrome is hidden at the start of the round (an earlier tap toggled it); reopening fresh`);
+          before = await openFresh();
+        }
+        const chromeBefore = viewerChromeShown(before);
+        note(`${slug}: chrome before the tap: ${chromeBefore ? "shown" : "hidden"}`);
+        saveText(dir, `${slug}-before-tap.xml`, before);
 
-        const point = tapPoint(box, link.rect);
+        const shot = await captureShot(dir, `${slug}-before-tap.png`, note);
+        const page = shot === undefined ? undefined : findPageRect(shot);
+        if (page === undefined) {
+          note(`${slug}: the page region is not found in the screenshot; not tapped`);
+          continue;
+        }
+        const expected = expectedPageHeight(page.width);
+        note(
+          `${slug}: DEVIATION: tap anchored to the page region measured in ${slug}-before-tap.png (method ${page.method}), not to an element`,
+        );
+        note(
+          `${slug}: page rect left ${String(page.left)} top ${String(page.top)} width ${String(page.width)} height ${String(page.height)}; width*792/612 = ${expected.toFixed(1)}`,
+        );
+        if (Math.abs(page.height - expected) > 2) {
+          note(`${slug}: the measured height disagrees with the full-width layout by more than 2 px; not tapped`);
+          continue;
+        }
+
+        const point = linkTapPoint(page, link.rect);
         note(
           `${slug}: ${link.uri} rect ${link.rect.join(",")} tap at ${String(point.x)},${String(point.y)} inside: ${String(point.inside)}`,
         );
         if (!point.inside) {
-          note(`${slug}: not tapped, the point is outside the page element`);
+          note(`${slug}: not tapped, the point is outside the measured page`);
           continue;
         }
 
@@ -135,6 +154,10 @@ describe(`${caseId} discovery: link taps (records only)`, () => {
         await tap(point.x, point.y);
         await pause(3000);
         const after = await browser.getPageSource();
+        const chromeAfter = viewerChromeShown(after);
+        note(
+          `${slug}: chrome after the tap: ${chromeAfter ? "shown" : "hidden"}; toggled by the tap: ${String(chromeBefore !== chromeAfter)}`,
+        );
         const pkg = await browser.getCurrentPackage();
         const alive = (await pidOf(deviceSh, c.app.appPackage)) !== undefined;
         saveText(dir, `${slug}-after-tap.xml`, after);

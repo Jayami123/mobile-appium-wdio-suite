@@ -33,10 +33,22 @@ export function saveText(dir: string, file: string, text: string): void {
 
 /** A screenshot, or a note when the device refuses one. It never changes a verdict. */
 export async function saveShot(dir: string, file: string, note: (line: string) => void): Promise<void> {
+  await captureShot(dir, file, note);
+}
+
+/** As saveShot, and returns the PNG bytes (undefined when the device refuses) so that a probe can measure them. */
+export async function captureShot(
+  dir: string,
+  file: string,
+  note: (line: string) => void,
+): Promise<Buffer | undefined> {
   try {
-    writeFileSync(join(dir, file), await screenshot());
+    const bytes = await screenshot();
+    writeFileSync(join(dir, file), bytes);
+    return bytes;
   } catch {
     note(`${file}: screenshot not available`);
+    return undefined;
   }
 }
 
