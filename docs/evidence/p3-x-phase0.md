@@ -80,3 +80,40 @@ The source check compared the case list with the pinned clones. These are the co
 - Recents thumbnails, Artefact link intents, Artefact cache residue, Artefact JavaScript memory, dynamic backup for Artefact, OpenTodo WebView residue, OpenTodo clock skew, Bitwarden 2FA replay and Bitwarden page-source masks.
 - Source claims not checked in the desk research: Artefact `engine/DocumentFiles.kt:159` (share folder emptied); Bitwarden "no call site passes `isSensitive=false`"; Bitwarden `FilledDataBuilderImpl.kt` 176-195; Bitwarden `CipherMatchingManagerImpl.kt` 195-246; OpenTodo "adb backup returns nothing on API 34".
 - External claims, not checked: the Android documentation for BW-AUTOFILL-002 (only browsers should set it); the Google device-to-device transfer note for `allowBackup` on API 31 and later.
+
+## (f) Fixture probe results (CI run 47673265017, job p3-x-fixture-probe)
+
+Second probe run. Facts from the job artifacts only. The fixture is this repo's own source (`scripts/ci/x-fixture-probe/`), built in CI, never a product APK.
+
+Build:
+
+- Build tools 37.0.0 and the `android.jar` of `android-37.2-beta3` were selected. That platform is a beta. The real fixture will pin `android-34`.
+- Every build command exited 0: `aapt2 compile`, `aapt2 link`, `javac --release 17`, `d8`, `zip`, `zipalign`, `keytool` (PKCS12) and `apksigner sign`.
+- The APK is 12713 bytes.
+- `apksigner verify` reports v2 true, v3 true, v1 false, and one signer.
+- The Java 25 `apksigner` warnings (restricted `System::loadLibrary` call) are harmless. The exit code was 0.
+
+Clipboard:
+
+- The fixture logged `clip sensitive=true` after its window got focus. This proves the read route for the fixture's own clip only. It does not show that another app's clip carries the flag.
+
+Backup:
+
+- `bmgr enable true` printed "Backup Manager now enabled", and `bmgr enabled` then reported enabled.
+- `bmgr backupnow com.p3probe.fixture` ended with "Backup finished with result: Success".
+- The local transport dataset is at `/data/data/com.android.localtransport/files/1/_full/com.p3probe.fixture`.
+- `dumpsys backup` lists the package under "Ever backed up".
+- `bmgr backupnow com.android.settings` also ended with Success.
+
+Autofill:
+
+- `settings put secure autofill_service com.p3probe.fixture/.FixtureAutofillService` was accepted, and `settings get` returned the same value.
+- `dumpsys autofill` shows it as `defaultService`, with a "Service at 0" block and a service UID.
+- That dump shows "No sessions" and `showsFillUi: false`, because no field had focus.
+- Reset with `settings put secure autofill_service null` worked, and `settings get` returned `null`.
+
+Still unverified after this run:
+
+- The `bmgr backupnow` output and the dataset for an app with `allowBackup=false`.
+- The clip of another app, and whether it carries the sensitive flag.
+- The autofill picker in the page source.
