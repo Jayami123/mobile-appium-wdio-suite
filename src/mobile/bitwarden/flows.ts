@@ -37,6 +37,14 @@ export interface Flows {
   loginScreenShown(): Promise<boolean>;
   setSessionTimeout(which: "immediately" | "fifteen"): Promise<void>;
   syncNowFromSettings(): Promise<void>;
+  /**
+   * The Settings tab remembers its last page (run 47641127745: after Other, the tab opens Other again, where `OtherSettingsButton`
+   * does not exist), so this opens Other whether the tab shows the Settings list or already shows Other.
+   */
+  openOtherSettings(): Promise<void>;
+  /** Closes or goes back until the bottom tab bar is shown (an item view or edit screen has none), at most 4 steps. */
+  leaveToTabs(): Promise<void>;
+  waitItemView(timeoutMs?: number): Promise<void>;
   /** The whole page source as text, for presence and absence checks (never logged). */
   pageSource(): Promise<string>;
   /** The visible TextView texts, for the evidence file (first 20, never a secret). */
@@ -169,10 +177,23 @@ export function makeFlows(browser: WebdriverIO.Browser, run: SmokeRun, seed: Vau
       await tap("vault tab", BW.vaultTab);
     },
     syncNowFromSettings: async () => {
-      await tap("settings tab", BW.settingsTab);
-      await tap("other settings", BW.otherSettings);
+      await flows.openOtherSettings();
       await tap("sync now", BW.syncNow);
     },
+    openOtherSettings: async () => {
+      await tap("settings tab", BW.settingsTab);
+      if (await shown(BW.syncNow)) return;
+      await tap("other settings", BW.otherSettings);
+    },
+    leaveToTabs: async () => {
+      for (let step = 0; step < 4; step++) {
+        if (await shown(BW.vaultTab)) return;
+        if (await shown(BW.closeButton)) await tap("close", BW.closeButton, 10_000);
+        else await browser.back();
+      }
+      if (!(await shown(BW.vaultTab))) throw new Error("the bottom tab bar did not come back");
+    },
+    waitItemView: (timeoutMs = 30_000) => wait("View login", BW.itemViewTitle, timeoutMs),
   };
   return flows;
 }
