@@ -88,6 +88,8 @@ describe(`${caseId} unsaved text-box entry survives a rotation`, () => {
       await c.assertHealthy("state-001");
     } catch (error) {
       await c.evidence("state-001").catch(() => undefined);
+      // The intermittent crash of run 47615716393 stays unlabelled (a flaky suspected product bug, no expectDefect): keep the whole logs.
+      await c.keepCrashEvidence(caseId, "state-001");
       throw error;
     } finally {
       await c.cleanup(caseId, prefix);

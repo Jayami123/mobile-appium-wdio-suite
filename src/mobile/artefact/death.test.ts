@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { classifyDeath, diedFromLog } from "./death.js";
+import { canvasRestoreUnderflow, classifyDeath, diedFromLog } from "./death.js";
 
 const PKG = "com.chethan616.clearpdf";
 
@@ -45,5 +45,22 @@ void describe("classifyDeath", () => {
 
   void it("does not count a Process line without a FATAL EXCEPTION header", () => {
     assert.equal(classifyDeath(`I something: Process: ${PKG}, PID: 7157`, PKG).javaCrash, false);
+  });
+});
+
+void describe("canvasRestoreUnderflow", () => {
+  const crash = [
+    "12-06 06:04:34.273  2545  2545 E AndroidRuntime: FATAL EXCEPTION: main",
+    `12-06 06:04:34.273  2545  2545 E AndroidRuntime: Process: ${PKG}, PID: 2545`,
+    "12-06 06:04:34.273  2545  2545 E AndroidRuntime: java.lang.IllegalStateException: Underflow in restore - more restores than saves",
+    "12-06 06:04:34.273  2545  2545 E AndroidRuntime: \tat android.graphics.Canvas.restore(Canvas.java:647)",
+  ].join("\n");
+
+  void it("recognises the run 47615716393 crash, and nothing else", () => {
+    assert.equal(canvasRestoreUnderflow(crash, PKG), true);
+    assert.equal(canvasRestoreUnderflow(crash, "com.other.app"), false);
+    assert.equal(canvasRestoreUnderflow(crash.split("\n").slice(2).join("\n"), PKG), false);
+    assert.equal(canvasRestoreUnderflow("I something: Underflow in restore - more restores than saves", PKG), false);
+    assert.equal(canvasRestoreUnderflow("", PKG), false);
   });
 });

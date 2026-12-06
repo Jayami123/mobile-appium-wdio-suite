@@ -70,3 +70,17 @@ export function lmkdKillOf(log: string, pids: readonly number[]): boolean {
     return m?.[1] !== undefined && wanted.has(Number(m[1]));
   });
 }
+
+/**
+ * The signature of the intermittent crash seen while typing into the `Add text` box (run 47615716393, P3-AF-STATE-001): a main-thread
+ * `FATAL EXCEPTION` for the package whose message is "Underflow in restore - more restores than saves" at `Canvas.restore`. Used to
+ * recognise a repeat (it is reported, never retried away); true only when the package's own crash header precedes the message.
+ */
+export function canvasRestoreUnderflow(log: string, appPackage: string): boolean {
+  const lines = log.split(/\r?\n/);
+  return lines.some((line, index) => {
+    if (!/IllegalStateException: Underflow in restore - more restores than saves/.test(line)) return false;
+    const header = lines.slice(Math.max(0, index - 4), index).join("\n");
+    return /FATAL EXCEPTION/.test(header) && header.includes(`Process: ${appPackage}`);
+  });
+}

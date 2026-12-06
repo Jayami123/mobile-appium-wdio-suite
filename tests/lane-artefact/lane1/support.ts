@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { browser } from "@wdio/globals";
 import { buildValid, hostileVariant, type Format, type HostileKind } from "../../../src/fixtures/artefact-hostile.js";
-import { classifyDeath, diedFromLog } from "../../../src/mobile/artefact/death.js";
+import { canvasRestoreUnderflow, classifyDeath, diedFromLog } from "../../../src/mobile/artefact/death.js";
 import { DOWNLOAD_DIR, deviceSha256, freeBytes, placeBytes } from "../../../src/mobile/artefact/files.js";
 import { classifyLogcat } from "../../../src/mobile/artefact/logcat.js";
 import {
@@ -105,9 +105,9 @@ export class CaseRun {
    * Saves the tail of the main log, and the whole crash and events buffers, next to the other run files (names and log
    * text only). The Appium page-source polling floods the main buffer (about 400 lines of "child nodes" in a few seconds, run
    * 47578704451), so a process death can have left it before the dump; the crash and events buffers are not flooded. The
-   * returned text is all three, for the classifiers.
+   * returned text is all three, for the classifiers. `lines` and `bufferLines` keep the tail of each; pass a huge number for the whole log.
    */
-  async saveLogcat(label: string, lines = 500): Promise<string> {
+  async saveLogcat(label: string, lines = 500, bufferLines = 1500): Promise<string> {
     const safe = label.replace(/[^A-Za-z0-9-]+/g, "-");
     const dir = join(process.cwd(), "artifacts", "artefact", "run");
     const main = (await dumpLogcat()).toString("utf8");
@@ -115,11 +115,26 @@ export class CaseRun {
     let rest = "";
     try {
       rest = (await adb(["logcat", "-b", "crash", "-b", "events", "-d"])).toString("utf8");
-      writeFileSync(join(dir, `events-crash-${safe}.txt`), rest.split("\n").slice(-1500).join("\n"));
+      writeFileSync(join(dir, `events-crash-${safe}.txt`), rest.split("\n").slice(-bufferLines).join("\n"));
     } catch {
       this.log(`logcat ${label}: crash and events buffers not available`);
     }
     return `${main}\n${rest}`;
+  }
+
+  /**
+   * For the intermittent Canvas.restore crash (run 47615716393, kept unlabelled): saves the WHOLE main log and the WHOLE crash and events
+   * buffers and says in the log when its signature is present. The failure that called this stays a failure; nothing is retried.
+   */
+  async keepCrashEvidence(caseId: string, label: string): Promise<void> {
+    const full = await this.saveLogcat(`${label}-full`, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER).catch(
+      () => "",
+    );
+    if (canvasRestoreUnderflow(full, this.app.appPackage)) {
+      this.log(
+        `${caseId}: CRASH SIGNATURE PRESENT: Canvas.restore underflow (IllegalStateException: Underflow in restore - more restores than saves), the flaky suspected product bug first seen in run 47615716393; buffers saved as logcat-${label}-full.txt and events-crash-${label}-full.txt`,
+      );
+    }
   }
 
   /**
