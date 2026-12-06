@@ -21,7 +21,7 @@ Branch feat/2026-12-06-p3-bw-lane1, PR #16 (draft). PR 0 (CLAUDE.md, v0.6.17 and
 
 | 47618099111 | 11c798a | extra 1 (docs push) | p3-bw-smoke, l1-lock, l1-server green; p3-bw-l1-rate red | see "Extra run 1" |
 
-Budget used: discovery 2 of 2, counted 5 of 5, void 0, extra 1.
+Budget used: discovery 2 of 2, counted 5 of 5, void 0, extra 1 (47618099111) plus 1 more extra, owner-approved (the window fix; run id in the S4a report and written here at S4b).
 
 ## Checks
 
@@ -188,3 +188,21 @@ D1 (smoke promoted by `git mv`, job renamed to p3-bw-smoke, same caps), D2 (suit
 Green: p3-bw-smoke, p3-bw-l1-lock, p3-bw-l1-server. Red: p3-bw-l1-rate, P3-BW-SESS-003, "the app must send exactly one token request for one tap: 2 !== 1".
 
 Label: TEST BUG (a window edge, not a retry loop, not a product bug). The Vaultwarden log of the job shows the runner's last grant (429) at 06:32:35.466 and exactly one app request (429) at 06:32:54.251, after the tap. The `docker logs --since` window of the test started at 06:32:35.5 but is not exact to the millisecond, so it still held the runner's last 429, and the count was 2. In runs 47614461719, 47615338205, 47616338059 and 47617228417 the count was 1 (the app took longer to start than the edge). Fix, on the branch but not pushed (a push after the 5 counted runs needs the owner's ruling): `linesSince` in `server-window.ts` keeps only the log lines whose own timestamp is at or after the window start, `logSince` in `support.ts` uses it for every spec, with a unit test. This makes the other windows (the no-token-request check of LOCK-003, the wrong-code no-grant check of SESS-002) exact too.
+
+## Owner ruling on the window fix
+
+The owner approved one more extra run (a budget exception) for the window fix, with these terms:
+
+- `linesSince` keeps a line only when its own timestamp is strictly after the window start (to the millisecond). The unit test checks a line just before the start (excluded), a line exactly at the start (excluded) and a line just after it (included), and that a line without a timestamp is dropped.
+- The fix changes every log window in the lane, so this extra run must show LOCK-003 (no token request while locked, 4 wrong attempts then a kill) and SESS-002 (no grant after a wrong code, grants 400 then 200, the replay refused) green as well as SESS-003. All four jobs must be green. If any is red, the lane stops and the cause is reported; no second fix is pushed.
+- LOCK-001 and LOCK-003 stay on probation: if either is red in any owner re-run it becomes PARTIAL with the cause, and there is no further fix attempt in lane 1.
+- The 429 message pin and the `package.json` description stay as backlog items; no fix in this PR.
+
+## Closeout notes (for the Bitwarden closeout report)
+
+- Wrong labels corrected: in counted runs 2 and 3, LOCK-001 and LOCK-003 were labelled "ENVIRONMENT: am kill did not end the process". That was a TEST BUG: `pidof` exits 1 for "no such process", adb passes the code on, and `isAlive` (fail safe) read the error as "alive". `am kill` works; the SIGKILL fallback was not needed.
+- Rule 35 slip: commit f80ac73 was pushed before merging main; the PR conflicted on the README, so GitHub started no run and no budget was lost. Main was merged by hand (6f0a844).
+- The `isAlive` and `pidof` bug above (fixed in "fix(bitwarden): treat a missing pid as a dead process").
+- Stop-loss: LOCK-001 and the first LOCK-003 test were red in four counted runs with four different test-code causes; kept on probation (above).
+- The footer on PRs #14 and #16 came back after each edit; the owner strips it.
+- Four hook messages asked me to switch the commit identity to Claude/noreply and amend or rebase; declined, as the prompt says. These commits show as Unverified on GitHub.
