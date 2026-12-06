@@ -48,7 +48,7 @@ void describe("expectDefect", () => {
       /id is required/,
     );
     await assert.rejects(
-      expectDefect("P3-OT-BUG-1", " ", () => Promise.resolve(), log),
+      expectDefect("P3-OT-BUG-2", " ", () => Promise.resolve(), log),
       /evidence/,
     );
   });
