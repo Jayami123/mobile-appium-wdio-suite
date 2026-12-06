@@ -10,7 +10,9 @@ Branch feat/2026-12-06-p3-bw-lane1, PR #16 (draft). PR 0 (CLAUDE.md, v0.6.17 and
 
 | 47612133565 | 86b7b04 | discovery 2 of 2 (uncounted, final, approved by the owner) | job green (continue-on-error); most probes failed | see "Discovery run 2" |
 
-Budget used: discovery 2 of 2, counted 0 of 5, void 0, extra 0.
+| 47613435246 | f48c178 | counted 1 of 5 | p3-bw-smoke, l1-lock, l1-server, l1-rate red; IDOR-001 green | see "Counted run 1" |
+
+Budget used: discovery 2 of 2, counted 1 of 5, void 0, extra 0.
 
 ## Checks
 
@@ -73,3 +75,20 @@ Deviation from the prompt (rule 22 and the first line of section 0): these tags 
 - LOCK-001/002/003 and SMOKE-001 lock through the vault overflow menu "Lock" (source), not "Lock now" in Account security. If the menu item is not found live, LOCK-001..003 use `VaultTimeoutChooser` = "Immediately" plus backgrounding (owner ruling, condition 4), and that is recorded here.
 - The vault timeout setting is called "Session timeout" in this build.
 - IDOR freezes the measured statuses (GET 400, PUT 422, DELETE 400); the main assertion is that nothing of the other user comes back and nothing changes on the server, checked through the REST client.
+
+## Counted run 1 (47613435246, head f48c178)
+
+All failures are TEST BUG (selector or flow assumptions in my code). Evidence is in the failure folders of the four artifacts.
+
+| Case                                            | Result | Label and cause                                                                                                                                                                                                                                                                                                                                                                  |
+| ----------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P3-BW-SMOKE-001                                 | red    | TEST BUG: after Save the app shows "View login" (`PageTitleLabel`, `CloseButton`), not the vault list; the flow waited for the vault title (60 s). Live: Back dismisses the autofill prompt (log "autofill prompt dismissed with Back"), the add form accepted name, username and password, Save ran.                                                                            |
+| P3-BW-LOCK-001, LOCK-002, RACE-002 (double tap) | red    | TEST BUG: same Save landing.                                                                                                                                                                                                                                                                                                                                                     |
+| P3-BW-LOCK-003 (both tests)                     | red    | TEST BUG: Lock is not text "Lock": the overflow menu rows are `FloatingOptionsItem` with content description "Lock" and "Sync" (page-source.xml of the failure folder). Lock is confirmed in the vault overflow, so the Immediately fallback is not needed.                                                                                                                      |
+| P3-BW-RACE-002 (Save then force-stop)           | green  | One cipher after the force-stop (the Save had gone through); the app came back locked.                                                                                                                                                                                                                                                                                           |
+| P3-BW-IDOR-001                                  | green  | GET 400, PUT {} 422, PUT with a full body 400, DELETE 400; no B data in the app page source, in the app data (root scan, zero hits) or in the refused answers; B unchanged.                                                                                                                                                                                                      |
+| P3-BW-SESS-003                                  | red    | TEST BUG: while limited the app shows an alert "An error has occurred: This is not a recognized Bitwarden server. You may need to check with your provider or update your server." over the login screen, so the master password field is not displayed. The runner's grants: 9 x 400 then 429 (the burst is 10 per IP, confirmed). Recorded as observed behaviour, then pinned. |
+| P3-BW-SESS-002                                  | red    | TEST BUG: the wrong code opens the same "An error has occurred" alert, which covers the code field; the next step must dismiss it first.                                                                                                                                                                                                                                         |
+| P3-BW-RACE-001, P3-BW-SESS-001                  | red    | TEST BUG: with items the vault list shows a TYPES list (`LoginFilter`, "Login 1") and an "Introducing archive" card, not item rows, so waiting for the item name on the list timed out. The flow now opens the Login list.                                                                                                                                                       |
+
+New live facts: the vault list is grouped by type once it has items; the name field of the item form is `LoginItemNameEntry` on the item view and the first EditText on the form; the item view shows `LoginCopyPasswordButton`, `LoginViewPasswordButton`, `EditItemButton`.
