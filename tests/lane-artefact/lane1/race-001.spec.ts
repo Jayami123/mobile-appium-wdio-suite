@@ -10,6 +10,7 @@ import { openThroughPicker, type PickerLimits } from "../../../src/mobile/artefa
 import { listQaOwned, sentinelName, sentinelPrefix } from "../../../src/mobile/artefact/sentinel.js";
 import { deviceSh } from "../../../src/mobile/artefact/sh.js";
 import { waitReady } from "../../../src/mobile/ready.js";
+import { nodeFlags } from "../../../src/mobile/artefact/probe-nodes.js";
 import { namesNow, waitForName } from "./edit-support.js";
 import { CaseRun } from "./support.js";
 
@@ -56,7 +57,7 @@ describe(`${caseId} double-tap Export as PDF`, () => {
   async function exportTwice(
     variant: Variant,
     tag: string,
-    judge: (result: { rows: string[]; files: string[] }) => Promise<void>,
+    judge: (result: { rows: string[]; files: string[]; fair: boolean }) => Promise<void>,
   ): Promise<void> {
     const name = sentinelName(prefix, `${tag}.docx`);
     try {
@@ -68,10 +69,32 @@ describe(`${caseId} double-tap Export as PDF`, () => {
       const before = await snapshot(deviceSh);
       const control = (await browser.$$(selector))[0];
       if (control === undefined) throw new Error("Export as PDF vanished before the tap");
+      // Fairness (owner condition): the control must be enabled and displayed when the second tap lands. Read from the page source
+      // between the taps of variant 1; variant 2 is one atomic gesture with no moment between the taps, so it is read just before.
+      const flags = async (): Promise<{ usable: boolean; text: string }> => {
+        const f = nodeFlags(await browser.getPageSource(), "Export as PDF");
+        return {
+          usable: f !== undefined && f.enabled && f.displayed,
+          text:
+            f === undefined
+              ? "not in the page source"
+              : `page source enabled=${String(f.enabled)} displayed=${String(f.displayed)}`,
+        };
+      };
+      let fair = false;
       if (variant === "two back-to-back clicks") {
         await control.click();
-        await control.click();
+        const between = await flags();
+        fair = between.usable;
+        c.log(`fairness: between the two taps Export as PDF is ${between.text}; usable=${String(fair)}`);
+        const again = (await browser.$$(selector))[0] ?? control;
+        await again.click();
       } else {
+        const beforeTap = await flags();
+        fair = beforeTap.usable;
+        c.log(
+          `fairness: before the double tap (one atomic gesture) Export as PDF is ${beforeTap.text}; usable=${String(fair)}`,
+        );
         c.log("deviation: W3C double tap anchored to the Export as PDF element (no element-API double tap)");
         await browser.execute("mobile: doubleClickGesture", { elementId: control.elementId });
       }
@@ -102,7 +125,7 @@ describe(`${caseId} double-tap Export as PDF`, () => {
       const rows = exportedPdfRows(diffSnapshots(before, await snapshot(deviceSh)).added, prefix).map((r) => r.name);
       const files = (await listQaOwned(deviceSh, DOWNLOAD_DIR, prefix)).filter((f) => /\.pdf$/i.test(f));
       c.log(`${caseId} ${variant}: MediaStore rows [${rows.join(" | ")}], Downloads files [${files.join(" | ")}]`);
-      await judge({ rows, files });
+      await judge({ rows, files, fair });
     } catch (error) {
       await c.evidence(`race-001-${tag}`).catch(() => undefined);
       throw error;
@@ -115,7 +138,8 @@ describe(`${caseId} double-tap Export as PDF`, () => {
     const tag = variant === "two back-to-back clicks" ? "clicks" : "double";
 
     it(`${caseId} ${variant} guard: the app exports, every file it wrote is a valid PDF, no crash`, async () => {
-      await exportTwice(variant, `${tag}-guard`, async ({ files }) => {
+      await exportTwice(variant, `${tag}-guard`, async ({ files, fair }) => {
+        assert.equal(fair, true, "Export as PDF was not enabled and displayed when the second tap landed");
         assert.ok(files.length >= 1, "no exported PDF in Downloads");
         for (const file of files) {
           const bytes = await pullBytes(`${DOWNLOAD_DIR}/${file}`);

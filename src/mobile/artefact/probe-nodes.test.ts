@@ -1,6 +1,13 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { clickableNames, editFields, firstNameMatching, largestInnerNode, parseBounds } from "./probe-nodes.js";
+import {
+  nodeFlags,
+  clickableNames,
+  editFields,
+  firstNameMatching,
+  largestInnerNode,
+  parseBounds,
+} from "./probe-nodes.js";
 
 const XML = `<hierarchy>
 <android.widget.FrameLayout bounds="[0,0][320,640]" clickable="false" text="" content-desc="" package="p" resource-id="">
@@ -23,5 +30,15 @@ void describe("probe nodes", () => {
     assert.equal(parseBounds("nope"), undefined);
     assert.equal(firstNameMatching(["Back", "Edit PDF", "Edit"], /^edit/i), "Edit PDF");
     assert.equal(firstNameMatching(["Back"], /^edit/i), undefined);
+  });
+});
+
+void describe("nodeFlags", () => {
+  const xml = `<hierarchy><n text="Export as PDF" content-desc="" enabled="true" displayed="true" bounds="[0,0][1,1]"/>
+    <n text="" content-desc="Save as" enabled="false" displayed="true" bounds="[0,0][1,1]"/></hierarchy>`;
+  void it("reads enabled and displayed by text or description, and says undefined when absent", () => {
+    assert.deepEqual(nodeFlags(xml, "Export as PDF"), { enabled: true, displayed: true });
+    assert.deepEqual(nodeFlags(xml, "Save as"), { enabled: false, displayed: true });
+    assert.equal(nodeFlags(xml, "Print"), undefined);
   });
 });

@@ -36,6 +36,21 @@ export function largestInnerNode(xml: string, screenArea: number, maxFraction = 
   return best;
 }
 
+/**
+ * The enabled and displayed attributes of the first node whose text or content description is exactly the name, read from the page
+ * source (P3-AF-RACE-001 fairness: was the control still usable when the second tap landed?). Undefined when no such node is on screen.
+ */
+export function nodeFlags(xml: string, name: string): { enabled: boolean; displayed: boolean } | undefined {
+  for (const tag of xml.match(/<[A-Za-z][^>]*>/g) ?? []) {
+    const attrs: Record<string, string> = {};
+    for (const attr of tag.matchAll(/([\w-]+)="([^"]*)"/g)) attrs[attr[1] ?? ""] = attr[2] ?? "";
+    if (attrs["text"] === name || attrs["content-desc"] === name) {
+      return { enabled: attrs["enabled"] === "true", displayed: attrs["displayed"] === "true" };
+    }
+  }
+  return undefined;
+}
+
 /** First name that matches the pattern, in document order. */
 export function firstNameMatching(names: readonly string[], pattern: RegExp): string | undefined {
   return names.find((n) => pattern.test(n));
