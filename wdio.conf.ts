@@ -117,6 +117,7 @@ export const config: WebdriverIO.Config = {
     "af-l2-race": ["./tests/lane-artefact/lane2/race-002.spec.ts"],
     "af-l2-a11y-names": ["./tests/lane-artefact/lane2/a11y-001.spec.ts"],
     "af-l2-a11y-targets": ["./tests/lane-artefact/lane2/a11y-002.spec.ts"],
+    "af-l3-pdfact": ["./tests/lane-artefact/lane3/pdfact.spec.ts"],
     // TEMPORARY discovery, removed before the PR is marked ready (lane 3, phase A).
     "af-l3-disc": [
       "./tests/lane-artefact/lane3/disc/d3-backup.spec.ts",

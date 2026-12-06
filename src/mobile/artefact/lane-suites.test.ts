@@ -24,6 +24,7 @@ void describe("artefact case suites resolve their lane from P3_LANE", () => {
     "af-l2-race",
     "af-l2-a11y-names",
     "af-l2-a11y-targets",
+    "af-l3-pdfact",
   ];
 
   void it("gives no lane from argv for these suite names, and artefact from P3_LANE", () => {
