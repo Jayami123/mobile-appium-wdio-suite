@@ -36,9 +36,19 @@ export async function typeInto(
   const field = browser.$(selector);
   const method = options.method ?? "setValue";
   if (options.secret === true) {
-    if (method !== "setValue") throw new Error(`${options.name}: a secret field is only typed with setValue (masked)`);
-    await field.setValue(value, { mask: true });
-    options.log(`${options.name}: typed with setValue, ${String(value.length)} characters (not read back)`);
+    if (method === "setValue") {
+      await field.setValue(value, { mask: true });
+    } else {
+      // The driver's own error can quote the text it was given, so a failure here is reported with this lane's own words.
+      try {
+        await field.click();
+        await field.clearValue();
+        await browser.execute("mobile: type", { text: value });
+      } catch {
+        throw new Error(`${options.name}: mobile: type failed`);
+      }
+    }
+    options.log(`${options.name}: typed with ${method}, ${String(value.length)} characters (not read back)`);
   } else {
     if (method === "setValue") {
       await field.setValue(value);
