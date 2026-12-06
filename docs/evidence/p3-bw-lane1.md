@@ -15,8 +15,9 @@ Branch feat/2026-12-06-p3-bw-lane1, PR #16 (draft). PR 0 (CLAUDE.md, v0.6.17 and
 | 47614461719 | cf06b56 | counted 2 of 5 | l1-rate green; smoke, l1-lock, l1-server red | see "Counted run 2" |
 
 | 47615338205 | 6f0a844 | counted 3 of 5 | l1-server (4 cases) and l1-rate green; smoke and l1-lock red | see "Counted run 3" |
+| 47616338059 | f0000c3 | counted 4 of 5 | smoke, l1-server, l1-rate green; l1-lock red | see "Counted run 4" |
 
-Budget used: discovery 2 of 2, counted 3 of 5, void 0, extra 0.
+Budget used: discovery 2 of 2, counted 4 of 5, void 0, extra 0.
 
 ## Checks
 
@@ -122,3 +123,11 @@ Green: P3-BW-IDOR-001, P3-BW-RACE-001, P3-BW-SESS-002, P3-BW-SESS-001 (job p3-bw
 | P3-BW-SMOKE-001                       | TEST BUG: every UI step passed (login, create, lock through the overflow, unlock, item listed). The server check expected `POST /api/ciphers`; the app sends `POST /api/ciphers/create` (handler `post_ciphers_create`, 200). Pinned to the real route.                                                                                                                                                                   |
 | P3-BW-LOCK-001, LOCK-003 (first test) | ENVIRONMENT: `am kill` did not end the background process within 20 s in two runs (47614461719, 47615338205), although Home had run and LOCK-002 proves the app does go to the background. The lane now logs the process state, ends the process with SIGKILL as root (what the low-memory killer does) and records which method ended it. The oracle (unlock screen after process death, item name absent) is unchanged. |
 | P3-BW-LOCK-003 (control)              | TEST BUG: the unlock field keeps what a failed attempt typed, so the correct password was appended to four wrong ones, counted as a 5th failure, and the app logged out (Vaultwarden log shows only `GET /api/config`, the landing screen). The field is cleared before every unlock. The counter logic itself matches the source (VaultLockManagerImpl.kt lines 336 to 352).                                             |
+
+## Counted run 4 (47616338059, head f0000c3)
+
+Green: P3-BW-SMOKE-001 (job p3-bw-smoke, with the real route `POST /api/ciphers/create` => 200 pinned), the server group (IDOR-001, RACE-001, SESS-002, SESS-001), SESS-003, and in the lock job LOCK-002, LOCK-003 control and RACE-002 (both tests).
+
+Red: P3-BW-LOCK-001 and the first P3-BW-LOCK-003 test, both with "adb shell failed" in the process helper. Label: TEST BUG, and it corrects the run 2 and 3 labels above. `pidof` exits 1 when the process does not exist and adb passes that exit code on, so my `isAlive` caught the error and (fail safe) answered "alive". `am kill` may have worked in runs 2 and 3; the "ENVIRONMENT: am kill did not end the process" label was wrong, and the SIGKILL fallback was entered for no proven reason. `isAlive` and the pid read now use `pidof ... || true`. The SIGKILL fallback stays as a bounded fallback and logs when it is used. The process state lines it logged (`curProcState=19` cached for most records) prove nothing about the Bitwarden process, because the grep was not limited to its record.
+
+Stop-loss note (section 6): LOCK-001 and LOCK-003 (first test) have been red in four counted runs, each with a different, evidenced test-code cause (save landing, lock selector, process helper twice). That is past the "at most 2 reds, a 3rd only with a proven root cause" rule. Counted run 5 is the last for lane 1. If either is red there, it becomes PARTIAL (D13) with this evidence.
