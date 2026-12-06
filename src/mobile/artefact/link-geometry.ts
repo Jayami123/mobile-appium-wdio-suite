@@ -19,7 +19,7 @@ export interface PageRect {
   readonly top: number;
   readonly width: number;
   readonly height: number;
-  /** How the rect was found. Only "screenshot-white-band" exists; no layout rule is used. */
+  /** How the rect was found. Only "screenshot-white-band" exists (the edge-column white band); no layout rule is used. */
   readonly method: "screenshot-white-band";
 }
 
@@ -36,30 +36,34 @@ export function expectedPageHeight(width: number): number {
 }
 
 /**
- * Finds the page in a screenshot: the longest run of consecutive rows in which at least `rowFraction` of the pixels are
- * white. The run's start and height give the page's top and height; the white pixels of its middle row give the left and
- * width. Undefined when no such run exists, so a caller never taps a guessed region.
+ * Finds the page in a screenshot: the longest run of consecutive rows whose two EDGE pixels are both white. The edge
+ * columns are x = 1 and x = width - 2: the page's margins are white, while the page text and the floating title chip
+ * sit away from the edges, so neither can split the band. The earlier rule, at least 20% of each row white, measured
+ * top 106, height 383 on the failing pdfact runs instead of top 75, height 414, because the title chip and the text
+ * cut the rows at the top of the page below the threshold. The run's start and height give the
+ * page's top and height; the white pixels of its middle row give the left and width. Undefined when no such run exists,
+ * so a caller never taps a guessed region.
  *
- * The default is 0.2, not "mostly white": a line of 10 pt text leaves about a quarter of its row white (measured on the
- * run 47682861121 viewer: the lowest page row is 0.24). Rows outside the page can reach 0.57 (the home card behind the
- * viewer), so the run must be contiguous, not merely the rows above a threshold. The caller cross-checks the height
- * against the full-width layout (see expectedPageHeight) and does not tap when they disagree.
+ * Rows outside the page can also have white edges (the home card behind the viewer), so the run must be contiguous.
+ * The caller cross-checks the height against the full-width layout (see expectedPageHeight) and does not tap when they
+ * disagree.
  */
-export function findPageRect(png: Uint8Array, rowFraction = 0.2): PageRect | undefined {
+export function findPageRect(png: Uint8Array): PageRect | undefined {
   const { width, height, channels, data } = decodePng(png);
   const isWhite = (x: number, y: number): boolean => {
     const at = (y * width + x) * channels;
     for (let c = 0; c < Math.min(channels, 3); c += 1) if ((data[at + c] ?? 0) < WHITE_FLOOR) return false;
     return true;
   };
-  const need = Math.ceil(width * rowFraction);
+  if (width < 3) return undefined;
+  const leftEdge = 1;
+  const rightEdge = width - 2;
   let bestStart = -1;
   let bestLength = 0;
   let runStart = -1;
   for (let y = 0; y <= height; y += 1) {
-    let count = 0;
-    if (y < height) for (let x = 0; x < width; x += 1) if (isWhite(x, y)) count += 1;
-    if (y < height && count >= need) {
+    const isPage = y < height && isWhite(leftEdge, y) && isWhite(rightEdge, y);
+    if (isPage) {
       if (runStart < 0) runStart = y;
     } else if (runStart >= 0) {
       const length = y - runStart;

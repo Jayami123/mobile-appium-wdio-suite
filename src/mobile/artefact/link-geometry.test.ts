@@ -62,18 +62,36 @@ void describe("findPageRect", () => {
     assert.equal(page.height, 414);
   });
 
-  void it("keeps a page whose text rows are only a quarter white, so text does not split the band", () => {
+  void it("keeps a page band with text rows: text away from the edge columns does not split the band", () => {
     const bytes = png(320, 640, (x, y) => {
       if (y >= 75 && y <= 488) {
-        if (y >= 100 && y <= 105) return x < 80 ? PAPER : [0, 0, 0];
+        if (y >= 100 && y <= 105) return x >= 40 && x <= 280 ? [0, 0, 0] : PAPER;
+        if (y >= 130 && y <= 134) return x >= 40 && x <= 200 ? [0, 0, 0] : PAPER;
         return PAPER;
       }
       return HEADER;
     });
     const page = findPageRect(bytes);
-    assert.ok(page !== undefined);
-    assert.equal(page.top, 75);
-    assert.equal(page.height, 414);
+    assert.deepEqual(page, { left: 0, top: 75, width: 320, height: 414, method: "screenshot-white-band" });
+  });
+
+  void it("keeps the page band when a floating title chip overlaps its top rows away from the edges", () => {
+    // The chip spans x 7 to 312 over rows 66 to 114, like the viewer's title chip: a grey border, dark title text.
+    // Its text rows and border sit inside the page's top rows, and neither touches the edge columns x = 1 and x = 318.
+    const bytes = png(320, 640, (x, y) => {
+      const inChip = y >= 66 && y <= 114 && x >= 7 && x <= 312;
+      if (inChip) {
+        const border = y === 66 || y === 114 || x === 7 || x === 312;
+        if (border) return [200, 200, 200];
+        if (y >= 80 && y <= 100 && x >= 20 && x <= 300) return [0, 0, 0];
+        return PAPER;
+      }
+      if (y >= 75 && y <= 488) return PAPER;
+      return HEADER;
+    });
+    const page = findPageRect(bytes);
+    assert.deepEqual(page, { left: 0, top: 75, width: 320, height: 414, method: "screenshot-white-band" });
+    assert.equal(expectedPageHeight(320) - page.height < 1, true);
   });
 
   void it("returns undefined when no row is mostly white", () => {
