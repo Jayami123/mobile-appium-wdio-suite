@@ -5,6 +5,8 @@ import { DOWNLOAD_DIR, deviceSha256, placeBytes } from "../../../src/mobile/arte
 import { expectDefect } from "../../../src/mobile/artefact/known-bug.js";
 import { describeOutcome, type Outcome } from "../../../src/mobile/artefact/outcome.js";
 import { openThroughPicker, type PickerLimits } from "../../../src/mobile/artefact/open.js";
+import { pidOf } from "../../../src/mobile/artefact/process-death.js";
+import { survivalFailure } from "../../../src/mobile/artefact/survival.js";
 import { sentinelName, sentinelPrefix } from "../../../src/mobile/artefact/sentinel.js";
 import { deviceSh } from "../../../src/mobile/artefact/sh.js";
 import { CaseRun } from "./support.js";
@@ -58,6 +60,7 @@ describe(`${caseId} big files: a huge page count and compressed OOXML`, () => {
       seconds: string,
       path: string,
       before: string | undefined,
+      pids: readonly number[],
     ) => Promise<void>,
   ): Promise<void> {
     const name = sentinelName(prefix, file);
@@ -71,12 +74,13 @@ describe(`${caseId} big files: a huge page count and compressed OOXML`, () => {
       const before = await deviceSha256(path);
       const started = Date.now();
       await openThroughPicker(browser, c.app, c.common, name, LIMITS);
+      const first = await pidOf(deviceSh, c.app.appPackage);
       const outcome = await c.waitOutcome(title, limitMs);
       const seconds = ((Date.now() - started) / 1000).toFixed(1);
       c.log(
         `${caseId} ${file}: ${String(bytes.length)} bytes, ${outcome.kind === "died" ? "the app process died" : describeOutcome(outcome)} after ${seconds} s`,
       );
-      await run(outcome, seconds, path, before);
+      await run(outcome, seconds, path, before, first === undefined ? [] : [first]);
     } catch (error) {
       await c.evidence(file.replace(/\.[^.]+$/, "")).catch(() => undefined);
       throw error;
@@ -131,21 +135,25 @@ describe(`${caseId} big files: a huge page count and compressed OOXML`, () => {
     );
   });
 
-  it(`${caseId} docx-bomb-64MiB known bug ${BUG}: process alive and no out-of-memory kill`, async () => {
+  it(`${caseId} docx-bomb-64MiB known bug ${BUG}: process alive and no out-of-memory kill (expected to fail while the bug exists)`, async () => {
     await open(
       "bomb64k.docx",
       () => buildDocxBomb(64 * 1024 * 1024),
       25_000,
-      async (outcome, seconds) => {
+      async (outcome, seconds, _path, _before, pids) => {
         await expectDefect(
           BUG,
           BUG_EVIDENCE,
           async () => {
-            if (outcome.kind === "died") {
-              await c.saveLogcat("docx-bomb-64MiB-death");
-              throw new Error(`the app process died while opening the 64 MiB inflation (${seconds} s)`);
-            }
-            await c.assertHealthy("docx-bomb-64MiB");
+            const log = await c.saveLogcat("docx-bomb-64MiB-known-bug");
+            const reason = survivalFailure({
+              outcomeDied: outcome.kind === "died",
+              alive: (await pidOf(deviceSh, c.app.appPackage)) !== undefined,
+              log,
+              appPackage: c.app.appPackage,
+              pids,
+            });
+            if (reason !== undefined) throw new Error(`${reason} (${seconds} s)`);
           },
           c.log,
         );
