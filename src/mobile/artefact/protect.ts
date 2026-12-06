@@ -6,10 +6,10 @@ import { parseNodes, type UiNode } from "./nodes.js";
 import { rawTags } from "./tools-tabs.js";
 
 /**
- * Pure helpers for the TEMPORARY LEAK-001 protect and print probe (lane 3 discovery, round 4, the d4 spec). The probe types a
- * per-run password that must never reach a log, a note, a dump or an uploaded file. Every text the probe writes goes through
+ * Pure helpers for P3-AF-LEAK-001 (tests/lane-artefact/lane3/leak.spec.ts and protect-support.ts). The case types a per-run
+ * password that must never reach a log, a note, a dump or an uploaded file. Every text the case writes goes through
  * `scrubSecret` first, and the password is typed with keycodes, so no Appium request and no adb command line carries its
- * characters (the probe spec explains the residual risks). Pure functions over a page source or bytes; no device here.
+ * characters (the leak spec explains the residual risks). Pure functions over a page source or bytes; no device here.
  */
 
 /** The probe password: 9 random bytes as 18 lowercase hex characters (printable ASCII, inside the app's 6 to 128 range). */
@@ -207,6 +207,36 @@ export const PROMPT_SUBMIT_LABEL = "OK";
  */
 export function promptSubmit(xml: string, belowY: number): LabelPick {
   return labelledClickable(xml, PROMPT_SUBMIT_LABEL, { minTop: belowY });
+}
+
+/** A file the print left in the app cache: `out-<nanotime>.<ext>`. Only these names are listed, recorded or removed. */
+export const OUT_NAME = /^out-\d+\.[a-z]+$/;
+
+/** The cache facts of one out-* file: its name, size and what pdfFacts reads from its bytes. */
+export interface CopyFacts extends PdfFacts {
+  readonly name: string;
+  readonly size: number;
+}
+
+/**
+ * The copies that open without the password: a PDF (`%PDF` present) with no `/Encrypt`. The sentinel is recorded in each
+ * copy's facts and reported with it, but it is not needed to count a copy: a file without `/Encrypt` opens without a password.
+ */
+export function leakedCopies(copies: readonly CopyFacts[]): CopyFacts[] {
+  return copies.filter((copy) => copy.pdfMagic && !copy.encryptKey);
+}
+
+/** One line for a copy: name, size, literal /Encrypt and sentinel. Names and sizes only, never bytes. */
+export function describeCopy(copy: CopyFacts): string {
+  return `${copy.name} (${String(copy.size)} bytes, literal /Encrypt ${copy.encryptKey ? "found" : "not found"}, sentinel ${copy.sentinel ? "found" : "not found"})`;
+}
+
+/** The sole file names a cache removal may take: out-* names only, plain characters, never a path. */
+export function removableOutNames(names: readonly string[]): string[] {
+  for (const name of names) {
+    if (!OUT_NAME.test(name)) throw new Error("protect: refusing to remove a cache file that is not an out-* name");
+  }
+  return [...names];
 }
 
 /** The app's busy text while a protected copy is written (strings.xml, msg_busy_setting_password). */

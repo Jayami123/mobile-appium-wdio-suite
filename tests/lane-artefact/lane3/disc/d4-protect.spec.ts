@@ -27,7 +27,7 @@ import {
   promptSubmit,
   saveSafe,
   scrubbedNote,
-} from "../../../../src/mobile/artefact/protect-probe.js";
+} from "../../../../src/mobile/artefact/protect.js";
 import { CleanupError, sentinelName, sentinelPrefix } from "../../../../src/mobile/artefact/sentinel.js";
 import { deviceSh } from "../../../../src/mobile/artefact/sh.js";
 import { VIEWER_PAGE_COUNT } from "../../../../src/mobile/artefact/screens.js";

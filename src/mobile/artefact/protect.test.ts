@@ -8,17 +8,22 @@ import { parseNodes } from "./nodes.js";
 import {
   BUSY_SETTING_PASSWORD,
   busyShown,
+  type CopyFacts,
   countSecret,
+  describeCopy,
   editFieldsByTop,
   labelledClickable,
+  leakedCopies,
   newProbePassword,
+  OUT_NAME,
   ownedByPrefix,
   pdfFacts,
   promptSubmit,
+  removableOutNames,
   saveSafe,
   scrubbedNote,
   scrubSecret,
-} from "./protect-probe.js";
+} from "./protect.js";
 
 /** One start tag as UiAutomator2 writes it (the attributes the helpers read). */
 function node(
@@ -60,7 +65,7 @@ const encryption = hierarchy(
   node(TEXT, { text: "Set password", bounds: "[177,590][272,609]" }),
 );
 
-void describe("protect probe: the password and the scrubbing", () => {
+void describe("protect: the password and the scrubbing", () => {
   void it("generates 18 lowercase hex characters from 9 random bytes", () => {
     assert.match(newProbePassword(), /^[0-9a-f]{18}$/);
     assert.equal(
@@ -140,7 +145,7 @@ void describe("protect probe: the password and the scrubbing", () => {
   });
 });
 
-void describe("protect probe: names owned by the run prefix", () => {
+void describe("protect: names owned by the run prefix", () => {
   const prefix = "p3af-47693093698-leak-disc-";
 
   void it("keeps plain names under the prefix, including the app's underscore suffix", () => {
@@ -169,7 +174,7 @@ void describe("protect probe: names owned by the run prefix", () => {
   });
 });
 
-void describe("protect probe: picks on the Encryption screen", () => {
+void describe("protect: picks on the Encryption screen", () => {
   void it("finds the Set password tab above the fields and reads its selected flag", () => {
     const tab = labelledClickable(encryption, "Set password", { maxTop: 371 });
     assert.deepEqual(tab, {
@@ -235,7 +240,7 @@ void describe("protect probe: picks on the Encryption screen", () => {
   });
 });
 
-void describe("protect probe: the protected prompt's submit (the OK button)", () => {
+void describe("protect: the protected prompt's submit (the OK button)", () => {
   /** The round-5 prompt at the password step, as protected-prompt-source.xml gives it (bounds and labels as recorded). */
   const prompt = hierarchy(
     node(VIEW, { clickable: true, bounds: "[0,0][320,640]" }),
@@ -283,5 +288,48 @@ void describe("protect probe: the protected prompt's submit (the OK button)", ()
 
   void it("ignores an OK text above the field", () => {
     assert.deepEqual(promptSubmit(prompt, 500), { kind: "none" });
+  });
+});
+
+void describe("protect: the cache copies of the print", () => {
+  const copy = (name: string, encryptKey: boolean, pdfMagic = true, sentinel = true): CopyFacts => ({
+    name,
+    size: 714,
+    head8: "%PDF-1.5",
+    encryptKey,
+    pdfMagic,
+    sentinel,
+  });
+
+  void it("counts a PDF without /Encrypt as a leaked copy, whether or not the sentinel is found", () => {
+    const leaked = leakedCopies([copy("out-1.pdf", false), copy("out-2.pdf", false, true, false)]);
+    assert.deepEqual(
+      leaked.map((c) => c.name),
+      ["out-1.pdf", "out-2.pdf"],
+    );
+  });
+
+  void it("does not count an encrypted copy, nor a file that is not a PDF", () => {
+    assert.deepEqual(leakedCopies([copy("out-3.pdf", true), copy("out-4.pdf", false, false, false)]), []);
+  });
+
+  void it("describes a copy by name, size, /Encrypt and sentinel only", () => {
+    assert.equal(
+      describeCopy(copy("out-5.pdf", false)),
+      "out-5.pdf (714 bytes, literal /Encrypt not found, sentinel found)",
+    );
+  });
+
+  void it("matches only out-* names with an extension", () => {
+    assert.equal(OUT_NAME.test("out-100213860858.pdf"), true);
+    assert.equal(OUT_NAME.test("out-1.pdf.tmp/x"), false);
+    assert.equal(OUT_NAME.test("p3af-1-leak-001-plain.pdf"), false);
+    assert.equal(OUT_NAME.test("out-abc.pdf"), false);
+  });
+
+  void it("removes only out-* names and refuses anything else, before any removal", () => {
+    assert.deepEqual(removableOutNames(["out-7.pdf"]), ["out-7.pdf"]);
+    assert.throws(() => removableOutNames(["out-7.pdf", "../files.db"]), /refusing to remove/);
+    assert.throws(() => removableOutNames(["cache.db"]), /refusing to remove/);
   });
 });
