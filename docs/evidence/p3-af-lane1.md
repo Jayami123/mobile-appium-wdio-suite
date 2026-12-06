@@ -6,11 +6,12 @@ excerpts here are what stays. No secret appears in this file.
 
 ## Runs
 
-| Run         | Head      | Kind                          | Result                                                                                                                                               | Label                                                        | Note                                                                                                                                                                |
-| ----------- | --------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 47577404859 | `43a0c55` | discovery (uncounted, 1 of 1) | check, p3-af-smoke, p3-ot-smoke, p3-bw-spike, p3-foundation-spike green; discovery d1, d2, d4, d5 green, d3 red                                      | TEST BUG (discovery code, d3)                                | Five discovery suites on five runners. d3 failed at its last line: `pidof` exits non-zero when the app is gone and `adb` reports that as a failure. Findings below. |
-| 47578704451 | `fc1401c` | counted attempt 1             | file group: 6 of 7 suites green (pdf, docx, xlsx, pptx pickers 5 of 5 each; routes-a, routes-b 12 of 12 each); `af-l1-file-big` 1 passing, 2 failing | see below                                                    | Job times 2m45s to 3m48s; spec times 1m01s to 1m38s; the other jobs of the run (check, smoke, ot, bw) green.                                                        |
-| 47579279909 | `698f4c2` | counted attempt 2             | file group: 6 of 7 suites green again (same 44 picker and route cases); `af-l1-file-big`: pages passed, 16 MiB red, 64 MiB red                       | 16 MiB: TEST BUG (limit); 64 MiB: PRODUCT BUG (proposed, S1) | Job times 2m19s to 3m18s. The events buffer gave the cause of the 64 MiB death.                                                                                     |
+| Run         | Head      | Kind                                                              | Result                                                                                                                                                                     | Label                                                        | Note                                                                                                                                                                |
+| ----------- | --------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 47577404859 | `43a0c55` | discovery (uncounted, 1 of 1)                                     | check, p3-af-smoke, p3-ot-smoke, p3-bw-spike, p3-foundation-spike green; discovery d1, d2, d4, d5 green, d3 red                                                            | TEST BUG (discovery code, d3)                                | Five discovery suites on five runners. d3 failed at its last line: `pidof` exits non-zero when the app is gone and `adb` reports that as a failure. Findings below. |
+| 47578704451 | `fc1401c` | counted attempt 1                                                 | file group: 6 of 7 suites green (pdf, docx, xlsx, pptx pickers 5 of 5 each; routes-a, routes-b 12 of 12 each); `af-l1-file-big` 1 passing, 2 failing                       | see below                                                    | Job times 2m45s to 3m48s; spec times 1m01s to 1m38s; the other jobs of the run (check, smoke, ot, bw) green.                                                        |
+| 47579279909 | `698f4c2` | counted attempt 2                                                 | file group: 6 of 7 suites green again (same 44 picker and route cases); `af-l1-file-big`: pages passed, 16 MiB red, 64 MiB red                                             | 16 MiB: TEST BUG (limit); 64 MiB: PRODUCT BUG (proposed, S1) | Job times 2m19s to 3m18s. The events buffer gave the cause of the 64 MiB death.                                                                                     |
+| 47612285793 | `9f512ab` | second discovery (uncounted, owner ruling) + known-bug run 1 of 3 | all 14 jobs green; `af-l1-file-big` 4 passing (the known-bug test passed as an expected failure: the app died at 8.2 s, lmkd `killinfo` for pid 3265 in the events buffer) | none                                                         | The push also ran the file group; its results are recorded, not counted against the lane. Discovery e1, e2, e3 in the plan note.                                    |
 
 ## Budget
 
@@ -119,6 +120,21 @@ Artifacts `p3-af-l1-af-l1-<suite>-47578704451`. `adb root` ok on attempt 1 in ev
 | Job: timeout 48 minus step caps 37   | 11 min, at least 10                                                                   |
 | Suite wait limits (sum), worst case  | pickers 150 + 5 x 106 = 680; routes 150 + 12 x 35 = 570; big 539; all at or below 720 |
 | Measured suite time against 420 s    | 61 to 98 s of spec time                                                               |
+
+## Known-bug runs (P3-AF-BUG-001 as an expected failure; closeout needs three)
+
+| #   | Run         | Head      | Result                                                                                              |
+| --- | ----------- | --------- | --------------------------------------------------------------------------------------------------- |
+| 1   | 47612285793 | `9f512ab` | guard test passed; known-bug test passed as an expected failure (died 8.2 s; guard run died 13.1 s) |
+| 2   | to come     |           |                                                                                                     |
+| 3   | to come     |           |                                                                                                     |
+
+Any run in which the test does not reproduce stops the work and is escalated.
+
+## 16 MiB open time (bound of `docx-bomb-16MiB`)
+
+Case clock (starts before the picker route): viewer at 27.9 s (47612285793); not yet at 28.4 s (47579279909); up in the capture taken about 2 s after 28.9 s
+(47578704451). After the picker returned: 25.9, 24.8, 24.0 s (three opens, 47612285793 e3a). Worst measured about 31 s; bound 55 s, margin 24 s.
 
 ## Source reading (tag v3.0.0-beta.11, read-only clone, 6 Dec 2026)
 
