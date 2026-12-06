@@ -19,7 +19,11 @@ export function snapshotRegion(pageSource: string, screenWidth: number, screenHe
   return { left: l / screenWidth, top: t / screenHeight, right: r / screenWidth, bottom: b / screenHeight };
 }
 
-export const BLANK_MAX = 0.01;
+/**
+ * Measured in run 47641127745 (artifact p3-bw-l2-screen): the blank thumbnail had a non-background share of 0.0093 (the card's
+ * rounded corners), the same card with capture allowed 0.3001. The limit sits between them, with room on both sides.
+ */
+export const BLANK_MAX = 0.03;
 export const CONTENT_MIN = 0.05;
 
 export interface Thumbnail {

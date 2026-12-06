@@ -17,7 +17,8 @@ void describe("recents", () => {
     assert.equal(snapshotRegion(SOURCE, 0, 640), undefined);
   });
   void it("classifies fail safe", () => {
-    assert.equal(isBlank({ nonBackground: 0.001 }), true);
+    assert.equal(isBlank({ nonBackground: 0.0093 }), true);
+    assert.equal(isBlank({ nonBackground: 0.3001 }), false);
     assert.equal(isBlank({ nonBackground: 0.2 }), false);
     assert.equal(isBlank({ nonBackground: Number.NaN }), false);
     assert.equal(hasContent({ nonBackground: 0.2 }), true);
