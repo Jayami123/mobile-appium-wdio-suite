@@ -97,6 +97,11 @@ Counted runs used: 3 of 5. Extra docs pushes: 0 of 2.
 
 ## Re-run record for run 47622089882 (closeout note)
 
-- Re-run 1: green.
+- Attempts 2, 3, 4, 5 and 7: green (5 of 5, confirmed by the owner). Attempt 6 is the void below; attempt 1 was the original run.
+- Void attempt (below) is job 146007178173, attempt 6 (the earlier "re-run 2" label was a numbering error, one event).
 - Re-run 2: **void, infrastructure fault** (ruling S3, option a). Job `p3-ot-l2-ui`, job id 146007178173. In all 7 cases the app stayed on the setup screen before any case logic ran: the page source after "Connect anyway" shows the address `http://10.0.2.2:18082`, the home-network warning and "No connection. The first start needs the network; this screen tries again when it's back." The sign-in screen never appeared in 60 s per case. In the green attempt the sign-in screen appeared 145 ms after the click. The other 11 jobs of the same run were green, including 5 other OpenTodo jobs on the same proxy path. No label; no code change.
 - Count: 1 green, 1 void, 4 more green needed. If the same no-connection setup screen appears in another re-run, one push adds a bounded emulator-side probe of `10.0.2.2:18082` with a labelled error and a proxy-entry dump, with no label until a run proves the cause.
+
+## Final state (owner re-runs complete)
+
+Run 47622089882 on head d96b0e1: 5 of 5 whole-run re-runs green (attempts 2, 3, 4, 5, 7), attempt 6 void (infrastructure, owner ruling a). Option (b) was not triggered. Expected failure P3-OT-BUG-2 is shown in 5 CI runs: 47615556303, 47616476964, 47617296948, 47618080559, 47622089882. P3-OT-BUG-1 is withdrawn (P3-OT-OBS-1).
