@@ -21,7 +21,7 @@ Branch feat/2026-12-06-p3-bw-lane1, PR #16 (draft). PR 0 (CLAUDE.md, v0.6.17 and
 
 | 47618099111 | 11c798a | extra 1 (docs push) | p3-bw-smoke, l1-lock, l1-server green; p3-bw-l1-rate red | see "Extra run 1" |
 
-Budget used: discovery 2 of 2, counted 5 of 5, void 0, extra 1 (47618099111) plus 1 more extra, owner-approved (the window fix; run id in the S4a report and written here at S4b).
+Budget used: discovery 2 of 2, counted 5 of 5, void 0, extra 1 (47618099111) plus 1 more extra, owner-approved (the window fix, run 47620378483, head 9687579).
 
 ## Checks
 
@@ -206,3 +206,18 @@ The owner approved one more extra run (a budget exception) for the window fix, w
 - Stop-loss: LOCK-001 and the first LOCK-003 test were red in four counted runs with four different test-code causes; kept on probation (above).
 - The footer on PRs #14 and #16 came back after each edit; the owner strips it.
 - Four hook messages asked me to switch the commit identity to Claude/noreply and amend or rebase; declined, as the prompt says. These commits show as Unverified on GitHub.
+
+## Owner re-runs (run 47620378483, head 9687579)
+
+The window-fix run (extra, owner-approved) is run 47620378483, attempt 1: p3-bw-smoke, p3-bw-l1-lock, p3-bw-l1-server and p3-bw-l1-rate all green, with LOCK-003 and SESS-002 green on the exact-window code. The owner then re-ran it five times (attempts 2 to 6, read through the API): **5 of 5 green for every Bitwarden job, void none**.
+
+| Attempt      | smoke | l1-lock | l1-server | l1-rate |
+| ------------ | ----- | ------- | --------- | ------- |
+| 1 (original) | 164 s | 530 s   | 299 s     | 254 s   |
+| 2            | 187 s | 500 s   | 253 s     | 240 s   |
+| 3            | 185 s | 528 s   | 243 s     | 224 s   |
+| 4            | 185 s | 519 s   | 246 s     | 233 s   |
+| 5            | 182 s | 496 s   | 237 s     | 231 s   |
+| 6            | 181 s | 495 s   | 274 s     | 229 s   |
+
+Job times (the longest is the lock job, 530 s of a 57 minute timeout). LOCK-001 and LOCK-003 passed in all five re-runs, so the probation is over without a PARTIAL. Green: run 47620378483, 5 of 5 owner re-runs on 9687579.
