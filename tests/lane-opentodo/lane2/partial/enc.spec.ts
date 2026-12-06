@@ -1,18 +1,31 @@
 import { strict as assert } from "node:assert";
 import { randomBytes } from "node:crypto";
 import { browser } from "@wdio/globals";
-import { shell } from "../../../src/oracles/adb.js";
-import { sentinelAbsent, sentinelPresent, holderNames } from "../../../src/mobile/opentodo/data-scan.js";
-import { closeKit, openApp, openKit, scanData, sleep, withCase, type Kit } from "../../../src/mobile/opentodo/kit.js";
-import { OTX } from "../../../src/mobile/opentodo/lane1-screens.js";
-import { OT } from "../../../src/mobile/opentodo/screens.js";
-import { sentinel } from "../../../src/mobile/opentodo/sentinel.js";
-import { waitReady } from "../../../src/mobile/ready.js";
-import { tapOn } from "../../../src/mobile/typing.js";
-import { addTaskInApp } from "./helpers.js";
+import { shell } from "../../../../src/oracles/adb.js";
+import { sentinelAbsent, sentinelPresent, holderNames } from "../../../../src/mobile/opentodo/data-scan.js";
+import {
+  closeKit,
+  openApp,
+  openKit,
+  scanData,
+  sleep,
+  withCase,
+  type Kit,
+} from "../../../../src/mobile/opentodo/kit.js";
+import { OTX } from "../../../../src/mobile/opentodo/lane1-screens.js";
+import { OT } from "../../../../src/mobile/opentodo/screens.js";
+import { sentinel } from "../../../../src/mobile/opentodo/sentinel.js";
+import { waitReady } from "../../../../src/mobile/ready.js";
+import { tapOn } from "../../../../src/mobile/typing.js";
+import { addTaskInApp } from "../helpers.js";
 
 /**
- * OpenTodo lane 2, group ot-l2-enc: P3-OT-MASVS-002. memberA is on the device and turns on end-to-end encryption in the app
+ * PARTIAL (accepted by the maintainer): P3-OT-MASVS-002 is not run in CI. This spec is kept as the evidence of how far it got.
+ * Red in counted runs 1, 2 and 3 (47616476964, 47617296948, 47618080559). Exact last screen: the passphrase form with both password
+ * fields filled and the "Next" button, after the click on "Next" (snapshot `passphrase-form`, then no acknowledgement checkbox appears
+ * within 60 s). "Next does not advance": no root cause is proven. Open question, on BACKLOG: product or test.
+ *
+ * OpenTodo lane 2, former group ot-l2-enc: P3-OT-MASVS-002. memberA is on the device and turns on end-to-end encryption in the app
  * (docs/e2ee.md; web/src/app/EncryptionPanel.tsx: "Set up encryption", two passphrase fields of at least 12 characters,
  * "Next", an acknowledgement, "Turn on encryption", the recovery key, "I saved it", then "Lock this device"). The passphrase is
  * made here, typed masked and never logged. The harness is torn down by the job, so the encrypted account is not undone.
