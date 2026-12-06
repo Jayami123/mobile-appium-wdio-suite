@@ -1,0 +1,81 @@
+import { nodeName, parseNodes, type UiNode } from "./nodes.js";
+import { parseBounds } from "./probe-nodes.js";
+
+/**
+ * Picks one node by its exact accessible name when the name exists more than once on the same screen (lane 3 discovery,
+ * P3-AF-LEAK-001). The viewer and the home screen both keep a "More options" button, and the home copy stays in the tree
+ * under the viewer, so "the first match" is the wrong one. Pure functions over a page source; the caller taps the result,
+ * and any answer other than exactly one node is recorded and not tapped.
+ */
+
+/** A band of screen y (bounds top): `minTop` inclusive, `maxTop` exclusive. Either side may be open. */
+export interface TopBand {
+  readonly minTop?: number;
+  readonly maxTop?: number;
+}
+
+export interface PickOptions {
+  /** Only nodes flagged clickable count. */
+  readonly clickableOnly?: boolean;
+  /** Only nodes whose bounds top lies in this band count. */
+  readonly band?: TopBand;
+}
+
+export interface Box {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+export type NamePick =
+  | { readonly kind: "one"; readonly node: UiNode; readonly box: Box }
+  | { readonly kind: "none" }
+  | { readonly kind: "ambiguous"; readonly count: number };
+
+/** "[l,t][r,b]" to a Box, or undefined for any other string. */
+export function boxOf(bounds: string): Box | undefined {
+  const parsed = parseBounds(bounds);
+  return parsed === undefined
+    ? undefined
+    : { left: parsed.left, top: parsed.top, right: parsed.right, bottom: parsed.bottom };
+}
+
+function inBand(top: number, band: TopBand | undefined): boolean {
+  if (band === undefined) return true;
+  if (band.minTop !== undefined && top < band.minTop) return false;
+  if (band.maxTop !== undefined && top >= band.maxTop) return false;
+  return true;
+}
+
+/**
+ * The single node whose exact accessible name is `name` (description first, else text, as nodeName reads it), after the
+ * clickable and band filters. Zero or several matches are answers too: the caller must not tap a guess.
+ */
+export function pickNamedNode(xml: string, name: string, options: PickOptions = {}): NamePick {
+  const matches: { node: UiNode; box: Box }[] = [];
+  for (const node of parseNodes(xml)) {
+    if (nodeName(node) !== name) continue;
+    if (options.clickableOnly === true && !node.clickable) continue;
+    const box = boxOf(node.bounds);
+    if (box === undefined || !inBand(box.top, options.band)) continue;
+    matches.push({ node, box });
+  }
+  if (matches.length === 0) return { kind: "none" };
+  if (matches.length > 1) return { kind: "ambiguous", count: matches.length };
+  const only = matches[0];
+  if (only === undefined) return { kind: "none" };
+  return { kind: "one", node: only.node, box: only.box };
+}
+
+/** The centre of a box, rounded to whole pixels: where a tap on the node lands. */
+export function centreOfBox(box: Box): { x: number; y: number } {
+  return { x: Math.round((box.left + box.right) / 2), y: Math.round((box.top + box.bottom) / 2) };
+}
+
+/** One line for the notes: what was picked, or why nothing was. */
+export function describePick(pick: NamePick): string {
+  if (pick.kind === "none") return "no match";
+  if (pick.kind === "ambiguous") return `${String(pick.count)} matches, not tapped`;
+  return `one match at [${String(pick.box.left)},${String(pick.box.top)}][${String(pick.box.right)},${String(pick.box.bottom)}], clickable ${String(pick.node.clickable)}`;
+}

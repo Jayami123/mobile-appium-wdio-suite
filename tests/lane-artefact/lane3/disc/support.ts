@@ -1,6 +1,8 @@
 // TEMPORARY discovery, removed before the PR is marked ready.
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { browser } from "@wdio/globals";
+import { type Box, centreOfBox } from "../../../../src/mobile/artefact/name-pick.js";
 import { screenshot } from "../../../../src/oracles/adb.js";
 
 /**
@@ -53,3 +55,15 @@ export async function captureShot(
 }
 
 export const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Taps the centre of a node the caller has already picked by name and bounds (name-pick.ts). The gesture is anchored to
+ * the node's bounds, not to an element form, so it is logged as a DEVIATION on every use.
+ */
+export async function tapBox(box: Box, label: string, note: (line: string) => void): Promise<void> {
+  const at = centreOfBox(box);
+  note(
+    `${label}: DEVIATION: tap at the centre of the picked node's bounds ${String(at.x)},${String(at.y)}, not an element`,
+  );
+  await browser.execute("mobile: clickGesture", { x: at.x, y: at.y });
+}

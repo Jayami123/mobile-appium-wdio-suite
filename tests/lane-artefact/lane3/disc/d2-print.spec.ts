@@ -9,9 +9,9 @@ import { deviceSh } from "../../../../src/mobile/artefact/sh.js";
 import { VIEWER_PAGE_COUNT } from "../../../../src/mobile/artefact/screens.js";
 import { viewerMarkerShown } from "../../../../src/mobile/artefact/viewer.js";
 import { shell } from "../../../../src/oracles/adb.js";
-import { tapByName } from "../../lane1/edit-support.js";
+import { describePick, pickNamedNode } from "../../../../src/mobile/artefact/name-pick.js";
 import { CaseRun } from "../../lane1/support.js";
-import { noter, pause, probeDir, saveShot, saveText } from "./support.js";
+import { noter, pause, probeDir, saveShot, saveText, tapBox } from "./support.js";
 
 /**
  * TEMPORARY discovery (P3-AF-LEAK-001, phase A). A plain PDF is opened through the picker; the adb-root cache listing is
@@ -19,9 +19,15 @@ import { noter, pause, probeDir, saveShot, saveText } from "./support.js";
  * (the text is proven by the lane 1 viewer menus); the print screen is dumped and NOT driven; then the app is force-stopped
  * and the cache is listed again. `out-*` files are recorded by name, size and magic bytes, and never deleted. The Tools
  * screen is dumped to locate Set password, which is recorded and not driven.
+ *
+ * A name that exists on both the home screen and the viewer ("More options") is picked by bounds, never by "the first
+ * match": the viewer's button is the clickable one whose top is above the header band's bottom (56), the home copy is
+ * the one at or below it. Any other count than one is recorded and not tapped (name-pick.ts).
  */
 
 const caseId = "P3-AF-LEAK-DISC";
+/** The header band's bottom edge in screen pixels (the viewer's overflow button is at y 8 to 56). */
+const HEADER_BOTTOM = 56;
 
 describe(`${caseId} discovery: print cache and tools (records only)`, () => {
   const c = new CaseRun();
@@ -65,20 +71,27 @@ describe(`${caseId} discovery: print cache and tools (records only)`, () => {
         saveText(dir, "viewer-source.xml", viewer);
         await saveShot(dir, "viewer.png", note);
         if (!viewerMarkerShown(viewer, shown, VIEWER_PAGE_COUNT)) note("d2: viewer marker not matched (recorded only)");
-        if (!visibleNames(viewer).includes("More options")) {
-          note("d2: stopped, More options is not on the viewer; no Print tap");
+        const viewerMore = pickNamedNode(viewer, "More options", {
+          clickableOnly: true,
+          band: { maxTop: HEADER_BOTTOM },
+        });
+        note(`d2: viewer More options (clickable, top above ${String(HEADER_BOTTOM)}): ${describePick(viewerMore)}`);
+        if (viewerMore.kind !== "one") {
+          note("d2: stopped, the viewer's More options is not a single match; no tap by guess");
         } else {
-          await tapByName("More options", 6_000);
+          await tapBox(viewerMore.box, "d2 viewer More options", note);
           await pause(1500);
           const menu = await browser.getPageSource();
           saveText(dir, "menu-source.xml", menu);
           await saveShot(dir, "menu.png", note);
           const entries = visibleNames(menu);
           note(`d2: overflow menu names: ${JSON.stringify(entries)}`);
-          if (!entries.includes("Print")) {
-            note("d2: stopped, Print is not in the overflow menu dump; no tap by guess");
+          const printPick = pickNamedNode(menu, "Print");
+          note(`d2: Print in the menu dump (exact text): ${describePick(printPick)}`);
+          if (printPick.kind !== "one") {
+            note("d2: stopped, Print is not a single match in the overflow menu dump; no tap by guess");
           } else {
-            await tapByName("Print", 6_000);
+            await tapBox(printPick.box, "d2 Print", note);
             note("d2: tapped Print by its exact text from the menu dump");
             await pause(4_000);
             const printed = await browser.getPageSource();
@@ -113,13 +126,23 @@ describe(`${caseId} discovery: print cache and tools (records only)`, () => {
 
       // Tools and home: the overflow menu entry Tools is proven by the lane 2 evidence; Set password is only looked for.
       await c.resetToHome(10_000, 10_000);
-      await tapByName("More options", 6_000);
+      const homeXml = await browser.getPageSource();
+      note(`d2: viewer marker on the home screen: ${String(viewerMarkerShown(homeXml, shown, VIEWER_PAGE_COUNT))}`);
+      const homeMore = pickNamedNode(homeXml, "More options", { clickableOnly: true, band: { minTop: HEADER_BOTTOM } });
+      note(`d2: home More options (clickable, top from ${String(HEADER_BOTTOM)}): ${describePick(homeMore)}`);
+      if (homeMore.kind !== "one") {
+        note("d2: stopped, the home More options is not a single match; no tap by guess");
+      } else {
+        await tapBox(homeMore.box, "d2 home More options", note);
+      }
       await pause(1_500);
       const homeMenu = await browser.getPageSource();
       saveText(dir, "home-menu-source.xml", homeMenu);
       note(`d2: home menu names: ${JSON.stringify(visibleNames(homeMenu))}`);
-      if (visibleNames(homeMenu).includes("Tools")) {
-        await tapByName("Tools", 6_000);
+      const toolsPick = pickNamedNode(homeMenu, "Tools");
+      note(`d2: Tools in the home menu dump: ${describePick(toolsPick)}`);
+      if (toolsPick.kind === "one") {
+        await tapBox(toolsPick.box, "d2 Tools", note);
         await pause(1_500);
         const tools = await browser.getPageSource();
         saveText(dir, "tools-source.xml", tools);
