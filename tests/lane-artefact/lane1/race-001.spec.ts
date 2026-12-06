@@ -3,8 +3,9 @@ import { browser } from "@wdio/globals";
 import { checkPdf } from "../../../src/fixtures/artefact-pdf-check.js";
 import { buildDocx } from "../../../src/fixtures/artefact-ooxml.js";
 import { DOWNLOAD_DIR, placeBytes, pullBytes } from "../../../src/mobile/artefact/files.js";
+import { exportCountFailure, exportedPdfRows, savedAsName } from "../../../src/mobile/artefact/exports.js";
+import { expectDefect } from "../../../src/mobile/artefact/known-bug.js";
 import { diffSnapshots, snapshot } from "../../../src/mobile/artefact/mediastore.js";
-import { exportedPdfRows, savedAsName } from "../../../src/mobile/artefact/exports.js";
 import { openThroughPicker, type PickerLimits } from "../../../src/mobile/artefact/open.js";
 import { listQaOwned, sentinelName, sentinelPrefix } from "../../../src/mobile/artefact/sentinel.js";
 import { deviceSh } from "../../../src/mobile/artefact/sh.js";
@@ -15,17 +16,27 @@ import { CaseRun } from "./support.js";
 /**
  * P3-AF-RACE-001: double-tap Save or Export. "Save or Export" is the control discovery found (run 47612285793, e1a): on a DOCX in
  * the viewer, `Export as PDF` writes `<title>.pdf` to Downloads at once and shows `Saved as <name> in Downloads (7.8 KB)` with an
- * `Open` action. (`Save as` opens a format sheet instead; its rows were not exercised.) Oracle (plan): exactly one output file, and
- * it is valid. Counted from the MediaStore diff and from Downloads, and the file is pulled to the host and checked as a PDF.
- * Two variants, both recorded: two element `click()` calls issued back to back with no wait, and one W3C double tap anchored to
- * the element (`mobile: doubleClickGesture`, a deviation: no element-API double tap).
+ * `Open` action. (`Save as` opens a format sheet instead; its rows were not exercised.) Plan oracle: exactly one output file, and
+ * it is valid. Two variants, both recorded: two element `click()` calls issued back to back with no wait, and one W3C double tap
+ * anchored to the element (`mobile: doubleClickGesture`, a deviation: no element-API double tap).
  *
- * Wait limits (seconds): placing 10, picker route 34, the control 8, the confirmation 15, count stable 10 = 77, reset 30 = 107.
+ * Run 47613760281 saw TWO files in both variants (`<title>.pdf` and `<title> (1).pdf`): docs/findings/P3-AF-BUG-002-double-export-two-files.md.
+ * So each variant is split. The guard test holds the setup and every other assertion (the app confirms the export, every file it
+ * wrote is a valid PDF, no crash or ANR) and must pass. The known-bug test holds only the labelled assertion, "exactly one exported
+ * file", inside `expectDefect`, so it passes while two files are made and fails with `DefectGone` when there is one.
+ *
+ * Wait limits per test (seconds): placing 10, picker route 34, the control 8, the confirmation 15, count stable 10 = 77, reset 30
+ * = 107. Per suite: boot 150 + 4 x 107 = 578.
  */
 const LIMITS: PickerLimits = { create: 6_000, openFile: 6_000, picker: 8_000, recent: 6_000, back: 8_000 };
 const caseId = "P3-AF-RACE-001";
+const BUG = "P3-AF-BUG-002";
+const BUG_EVIDENCE = "run 47613760281 (two variants, two files each: <title>.pdf and <title> (1).pdf)";
 
-describe(`${caseId} double-tap Export as PDF makes one valid file`, () => {
+type Variant = "two back-to-back clicks" | "one double tap gesture";
+const VARIANTS: readonly Variant[] = ["two back-to-back clicks", "one double tap gesture"];
+
+describe(`${caseId} double-tap Export as PDF`, () => {
   const c = new CaseRun();
   const prefix = sentinelPrefix(c.runId, caseId);
 
@@ -41,66 +52,92 @@ describe(`${caseId} double-tap Export as PDF makes one valid file`, () => {
     await c.leakCheck();
   });
 
-  for (const variant of ["two back-to-back clicks", "one double tap gesture"] as const) {
-    it(`${caseId} ${variant}: exactly one exported PDF, valid`, async () => {
-      const name = sentinelName(prefix, `${variant === "two back-to-back clicks" ? "clicks" : "double"}.docx`);
-      try {
-        await c.clearLogs();
-        await placeBytes(name, buildDocx(["ARTEFACT LANE ONE"]), deviceSh, 10_000);
-        await openThroughPicker(browser, c.app, c.common, name, LIMITS);
-        // The label is a text or a content description depending on the build of the screen: find it by name, either way.
-        const selector = await waitForName("Export as PDF", 8_000);
-        const before = await snapshot(deviceSh);
-        const control = (await browser.$$(selector))[0];
-        assert.notEqual(control, undefined, "Export as PDF vanished before the tap");
-        if (control === undefined) return;
-        if (variant === "two back-to-back clicks") {
-          await control.click();
-          await control.click();
-        } else {
-          c.log("deviation: W3C double tap anchored to the Export as PDF element (no element-API double tap)");
-          await browser.execute("mobile: doubleClickGesture", { elementId: control.elementId });
-        }
-        const saved = await waitReady(
-          browser,
-          async () => (await namesNow()).map(savedAsName).find((n) => n !== undefined) ?? false,
-          { what: "the Saved as confirmation", timeoutMs: 15_000 },
-        );
-        c.log(`${caseId} ${variant}: the app says it saved ${saved}`);
-        // The count must stop changing: unchanged for 3 s (a second export would land within that).
-        let last = -1;
-        let since = Date.now();
-        await waitReady(
-          browser,
-          async () => {
-            const rows = exportedPdfRows(diffSnapshots(before, await snapshot(deviceSh)).added, prefix);
-            if (rows.length !== last) {
-              last = rows.length;
-              since = Date.now();
-            }
-            return last >= 1 && Date.now() - since >= 3_000 ? true : false;
-          },
-          { what: "the exported-file count to settle", timeoutMs: 10_000 },
-        );
-        const rows = exportedPdfRows(diffSnapshots(before, await snapshot(deviceSh)).added, prefix);
-        const files = (await listQaOwned(deviceSh, DOWNLOAD_DIR, prefix)).filter((f) => /\.pdf$/i.test(f));
-        c.log(
-          `${caseId} ${variant}: MediaStore rows [${rows.map((r) => r.name).join(" | ")}], Downloads files [${files.join(" | ")}]`,
-        );
-        assert.equal(rows.length, 1, `expected one exported PDF row, saw ${String(rows.length)}`);
-        assert.equal(files.length, 1, `expected one exported PDF file in Downloads, saw ${String(files.length)}`);
-        const file = files[0];
-        assert.notEqual(file, undefined);
-        if (file === undefined) return;
-        const verdict = checkPdf(await pullBytes(`${DOWNLOAD_DIR}/${file}`));
-        assert.equal(verdict.valid, true, `the exported file is not a valid PDF: ${verdict.reason}`);
-        await c.assertHealthy("race-001");
-      } catch (error) {
-        await c.evidence(`race-001-${variant.replace(/\W+/g, "-")}`).catch(() => undefined);
-        throw error;
-      } finally {
-        await c.cleanup(caseId, prefix);
+  /** Places a DOCX, opens it, double-taps `Export as PDF`, waits for the count to settle, and hands the result to `judge`. */
+  async function exportTwice(
+    variant: Variant,
+    tag: string,
+    judge: (result: { rows: string[]; files: string[] }) => Promise<void>,
+  ): Promise<void> {
+    const name = sentinelName(prefix, `${tag}.docx`);
+    try {
+      await c.clearLogs();
+      await placeBytes(name, buildDocx(["ARTEFACT LANE ONE"]), deviceSh, 10_000);
+      await openThroughPicker(browser, c.app, c.common, name, LIMITS);
+      // The label is a text or a content description depending on the screen: find it by name, either way.
+      const selector = await waitForName("Export as PDF", 8_000);
+      const before = await snapshot(deviceSh);
+      const control = (await browser.$$(selector))[0];
+      if (control === undefined) throw new Error("Export as PDF vanished before the tap");
+      if (variant === "two back-to-back clicks") {
+        await control.click();
+        await control.click();
+      } else {
+        c.log("deviation: W3C double tap anchored to the Export as PDF element (no element-API double tap)");
+        await browser.execute("mobile: doubleClickGesture", { elementId: control.elementId });
       }
+      const saved = await waitReady(
+        browser,
+        async () => (await namesNow()).map(savedAsName).find((n) => n !== undefined) ?? false,
+        {
+          what: "the Saved as confirmation",
+          timeoutMs: 15_000,
+        },
+      );
+      c.log(`${caseId} ${variant}: the app says it saved ${saved}`);
+      // The count must stop changing: unchanged for 3 s (a second export would land within that).
+      let last = -1;
+      let since = Date.now();
+      await waitReady(
+        browser,
+        async () => {
+          const rows = exportedPdfRows(diffSnapshots(before, await snapshot(deviceSh)).added, prefix);
+          if (rows.length !== last) {
+            last = rows.length;
+            since = Date.now();
+          }
+          return last >= 1 && Date.now() - since >= 3_000 ? true : false;
+        },
+        { what: "the exported-file count to settle", timeoutMs: 10_000 },
+      );
+      const rows = exportedPdfRows(diffSnapshots(before, await snapshot(deviceSh)).added, prefix).map((r) => r.name);
+      const files = (await listQaOwned(deviceSh, DOWNLOAD_DIR, prefix)).filter((f) => /\.pdf$/i.test(f));
+      c.log(`${caseId} ${variant}: MediaStore rows [${rows.join(" | ")}], Downloads files [${files.join(" | ")}]`);
+      await judge({ rows, files });
+    } catch (error) {
+      await c.evidence(`race-001-${tag}`).catch(() => undefined);
+      throw error;
+    } finally {
+      await c.cleanup(caseId, prefix);
+    }
+  }
+
+  for (const variant of VARIANTS) {
+    const tag = variant === "two back-to-back clicks" ? "clicks" : "double";
+
+    it(`${caseId} ${variant} guard: the app exports, every file it wrote is a valid PDF, no crash`, async () => {
+      await exportTwice(variant, `${tag}-guard`, async ({ files }) => {
+        assert.ok(files.length >= 1, "no exported PDF in Downloads");
+        for (const file of files) {
+          const bytes = await pullBytes(`${DOWNLOAD_DIR}/${file}`);
+          const verdict = checkPdf(bytes);
+          assert.equal(verdict.valid, true, `${file} is not a valid PDF: ${verdict.reason}`);
+        }
+        await c.assertHealthy(`race-001-${tag}-guard`);
+      });
+    });
+
+    it(`${caseId} ${variant} known bug ${BUG}: exactly one exported file (expected to fail while the bug exists)`, async () => {
+      await exportTwice(variant, `${tag}-bug`, async ({ rows, files }) => {
+        await expectDefect(
+          BUG,
+          BUG_EVIDENCE,
+          () => {
+            const reason = exportCountFailure(rows, files);
+            return reason === undefined ? Promise.resolve() : Promise.reject(new Error(reason));
+          },
+          c.log,
+        );
+      });
     });
   }
 });
