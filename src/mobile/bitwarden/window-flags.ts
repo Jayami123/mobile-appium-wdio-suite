@@ -1,3 +1,5 @@
+import { adb } from "../../oracles/adb.js";
+
 /**
  * FLAG_SECURE per app window, read from `dumpsys window windows`: each "Window #n Window{... <package>/<activity>}" block, and
  * the `fl=` attribute line inside it (spike G3 saw SECURE there). Fail safe: a block with no readable `fl=` is not secure.
@@ -24,4 +26,9 @@ export function appWindows(dumpsys: string, pkg: string): WindowFlags[] {
 /** The app's top window secure state: true only when every app window found is secure and at least one was found. */
 export function allSecure(windows: readonly WindowFlags[]): boolean {
   return windows.length > 0 && windows.every((w) => w.secure);
+}
+
+/** The app's windows right now, through `dumpsys window windows`. */
+export async function readAppWindows(pkg: string): Promise<WindowFlags[]> {
+  return appWindows((await adb(["shell", "dumpsys", "window", "windows"], 30_000)).toString("utf8"), pkg);
 }

@@ -97,6 +97,21 @@ export const BW = {
   alertTitle: byId("AlertTitleText"),
   alertContent: byId("AlertContentText"),
   alertOkay: byId("AcceptAlertButton"),
+  /**
+   * Lane 2, from discovery run 47639882473 (artifact p3-bw-l2-disc-b): the Generator tab, the item view's reveal and copy
+   * controls (the item view of run 47613435246 shows `LoginViewPasswordButton` "Show" and `LoginCopyPasswordButton`), the
+   * screen-capture switch and the clipboard chooser on Other (033), and the chooser's rows (`AlertRadioButtonOption`, the
+   * name in `AlertRadioButtonOptionName`, like the Session timeout dialog, 025).
+   */
+  generatorTab: byId("GeneratorTab"),
+  showPassword: byId("LoginViewPasswordButton"),
+  copyPassword: byId("LoginCopyPasswordButton"),
+  allowScreenCapture: byId("AllowScreenCaptureSwitch"),
+  clearClipboardChooser: byId("ClearClipboardChooser"),
+  clipboardTenSeconds:
+    '//android.view.View[@resource-id="AlertRadioButtonOption"][.//android.widget.TextView[@text="10 seconds"]]',
+  clipboardNever:
+    '//android.view.View[@resource-id="AlertRadioButtonOption"][.//android.widget.TextView[@text="Never"]]',
 } as const;
 
 /** Overlays that can open over the expected screen. None has been seen yet; the table holds the system dialog only. */
