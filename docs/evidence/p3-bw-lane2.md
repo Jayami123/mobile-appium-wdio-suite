@@ -9,7 +9,9 @@ Branch feat/2026-12-06-p3-bw-lane2. The app is FLAG_SECURE: the page source, `du
 
 | 47641127745 | c684c12 | counted 1 of 5 | masvs: MASVS-001 and 002 green, 003 red; screen: 3 red; net: red | see "Counted run 1" |
 
-Budget used: discovery 1 of 1, counted 1 of 5, void 0, extra 0.
+| 47642221506 | e94c5dc | counted 2 of 5 | p3-bw-l2-masvs, p3-bw-l2-screen, p3-bw-l2-net all green (7 cases) | see "Counted run 2" |
+
+Budget used: discovery 1 of 1, counted 2 of 5, void 0, extra 0.
 
 ## Discovery (run 47639882473; artifacts p3-bw-l2-disc-a and p3-bw-l2-disc-b)
 
@@ -42,3 +44,40 @@ Green: P3-BW-MASVS-001 (exported set equals the source allowlist plus the three 
 | P3-BW-MASVS-005 | The 10 second choice and Copy worked (the chooser then read "10 seconds. Clear clipboard"); the second `chooseClear` hit the same remembered-page problem.                                                                                                                                                                                                                                                                                                                                                                                                  |
 | P3-BW-A11Y-001  | Landing 6 nodes, unlock 5, vault list with one item 9, all 0 violations. The item view audit ran before the screen had opened (0 nodes); the spec now waits for "View login".                                                                                                                                                                                                                                                                                                                                                                               |
 | P3-BW-NET-001   | Recorded behaviour: with airplane mode on, saving an edit is refused with the alert "Internet connection required: Please connect to the internet before continuing." The test then went Back to the item view, which has no tab bar; `leaveToTabs` closes screens until the tab bar is shown. The edit is refused, so the pinned outcome is: the server keeps the original name, one cipher.                                                                                                                                                               |
+
+## Counted run 2 (47642221506, head e94c5dc): all seven cases green
+
+Main (OpenTodo lane 2, b4c1705) was merged by hand first: the only conflict was the end of `pr.yml`, where both sides appended jobs; main's file was taken whole and the three lane 2 jobs were appended again (the diff against main removes no line), `npm run check` 344 tests green, actionlint clean.
+
+| Case            | Job             | Result                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| --------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P3-BW-MASVS-001 | p3-bw-l2-masvs  | green: allowBackup false, `fullBackupContent` and `dataExtractionRules` present; the built APK exports the 10 source components plus the 3 guarded androidx entries and nothing else; no ALLOW_BACKUP in the package flags; six hostile intents (forged `bitwarden://sso-callback`, `otpauth://totp`, `bitwarden://duo-callback`, empty extras, a 40,000 character extra, an unknown action) left the app locked, with no item name in the page source, no crash and no token request |
+| P3-BW-MASVS-002 | p3-bw-l2-masvs  | green: 0 plaintext hits locked (item name, username, password, master password, "eyJ", "Bearer "); control found the seed email and the package name; unlocked 0 (recorded)                                                                                                                                                                                                                                                                                                           |
+| P3-BW-MASVS-003 | p3-bw-l2-masvs  | green: logcat 4,020 lines with 0 master password, 0 item password, 0 token shapes; the Appium log shows the master password 6 times for this case (3 per typing, 2 typings), all in the known typed lines; log out was not exercised (the account menu path was tried and recorded, no dump of a "Log out" entry exists)                                                                                                                                                              |
+| P3-BW-MASVS-004 | p3-bw-l2-screen | green: SECURE on the unlock screen, vault list, item view with the password revealed and the generator; absent with "Allow screen capture" on and back after turning it off; recents thumbnail blank (non-background share 0.0093) and with capture allowed 0.3000. This records the Bitwarden part of P3-X-SEC-003; whether it closes it is the owner's call                                                                                                                         |
+| P3-BW-MASVS-005 | p3-bw-l2-screen | green: the clipboard held the copied password right after Copy and was empty 11.8 s later with "10 seconds"; with "Never" it still held it after 20 s. The sensitive flag is not readable on this image (`dumpsys clipboard` prints nothing): recorded, not asserted                                                                                                                                                                                                                  |
+| P3-BW-NET-001   | p3-bw-l2-net    | green: offline (the host ping fails) the app unlocks and lists the item with no request in the Vaultwarden log; Save offline is refused with "Internet connection required: Please connect to the internet before continuing."; after reconnect the server holds one cipher with the original name                                                                                                                                                                                    |
+| P3-BW-A11Y-001  | p3-bw-l2-screen | green, no allowlist entry: landing 6 interactive nodes, unlock 5, vault list with one item 9, item view 10; 0 names missing and 0 targets under 48 dp (density 160, so 1 px = 1 dp)                                                                                                                                                                                                                                                                                                   |
+
+No P3-BW-BUG finding, no PARTIAL case.
+
+## Margins (rule 11)
+
+| Job             | Emulator step (cap 1320 s) | Job time (timeout 57 min) | Step caps                              | wdio time (cap 840 s) |
+| --------------- | -------------------------- | ------------------------- | -------------------------------------- | --------------------- |
+| p3-bw-l2-masvs  | 280 s                      | 331 s                     | 1+1+3+1+5+5+22+3+1+2+2 = 46, margin 11 | 187 s (3 tests)       |
+| p3-bw-l2-screen | 304 s                      | 350 s                     | 46, margin 11                          | 225 s (3 tests)       |
+| p3-bw-l2-net    | 172 s                      | 231 s                     | 46, margin 11                          | 85 s                  |
+
+The worst emulator step is 304 s of 1320 s. No timeout or cap was raised. Time passages: 3 s after each hostile intent, 1.5 s and 2 s around the recents overview, 20 s for the "Never" control (longer than the 10 s job plus the measured 11.8 s), 3 s for the radios, 8 s for the sync; each has a comment with its reason.
+
+## Decisions as applied
+
+D10 clipboard read through `mobile: getClipboard` (worked); D11 airplane through `cmd connectivity airplane-mode`, offline proven by a ping to 10.0.2.2 (worked); D12 two discovery jobs, removed in their own commit (7a952be); job groups as planned, from the timings above. The allowlist for the exported set is the source manifest (10 entries with line numbers) plus 3 guarded androidx entries read from the built manifest (lines 448, 474, 501 of the discovery artifact), each pinned with its permission.
+
+## Found, not fixed
+
+- The offline edit is refused with a clear message, so there is no queued-write behaviour to test.
+- The sensitive-clip flag on the clipboard cannot be read here (no `dumpsys clipboard` output); an API-34 route that reads the clip description is a possible follow-up.
+- Log out was not exercised in MASVS-003 (no known path in a dump).
+- `bmgr` reports the backup manager disabled on this image, so the manifest flags are the backup oracle.
