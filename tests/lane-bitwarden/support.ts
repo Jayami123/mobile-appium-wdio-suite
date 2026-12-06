@@ -57,7 +57,7 @@ export function makeEnv(): Env {
 export async function logSince(sinceIso: string): Promise<string> {
   const name = await DOCKER.containerName();
   if (name === undefined) throw new Error("SERVER-SIDE: no harness Vaultwarden container found");
-  // docker's --since is not exact to the millisecond: keep only the lines at or after the start (run 47618099111).
+  // docker's --since is not exact to the millisecond: keep only the lines strictly after the start (run 47618099111).
   return linesSince(await DOCKER.logsSince(name, sinceIso), sinceIso);
 }
 

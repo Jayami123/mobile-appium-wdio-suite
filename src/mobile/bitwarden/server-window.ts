@@ -46,7 +46,7 @@ export function loginIps(log: string): string[] {
 }
 
 /**
- * The lines of a `docker logs --timestamps` window that are at or after `sinceIso`, by their own leading timestamp. `docker logs
+ * The lines of a `docker logs --timestamps` window that are strictly after `sinceIso` (to the millisecond), by their own leading timestamp. `docker logs
  * --since` is not exact to the millisecond, so a window can start with the last lines of the call before it (run 47618099111:
  * the runner's last 429 was counted as the app's). Lines without a parsable timestamp are dropped (cautious: they are not counted).
  */
@@ -57,7 +57,7 @@ export function linesSince(log: string, sinceIso: string): string {
     .split(/\r?\n/)
     .filter((line) => {
       const at = Date.parse(line.slice(0, 23));
-      return !Number.isNaN(at) && at >= since;
+      return !Number.isNaN(at) && at > since;
     })
     .join("\n");
 }
