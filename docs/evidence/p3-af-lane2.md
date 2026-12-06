@@ -104,3 +104,9 @@ the STATE-001 crash (1 of 5 runs), the `Save as` HTML naming. New: the library r
 It comes within about a second of the page tap for `Add text`, when the text box appears and the soft keyboard is requested. How the test reports it depends on the timing: crash before the field is found, "one edit field after the page tap: not ready within 6 s" (47644622243);
 crash after typing, "the text box does not hold the typed text before the rotation" (47644013449, 47615716393). Crash times: 06:04:34 (pid 2545), 11:55:25 (pid 2527), 11:40:55 (pid 2539). Unlabelled, not under `expectDefect()`: a flaky suspected product bug, rate unmeasured.
 The other cases that use the same page tap (SMOKE-002, STATE-002, MASVS-002, NET-001) were green in those runs; whether they ever crash is not checked. Open ruling: measure the rate with a discovery job, or file it.
+
+## RACE-002 timing failures on the docs-only head (run 47658894454)
+
+Head `7015154` (docs only after the green `cecfbc2`): `af-l2-race` failed twice with different sequences, both timing in the test, not the product. Attempt 1: the Recents sequence found no `Files` card within 8 s, the screen was the launcher home (`com.android.launcher3`), no crash, the three other sequences green.
+Attempt 2: the Close sequence failed with "Quick Preview is still in the stack after Close": the logcat shows the CLOSE transition at 14:22:09.79 and the preview's window removed 70 ms later, the caller on screen, no crash; the test checked the stack once, while the preview was still listed as finishing. The stack was not saved at the time, so the listed state is inferred, not seen.
+The job had passed 6 of 6 executions before: 2 failures in about 8 executions. Fix (owner approved): wait up to 8 s for the preview to leave the stack (still a failure if it stays), wait for the launcher to be resumed before the Recents key, save the stack when a sequence fails. Owner re-runs of the fixed head are still to be recorded.
