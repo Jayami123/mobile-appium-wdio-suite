@@ -11,7 +11,9 @@ Branch feat/2026-12-06-p3-bw-lane2. The app is FLAG_SECURE: the page source, `du
 
 | 47642221506 | e94c5dc | counted 2 of 5 | p3-bw-l2-masvs, p3-bw-l2-screen, p3-bw-l2-net all green (7 cases) | see "Counted run 2" |
 
-Budget used: discovery 1 of 1, counted 2 of 5, void 0, extra 0.
+| 47644013449 | 2f92d29 | extra 1 (docs push) and the owner re-runs | all 7 Bitwarden jobs green in all 11 attempts | see "Owner re-runs" |
+
+Budget used: discovery 1 of 1, counted 2 of 5, void 0, extra 1.
 
 ## Discovery (run 47639882473; artifacts p3-bw-l2-disc-a and p3-bw-l2-disc-b)
 
@@ -81,3 +83,13 @@ D10 clipboard read through `mobile: getClipboard` (worked); D11 airplane through
 - The sensitive-clip flag on the clipboard cannot be read here (no `dumpsys clipboard` output); an API-34 route that reads the clip description is a possible follow-up.
 - Log out was not exercised in MASVS-003 (no known path in a dump).
 - `bmgr` reports the backup manager disabled on this image, so the manifest flags are the backup oracle.
+
+## Owner re-runs (run 47644013449, head 2f92d29)
+
+The docs push on 2f92d29 (extra 1) ran green for every Bitwarden job. The owner then re-ran it; the API shows 11 attempts (the original and 10 re-runs, read through `actions/runs/<id>/attempts/<n>/jobs`). **In every attempt all seven Bitwarden jobs were green** (p3-bw-smoke, p3-bw-l1-lock, p3-bw-l1-server, p3-bw-l1-rate, p3-bw-l2-masvs, p3-bw-l2-screen, p3-bw-l2-net): 5 of 5 is met with room to spare, void none for Bitwarden.
+
+Attempts 3 to 11 also show one red job outside this lane, `p3-af-l1-edit (af-l1-state)`, the Artefact STATE case already in the backlog as an intermittent crash (it was green in attempts 1 and 2). It is not a Bitwarden job and this PR changes no Artefact file. Because `gh run rerun` re-runs every job, that red made the run conclusion "failure"; it is not counted against lane 2.
+
+Lane 2 job times over the 11 attempts: masvs 277 to 319 s, screen 314 to 350 s, net 189 to 208 s (the worst, 350 s, is far under the 57 minute job timeout; every job keeps margin 11).
+
+Green: run 47644013449, 5 of 5 owner re-runs on 2f92d29 (10 re-runs, all 7 Bitwarden jobs green each time).
