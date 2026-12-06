@@ -5,7 +5,7 @@ import { buildPdf } from "../../../src/fixtures/artefact-pdf.js";
 import { DOWNLOAD_DIR, deviceSha256, placeBytes, pullBytes } from "../../../src/mobile/artefact/files.js";
 import { classifyLogcat } from "../../../src/mobile/artefact/logcat.js";
 import { openThroughPicker, waitForeground, type PickerLimits } from "../../../src/mobile/artefact/open.js";
-import { pidOf } from "../../../src/mobile/artefact/process-death.js";
+import { isAlive } from "../../../src/mobile/artefact/process-death.js";
 import { sentinelName, sentinelPrefix } from "../../../src/mobile/artefact/sentinel.js";
 import { deviceSh } from "../../../src/mobile/artefact/sh.js";
 import { waitReady } from "../../../src/mobile/ready.js";
@@ -25,8 +25,8 @@ import { CaseRun } from "./support.js";
  * observation (`OBSERVATION:` lines), never asserted. If the editor ever comes back with the text silently gone, that is a candidate
  * finding to escalate, so the log states it in those words.
  *
- * Wait limits (seconds): placing 10, picker route 34, Edit PDF 6, Add text 6, the field 6, background 6, process gone 6, the recents card
- * 8, app back 15, usable 8 = 105, reset 14 (6 + 8) = 119.
+ * Wait limits (seconds): placing 10, picker route 34, Edit PDF 6, Add text 6, the field 6, background 6, the polled `am kill` 15, the recents card
+ * 8, app back 15, usable 8 = 114, reset 14 (6 + 8) = 128: 8 s over the 120 s guidance, by the owner-approved 15 s poll.
  */
 const LIMITS: PickerLimits = { create: 6_000, openFile: 6_000, picker: 8_000, recent: 6_000, back: 8_000 };
 const caseId = "P3-AF-STATE-002";
@@ -77,11 +77,28 @@ describe(`${caseId} unsaved edit, process death, relaunch from Recents`, () => {
         what: "the app in the background",
         timeoutMs: 6_000,
       });
-      await shell(`am kill ${c.app.appPackage}`);
-      await waitReady(browser, async () => (await pidOf(deviceSh, c.app.appPackage)) === undefined || undefined, {
-        what: "the process to be gone",
-        timeoutMs: 6_000,
-      });
+      // `am kill` only ends a process the system considers cached, and that takes a moment after Home (run 47615716393: a single `am kill` right after
+      // Home was a no-op and the process was still alive 6 s later; in discovery it ran 3 s after Home and worked). So it is a polled signal: once per
+      // second for up to 15 s, run `am kill`, then ask `pidof` (exit 1 is gone; any other exit is an error, never "gone"). Never `force-stop`: that
+      // changes the Recents semantics this case pins.
+      try {
+        await waitReady(
+          browser,
+          async () => {
+            await shell(`am kill ${c.app.appPackage}`);
+            return (await isAlive(deviceSh, c.app.appPackage)) ? false : true;
+          },
+          { what: "the process to be gone after am kill", timeoutMs: 15_000, intervalMs: 1_000 },
+        );
+      } catch (error) {
+        if (error instanceof Error && /not ready within/.test(error.message)) {
+          throw new Error(
+            "ENVIRONMENT: the app process was still alive 15 s after Home and a repeated am kill (the system never treated it as cached); the case does not fall back to force-stop",
+            { cause: error },
+          );
+        }
+        throw error;
+      }
 
       // Back from Recents.
       await shell("input keyevent 187");
@@ -125,6 +142,7 @@ describe(`${caseId} unsaved edit, process death, relaunch from Recents`, () => {
       assert.equal(crash.anr, false, `ANR in logcat: ${crash.lines.join(" | ")}`);
     } catch (error) {
       await c.evidence("state-002").catch(() => undefined);
+      await c.keepCrashEvidence(caseId, "state-002");
       throw error;
     } finally {
       await c.cleanup(caseId, prefix);
