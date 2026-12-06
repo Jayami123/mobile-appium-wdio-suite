@@ -46,4 +46,4 @@ Open items that were deferred. Each line says where it came from and what "done"
 - **Intermittent crash while typing into the Artefact `Add text` box (P3-AF-STATE-001, 1 of 4 runs).** `IllegalStateException: Underflow in restore - more restores than saves` at
   `Canvas.restore` on the main thread, in a Compose draw pass (run 47615716393, `run/events-crash-state-001.txt`). Flaky, so no `expectedDefect()`. **Done when** the owner rules it a finding and
   files it, or a repeat run shows a cause (a root cause in the app, or the emulator's swiftshader GPU path).
-- **Fix P3-AF-STATE-002's kill step** (a TEST BUG in counted run 5; the push budget was spent). **Done when** the spec waits for the process to be cached before `am kill`, and is green in two runs.
+- **P3-AF-STATE-002's kill step** was a TEST BUG in counted run 5 and is fixed in the owner-approved extra push (a polled `am kill` then `pidof`, up to 15 s). **Done when** it is green in the owner's re-runs.

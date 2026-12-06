@@ -175,7 +175,7 @@ Main had advanced (the OpenTodo lane 1 merge); the merge was purely additive (RE
 All other jobs, OpenTodo's four included, were green.
 
 - **P3-AF-SMOKE-002: green.** The field read `ARTEFACT LANE ONEp3afedited`; `Save as` wrote `...smoke-002-edit (1).docx`; valid zip with both texts; the picked file unchanged.
-- **P3-AF-KILL-001: green** (re-targeted). Killed 30 ms after the tap, kill window `inside` (5 samples); the one visible output `...kill-001-kill.pdf` was 8,031 bytes and a valid PDF; source unchanged.
+- **P3-AF-KILL-001: green** (re-targeted: kill during Export as PDF; mid-write not proven, export about 30 ms). Killed 30 ms after the tap, kill window `inside` (5 samples); the one visible output `...kill-001-kill.pdf` was 8,031 bytes and a valid PDF; source unchanged.
 - **P3-AF-KILL-002: green** (both cases). **P3-AF-RACE-001:** all four tests green (known-bug tests passed as expected failures: known-bug run 3; fairness `usable=true`). **P3-AF-FILE-002:** all four green,
   the 8 MiB control opened at 9.8 s (bound 30 s); the 64 MiB known-bug test passed as an expected failure (died at 6.5 s): known-bug run 5.
 - **P3-AF-STATE-001: red, a crash of the app, PRODUCT BUG (SUSPECTED, flaky: 1 of 4 runs).** After typing into the `Add text` box (before the rotation) the page source was the launcher: the process
@@ -187,6 +187,18 @@ All other jobs, OpenTodo's four included, were green.
   considers cached, and in discovery (run 47614760435, g3b) it ran 3 s after `Home` and the process was gone. So the process was still alive 6 s later: the kill was a no-op. Proposed fix (not applied, no push is
   left): after `Home`, poll until the process is cached (for example `dumpsys activity processes` shows it as `cch`, or `am kill` followed by a bounded wait on `pidof`, repeated each second up to 15 s as a
   polled signal and not a blind retry), then continue. Untested.
+
+## Owner ruling after stop S3: option 1, one extra push (owner-approved exception to the attempt-5 cap)
+
+- STATE-002: after Home the spec polls once per second for up to 15 s: `am kill`, then a `pidof` probe that keeps its exit status (`probeProcess` and `isAlive` in `src/mobile/artefact/process-death.ts`;
+  exit 0 with a pid is alive, exit 1 is gone, any other exit throws; unit tests for 0, 1 and other exits). `pidOf` is built on it, so the same `pidof` exit-1 bug that threw in the first discovery
+  (run 47577404859) and that the Bitwarden lane hit cannot hide a missing `pidof` (127) as "gone". Still alive after 15 s: a labelled `ENVIRONMENT:` error. Never `force-stop`.
+- STATE-001: the crash stays unlabelled, no `expectDefect`, a flaky suspected product bug. On any failure of STATE-001 or STATE-002 the specs save the WHOLE main log and the WHOLE crash and events
+  buffers (`logcat-state-00N-full.txt`, `events-crash-state-00N-full.txt`) and log `CRASH SIGNATURE PRESENT` when the `Canvas.restore` underflow is in them (`canvasRestoreUnderflow`, unit-tested).
+  A repeat is recorded (run, attempt, buffer) and reported at S4a, not retried away.
+- KILL-001 wording: "kill during Export as PDF; mid-write not proven (export about 30 ms)" (README row, this file, the plan note).
+- The `Save as` HTML result (`<title>.html.pdf` with HTML content) stays a BACKLOG candidate; no label in this PR.
+- This push carries `0b2a272` and the fix; one watch; no further push.
 
 ## 8 MiB control (replaces the 16 MiB one)
 
