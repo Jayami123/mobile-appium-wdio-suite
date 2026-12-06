@@ -1,6 +1,6 @@
 # P3-AF-BUG-001: Artefact is killed for memory when it opens a DOCX whose part inflates to 64 MiB
 
-- **Label:** PRODUCT BUG (proposed by the build session; awaits the owner's ruling at stop S1). Not reported upstream.
+- **Label:** PRODUCT BUG, accepted by the owner (6 Dec 2026) with the conditions recorded below. Not reported upstream.
 - **Case:** `P3-AF-FILE-002` (highly compressed OOXML), the labelled assertion only: "process alive, no out-of-memory kill".
 - **Version:** Artefact v3.0.0-beta.11, the official release APK pinned in `apps/pins.json`, unmodified. Android emulator API 34
   x86_64, 4 GB RAM, 2 cores.
@@ -26,17 +26,58 @@ error text for a refused file is never shown.
 All lines are from the events buffer (the Appium polling floods the main buffer, so the main log of the earlier runs had lost them):
 
 ```text
-22:55:11.756  I am_low_memory: 15          (then 14, 13, 12, 11, 10: the system trimming background processes)
-22:55:09-11   I killinfo / am_proc_died      lmkd kills about 25 cached processes of other apps, reason 3
-22:55:12.009  I killinfo: [2963,10141,0,0,3103396,3,...]   pid 2963 = the app, uid 10141, oom_score_adj 0 (the foreground app), reason 3
-22:55:12.390  I am_proc_died: [0,2963,com.chethan616.clearpdf,0,2]
-22:55:13.359  I wm_wallpaper_surface ... com.android.launcher3   (the launcher takes the screen)
+12-05 22:55:11.756   507  2234 I am_low_memory: 15
+12-05 22:55:11.787   507  1643 I am_low_memory: 14
+12-05 22:55:11.903   507  3084 I am_low_memory: 13
+12-05 22:55:11.920   507  1687 I am_low_memory: 12
+12-05 22:55:11.967   507  3084 I am_low_memory: 11
+12-05 22:55:12.006   507  3085 I am_low_memory: 10
+12-05 22:55:12.009   131   131 I killinfo: [2963,10141,0,0,3103396,3,93308,184552,2072,1292,3460,10528,3012396,2389804,1414244,2007620,160432,12324,51948,75664,15588,39800,0,0,0,516,12,32,0,535484,0,0,0,14.840000,8.570000,3.310000,0.000000,22.900000]
+12-05 22:55:12.390   507  3086 I am_proc_died: [0,2963,com.chethan616.clearpdf,0,2]
 ```
+
+These are all the lines in `run/events-crash-docx-bomb-64MiB.txt` that name pid 2963 or are `am_low_memory` (verbatim; they hold no
+credential, and the artifact passed the repository's redaction and secret scan before upload). Before them, from 22:55:09.972 to
+22:55:11.470, the same buffer has `killinfo` and `am_proc_died` pairs for about 25 cached processes of other apps (`oom_score_adj`
+999 down to 955, reason 3): lmkd had been reclaiming everything else first. After them, `wm_wallpaper_surface` shows
+`com.android.launcher3` taking the screen (22:55:13.359).
 
 `killinfo` reason 3 is lmkd's `LOW_MEM_AND_SWAP` kill (the enum order of Android 14's lmkd; not re-verified on the image). The size
 field is 3,103,396; its unit is not checked, and the emulator has 4 GB, so the kill follows memory use of the order of gigabytes
 for a 64 MiB XML part. So the process is killed by the low-memory killer while in the foreground: an out-of-memory death, which is
 what the plan's oracle for this case rules out.
+
+## CI emulator configuration (the memory budget the kill happened under)
+
+From the `p3-af-l1-file` job in `.github/workflows/pr.yml` (the same emulator step as `p3-af-smoke`): `android-emulator-runner`,
+`api-level: 34`, `arch: x86_64`, `target: default`, `ram-size: 4096M`, `cores: 2`, `-no-window -gpu swiftshader_indirect
+-no-snapshot -noaudio -no-boot-anim`. **No `heap-size` is set**, so the AVD keeps the emulator-runner default; the Java heap limit
+(`dalvik.vm.heapsize`, `heapgrowthlimit`) and the guest's `MemTotal` were **not captured** in any run so far. The `killinfo` lines carry
+a constant field of 3,012,396 that is consistent with the guest's total RAM in kB (about 2.9 GiB of the 4096M configured); that
+reading is not verified. The extra discovery run reads `/proc/meminfo` and the heap properties so this section can be closed with
+observed values.
+
+## Memory-pressure dependence
+
+The kill is lmkd's reaction to memory pressure, so the exact open time and the size at which it fails depend on the device's RAM and
+on what else is cached. On this fixed CI image it reproduced **3 of 3** (runs 47577404859, 47578704451, 47579279909), at 9 to 13 s after
+the open. The 16 MiB control on the same image did not die. It is not claimed to reproduce on a phone with more memory.
+
+## Upstream check (read-only, 6 Dec 2026)
+
+- **Caps unchanged.** `Chethan616/Artefact` default branch is at `40fd78e` (2 Dec 2026, merge of PR 225), 119 commits after the pinned
+  tag `v3.0.0-beta.11` (`2645c93`). `git diff v3.0.0-beta.11 FETCH_HEAD -- engine/crates/create/src/office/zip.rs
+engine/crates/create/src/office/xml.rs` is empty: `MAX_ENTRIES` 10,000, `MAX_ENTRY_BYTES` 64 << 20, `MAX_TOTAL_BYTES` 256 << 20 and
+  `MAX_XML_BYTES` 48 << 20 are the same. No commit since the tag touches `engine/crates/create` or `engine/vendor/wordcraft-engine`; the
+  five files changed under the Kotlin `engine/` folder (`DocumentFiles.kt`, `DocumentTypes.kt`, `LocalFiles.kt`, `RecentFiles.kt`,
+  `UserBookmarks.kt`) are file listing and bookmarks. The commit "lighter on low-memory phones" (`c9572e5`, 2 Dec 2026) changes glass
+  backdrops, `Style.kt` and the crash-report file, not document opening.
+- **No existing report.** The issue search of the repository (109 issues, 131 pull requests; the search itself answers, so the empty
+  results are real) finds no issue on memory, out-of-memory, zip bombs, large documents or DOCX inflation: queries `memory docx`, `out of
+memory`, `crash large document`, `zip bomb`, and `memory in:body,title` all return 0. The nearest is issue 210 ("[Bug]: The Crash",
+  closed, 1 Dec 2026, beta.11 on a Redmi A5): the app closes after about 10 minutes of use while working on a PDF. It is a different
+  situation (no DOCX, no hostile file) and is not claimed to be the same defect.
+- Result: nothing upstream has changed or fixed this, so the known-bug test is pushed. This finding is still **not reported upstream**.
 
 ## Controls (same runs)
 
@@ -71,3 +112,12 @@ unchanged; the known-bug test asserts "process alive, no out-of-memory kill" ins
 (`src/mobile/artefact/known-bug.ts`, built on `expectedDefect` in `src/oracles/verdicts.ts`). It passes while the process dies, and
 fails with `DefectGone` the day it does not. Plan v2: `expectedDefect()` needs evidence from two separate runs: 47578704451 and
 47579279909 (the death), with the cause in the second.
+
+## Inversion proof and the closeout condition
+
+The labelled assertion is the pure function `survivalFailure` (`src/mobile/artefact/survival.ts`): it returns a reason when the
+process died, is not alive, was named in an lmkd `killinfo` line, or the log shows a death, crash or ANR, and `undefined` otherwise. The
+unit tests in `src/mobile/artefact/survival.test.ts` run `expectDefect` around it with the real lines of run 47579279909: **it passes
+when the bug is observed, and fails with `DefectGone` when the process is alive with no lmkd kill.** The guard test is outside the wrapper.
+Closeout must list three CI runs in which this test passed as an expected failure; any run in which it does not reproduce stops the work
+and is escalated. Runs so far with the known-bug test in place: 0 of 3.
