@@ -21,12 +21,12 @@ import {
   type LabelPick,
   labelledClickable,
   newProbePassword,
-  nearestSubmit,
   ownedByPrefix,
+  PROMPT_SUBMIT_LABEL,
   pdfFacts,
+  promptSubmit,
   saveSafe,
   scrubbedNote,
-  submitCandidates,
 } from "../../../../src/mobile/artefact/protect-probe.js";
 import { CleanupError, sentinelName, sentinelPrefix } from "../../../../src/mobile/artefact/sentinel.js";
 import { deviceSh } from "../../../../src/mobile/artefact/sh.js";
@@ -223,7 +223,8 @@ describe(`${caseId} discovery: protect, unlock, print and remove (records only)`
 
     /**
      * Opens a protected file from the picker, types the password once into its one password EditText (keycodes), and taps
-     * the one submit candidate nearest below the field. The viewer's dump when the marker shows, or undefined.
+     * the "OK" submit picked from the same dump (never "Cancel"). Then polls without taps for 8 s. The viewer's dump when
+     * the marker shows, or undefined.
      */
     const unlockProtected = async (label: string, file: string): Promise<string | undefined> => {
       await c.resetToHome(10_000, 10_000);
@@ -245,25 +246,44 @@ describe(`${caseId} discovery: protect, unlock, print and remove (records only)`
       typing.started = true;
       await typeByKeys(password);
       await hideKeyboardIfShown(browser, note);
+      // The submit button is picked from this same dump (taken after typing): the clickable ancestor of the one "OK" text
+      // below the field. "Cancel" is never looked for, so it is never tapped.
       const typedPrompt = await browser.getPageSource();
       save(`${label}-prompt-typed-source.xml`, typedPrompt);
-      const candidates = submitCandidates(typedPrompt, pwField.box.bottom);
+      const submit = promptSubmit(typedPrompt, pwField.box.bottom);
       note(
-        `${label}: submit candidates (clickable below the field, by TextView label): ${JSON.stringify(candidates.map((cand) => cand.labels))}`,
+        `${label}: submit "${PROMPT_SUBMIT_LABEL}" (exact TextView, clickable parent, same dump): ${describeLabel(submit)}`,
       );
-      const submit = nearestSubmit(candidates);
-      if (submit === undefined) {
-        note(`${label}: stopped, no single nearest submit candidate; not tapped`);
+      if (submit.kind !== "one") return undefined;
+      if (!submit.enabled) {
+        note(`${label}: stopped, the submit "${PROMPT_SUBMIT_LABEL}" container is not enabled; not tapped`);
         return undefined;
       }
-      await tapBox(submit.box, `${label} submit (${submit.labels.join(" / ")})`, note);
-      await pause(3000);
-      const opened = await browser.getPageSource();
-      save(`${label}-after-submit-source.xml`, opened);
-      await shot(`${label}-after-submit.png`);
-      const marker = viewerMarkerShown(opened, shownName(file), VIEWER_PAGE_COUNT);
-      note(`${label}: viewer marker ${String(marker)} for ${shownName(file)} (page count ${VIEWER_PAGE_COUNT})`);
-      return marker ? opened : undefined;
+      await tapBox(submit.box, `${label} submit "${PROMPT_SUBMIT_LABEL}"`, note);
+
+      // Bounded poll after the tap (8 s): no taps. The viewer marker ends it early.
+      const started = Date.now();
+      let polls = 0;
+      let last = typedPrompt;
+      let marker = false;
+      while (Date.now() - started < 8_000) {
+        polls += 1;
+        last = await browser.getPageSource();
+        marker = viewerMarkerShown(last, shownName(file), VIEWER_PAGE_COUNT);
+        if (marker) break;
+        await pause(500);
+      }
+      note(
+        `${label}: poll after "${PROMPT_SUBMIT_LABEL}" (no taps, 8 s bound): viewer marker ${String(marker)} for ${shownName(file)} (page count ${VIEWER_PAGE_COUNT}) after ${String(polls)} poll(s)`,
+      );
+      save(`${label}-after-submit-source.xml`, last);
+      // A screenshot only once the typed password field is gone from the screen (judged from this dump); otherwise none.
+      if (editFieldsByTop(last).some((f) => f.password)) {
+        note(`${label}: no screenshot after typing, the password field is still on the screen`);
+      } else {
+        await shot(`${label}-after-submit.png`);
+      }
+      return marker ? last : undefined;
     };
 
     /** The cache copies made by this run's Print (or Remove): new names only, each one's facts recorded, never its bytes. */
@@ -422,7 +442,8 @@ describe(`${caseId} discovery: protect, unlock, print and remove (records only)`
       const afterStop = await cacheNames("after force-stop");
       await recordNewCacheFiles(afterStop, outsBefore);
 
-      // 7. Control: the Remove password flow on the protected copy (the viewer is reopened, the password typed again).
+      // 7. Control: the Remove password flow on the protected copy. The protected file is reopened through the picker route
+      // (the same route that opened it in step 6, which worked in round 5), the password is typed again.
       const controlOpened = await unlockProtected("control", protectedFile);
       if (controlOpened === undefined) return;
       const controlScreen0 = await openEncryption(controlOpened, "control");

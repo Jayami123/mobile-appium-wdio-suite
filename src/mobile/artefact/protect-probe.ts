@@ -116,12 +116,6 @@ function inWindow(top: number, window: TopWindow): boolean {
   return (window.minTop === undefined || top >= window.minTop) && (window.maxTop === undefined || top < window.maxTop);
 }
 
-function within(outer: Box, inner: Box): boolean {
-  return (
-    outer.left <= inner.left && outer.top <= inner.top && outer.right >= inner.right && outer.bottom >= inner.bottom
-  );
-}
-
 export type LabelPick =
   | {
       readonly kind: "one";
@@ -202,40 +196,17 @@ export function editFieldsByTop(xml: string): EditField[] {
   return out.sort((a, b) => a.box.top - b.box.top);
 }
 
-/** A clickable node below a line, with the exact texts of the TextViews it contains. */
-export interface SubmitCandidate {
-  readonly box: Box;
-  readonly labels: readonly string[];
-}
-
-/** Clickable nodes whose top is at or below `belowY` and that contain a TextView with text, nearest first. */
-export function submitCandidates(xml: string, belowY: number): SubmitCandidate[] {
-  const nodes = parseNodes(xml);
-  const texts = nodes.filter((n) => /TextView$/.test(n.cls) && n.text.trim() !== "");
-  const out: SubmitCandidate[] = [];
-  for (const node of nodes) {
-    if (!node.clickable) continue;
-    const box = boxOf(node.bounds);
-    if (box === undefined || box.top < belowY) continue;
-    const labels = texts
-      .filter((t) => {
-        const tb = boxOf(t.bounds);
-        return tb !== undefined && within(box, tb);
-      })
-      .map((t) => t.text.trim());
-    if (labels.length > 0) out.push({ box, labels });
-  }
-  return out.sort((a, b) => a.box.top - b.box.top);
-}
+/** The exact text of the protected prompt's submit TextView (round-4/5 dumps: the "OK" beside "Cancel"). */
+export const PROMPT_SUBMIT_LABEL = "OK";
 
 /**
- * The one candidate nearest below the field: the smallest top, with no second candidate at that top (a dialog's "Cancel" and
- * "Open" share a top, so neither is picked). Undefined otherwise, and the probe records the candidates and does not tap.
+ * The submit button of the protected prompt, from the same dump that was taken after typing: the clickable ancestor of the one
+ * TextView whose exact text is "OK", with its text below the password field's bottom edge. The prompt's "Cancel" is never a
+ * candidate, because only the "OK" text is looked for. Anything but one text and one enabled container is a result to record
+ * and not tap (labelledClickable's rule).
  */
-export function nearestSubmit(candidates: readonly SubmitCandidate[]): SubmitCandidate | undefined {
-  const first = candidates[0];
-  if (first === undefined) return undefined;
-  return candidates.filter((c) => c.box.top === first.box.top).length === 1 ? first : undefined;
+export function promptSubmit(xml: string, belowY: number): LabelPick {
+  return labelledClickable(xml, PROMPT_SUBMIT_LABEL, { minTop: belowY });
 }
 
 /** The app's busy text while a protected copy is written (strings.xml, msg_busy_setting_password). */

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { clickableParentOfText } from "./name-pick.js";
+import { centreOfBox, clickableParentOfText } from "./name-pick.js";
 import { parseNodes } from "./nodes.js";
 import {
   BUSY_SETTING_PASSWORD,
@@ -12,13 +12,12 @@ import {
   editFieldsByTop,
   labelledClickable,
   newProbePassword,
-  nearestSubmit,
   ownedByPrefix,
   pdfFacts,
+  promptSubmit,
   saveSafe,
   scrubbedNote,
   scrubSecret,
-  submitCandidates,
 } from "./protect-probe.js";
 
 /** One start tag as UiAutomator2 writes it (the attributes the helpers read). */
@@ -234,28 +233,55 @@ void describe("protect probe: picks on the Encryption screen", () => {
     const xml = hierarchy(node(EDIT, { password: true, bounds: "[70,371][246,419]" }).replace('text=""', 'text="abc"'));
     assert.equal(editFieldsByTop(xml)[0]?.textLength, 3);
   });
+});
 
-  void it("the submit pick is the clickable node nearest below the field with a label, and none when two share the top", () => {
-    const single = hierarchy(
-      node(EDIT, { password: true, bounds: "[70,371][246,419]" }),
-      node(VIEW, { clickable: true, bounds: "[200,500][300,540]" }),
-      node(TEXT, { text: "Open", bounds: "[230,510][270,530]" }),
-    );
-    const one = nearestSubmit(submitCandidates(single, 419));
-    assert.deepEqual(one?.labels, ["Open"]);
+void describe("protect probe: the protected prompt's submit (the OK button)", () => {
+  /** The round-5 prompt at the password step, as protected-prompt-source.xml gives it (bounds and labels as recorded). */
+  const prompt = hierarchy(
+    node(VIEW, { clickable: true, bounds: "[0,0][320,640]" }),
+    node(VIEW, { clickable: true, bounds: "[24,143][296,498]" }),
+    node(TEXT, { text: "Enter password", bounds: "[46,225][227,258]" }),
+    node(EDIT, { clickable: true, password: true, bounds: "[46,367][274,415]" }),
+    node(TEXT, { text: "Password", bounds: "[62,381][125,400]" }),
+    node(VIEW, { clickable: true, bounds: "[122,433][210,481]" }),
+    node(TEXT, { text: "Cancel", bounds: "[148,448][194,467]" }),
+    node(VIEW, { clickable: true, bounds: "[210,433][274,481]" }),
+    node(TEXT, { text: "OK", bounds: "[236,448][258,467]" }),
+  );
 
-    const dialog = hierarchy(
-      node(EDIT, { password: true, bounds: "[70,371][246,419]" }),
-      node(VIEW, { clickable: true, bounds: "[20,500][120,540]" }),
-      node(TEXT, { text: "Cancel", bounds: "[40,510][100,530]" }),
-      node(VIEW, { clickable: true, bounds: "[200,500][300,540]" }),
-      node(TEXT, { text: "Open", bounds: "[230,510][270,530]" }),
+  void it("picks the clickable ancestor of the exact OK text, never Cancel, and taps its centre", () => {
+    const pick = promptSubmit(prompt, 415);
+    assert.deepEqual(pick, {
+      kind: "one",
+      box: { left: 210, top: 433, right: 274, bottom: 481 },
+      bounds: "[210,433][274,481]",
+      selected: false,
+      enabled: true,
+    });
+    assert.deepEqual(centreOfBox(pick.box), { x: 242, y: 457 });
+  });
+
+  void it("is none when the OK text is absent (a Cancel-only prompt is not tapped)", () => {
+    const cancelOnly = hierarchy(
+      node(EDIT, { password: true, bounds: "[46,367][274,415]" }),
+      node(VIEW, { clickable: true, bounds: "[122,433][210,481]" }),
+      node(TEXT, { text: "Cancel", bounds: "[148,448][194,467]" }),
     );
-    const candidates = submitCandidates(dialog, 419);
-    assert.deepEqual(
-      candidates.map((c) => c.labels),
-      [["Cancel"], ["Open"]],
+    assert.deepEqual(promptSubmit(cancelOnly, 415), { kind: "none" });
+  });
+
+  void it("is ambiguous when two OK texts sit below the field", () => {
+    const twice = hierarchy(
+      node(EDIT, { password: true, bounds: "[46,367][274,415]" }),
+      node(VIEW, { clickable: true, bounds: "[210,433][274,481]" }),
+      node(TEXT, { text: "OK", bounds: "[236,448][258,467]" }),
+      node(VIEW, { clickable: true, bounds: "[210,490][274,538]" }),
+      node(TEXT, { text: "OK", bounds: "[236,505][258,524]" }),
     );
-    assert.equal(nearestSubmit(candidates), undefined);
+    assert.deepEqual(promptSubmit(twice, 415), { kind: "ambiguous", count: 2 });
+  });
+
+  void it("ignores an OK text above the field", () => {
+    assert.deepEqual(promptSubmit(prompt, 500), { kind: "none" });
   });
 });
