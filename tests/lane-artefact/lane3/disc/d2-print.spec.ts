@@ -3,13 +3,14 @@ import { browser } from "@wdio/globals";
 import { buildPdf } from "../../../../src/fixtures/artefact-pdf.js";
 import { placeBytes } from "../../../../src/mobile/artefact/files.js";
 import { openThroughPicker } from "../../../../src/mobile/artefact/open.js";
-import { parseNodes, visibleNames } from "../../../../src/mobile/artefact/nodes.js";
+import { nodeName, parseNodes, visibleNames } from "../../../../src/mobile/artefact/nodes.js";
 import { sentinelName, sentinelPrefix } from "../../../../src/mobile/artefact/sentinel.js";
 import { deviceSh } from "../../../../src/mobile/artefact/sh.js";
 import { VIEWER_PAGE_COUNT } from "../../../../src/mobile/artefact/screens.js";
 import { viewerMarkerShown } from "../../../../src/mobile/artefact/viewer.js";
 import { shell } from "../../../../src/oracles/adb.js";
 import { describePick, pickNamedNode } from "../../../../src/mobile/artefact/name-pick.js";
+import { categoryTabs, largestScrollable, securityNames } from "../../../../src/mobile/artefact/tools-tabs.js";
 import { CaseRun } from "../../lane1/support.js";
 import { noter, pause, probeDir, saveShot, saveText, tapBox } from "./support.js";
 
@@ -141,17 +142,83 @@ describe(`${caseId} discovery: print cache and tools (records only)`, () => {
       note(`d2: home menu names: ${JSON.stringify(visibleNames(homeMenu))}`);
       const toolsPick = pickNamedNode(homeMenu, "Tools");
       note(`d2: Tools in the home menu dump: ${describePick(toolsPick)}`);
-      if (toolsPick.kind === "one") {
+      if (toolsPick.kind !== "one") {
+        note("d2: Tools is not a single match in the home menu dump; not tapped");
+      } else {
         await tapBox(toolsPick.box, "d2 Tools", note);
         await pause(1_500);
-        const tools = await browser.getPageSource();
-        saveText(dir, "tools-source.xml", tools);
-        await saveShot(dir, "tools.png", note);
-        const names = visibleNames(tools);
-        note(`d2: tools names: ${JSON.stringify(names)}`);
-        note(`d2: a name mentions password on Tools: ${String(names.some((n) => /password/i.test(n)))} (not driven)`);
-      } else {
-        note("d2: Tools is not in the home menu dump; not tapped");
+        const seen = new Set<string>();
+        const dumpTools = async (label: string): Promise<string> => {
+          const xml = await browser.getPageSource();
+          const file = `tools-${label.replace(/[^A-Za-z0-9]+/g, "-")}`;
+          saveText(dir, `${file}-source.xml`, xml);
+          await saveShot(dir, `${file}.png`, note);
+          const names = visibleNames(xml);
+          for (const n of names) seen.add(n);
+          note(`d2: ${file} names: ${JSON.stringify(names)}`);
+          return xml;
+        };
+        const start = await dumpTools("start");
+        const tabs = categoryTabs(start, "Tools");
+        note(
+          `d2: category tabs (single-word labels on the row under Tools): ${JSON.stringify(tabs.map((t) => nodeName(t)))}`,
+        );
+        for (const tab of tabs) {
+          const label = nodeName(tab);
+          let current = await browser.getPageSource();
+          let pick = pickNamedNode(current, label);
+          // The tab row can scroll off the top after a scroll: bring it back, at most three swipes up.
+          for (let up = 1; pick.kind === "none" && up <= 3; up += 1) {
+            const box = largestScrollable(current);
+            if (box === undefined) break;
+            note(`d2: tab ${label} not on screen; DEVIATION: swipe up the scroll container, step ${String(up)}`);
+            await browser.execute("mobile: scrollGesture", {
+              left: box.left,
+              top: box.top,
+              width: box.right - box.left,
+              height: box.bottom - box.top,
+              direction: "up",
+              percent: 0.75,
+            });
+            await pause(800);
+            current = await browser.getPageSource();
+            pick = pickNamedNode(current, label);
+          }
+          note(`d2: tab ${label}: ${describePick(pick)}`);
+          if (pick.kind !== "one") continue;
+          await tapBox(pick.box, `d2 tab ${label}`, note);
+          await pause(1_500);
+          let view = await dumpTools(`tab-${label}`);
+          const box = largestScrollable(view);
+          if (box === undefined) {
+            note(`d2: tab ${label}: no scrollable container in the dump, no scroll`);
+            continue;
+          }
+          for (let step = 1; step <= 3; step += 1) {
+            const before = new Set(visibleNames(view));
+            note(
+              `d2: tab ${label}: DEVIATION: scroll the largest scrollable container [${String(box.left)},${String(box.top)}][${String(box.right)},${String(box.bottom)}] down, step ${String(step)}`,
+            );
+            await browser.execute("mobile: scrollGesture", {
+              left: box.left,
+              top: box.top,
+              width: box.right - box.left,
+              height: box.bottom - box.top,
+              direction: "down",
+              percent: 0.75,
+            });
+            await pause(1_000);
+            view = await dumpTools(`tab-${label}-scroll-${String(step)}`);
+            const fresh = visibleNames(view).filter((n) => !before.has(n));
+            note(`d2: tab ${label}: new names after scroll ${String(step)}: ${JSON.stringify(fresh)}`);
+            if (fresh.length === 0) break;
+          }
+        }
+        const every = [...seen];
+        note(`d2: every Tools name seen: ${JSON.stringify(every)}`);
+        note(
+          `d2: names matching password, protect, lock or encrypt: ${JSON.stringify(securityNames(every))} (not driven)`,
+        );
       }
     } catch (error) {
       await c.evidence("d2-print").catch(() => undefined);
