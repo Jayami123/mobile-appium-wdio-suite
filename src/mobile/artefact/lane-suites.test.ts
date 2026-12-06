@@ -17,9 +17,7 @@ void describe("artefact case suites resolve their lane from P3_LANE", () => {
     "af-l1-state",
     "af-l1-race",
     "af-l1-kill",
-    "af-l1-g1",
-    "af-l1-g2",
-    "af-l1-g3",
+    "af-l1-smoke",
   ];
 
   void it("gives no lane from argv for these suite names, and artefact from P3_LANE", () => {
