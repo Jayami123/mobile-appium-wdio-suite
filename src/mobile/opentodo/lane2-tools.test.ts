@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import { deflateSync } from "node:zlib";
 import {
+  type A11yNode,
   displaySize,
   interactive,
   nameOf,
@@ -9,6 +10,7 @@ import {
   parseBounds,
   parseNodes,
   smallTargets,
+  spacingExceptionApplies,
   unnamed,
 } from "./a11y-audit.js";
 import { boxContrast, contrastRatio, diffFraction } from "./contrast.js";
@@ -75,6 +77,26 @@ void describe("a11y audit", () => {
   });
   void it("finds nodes outside the display", () => {
     assert.equal(outsideDisplay(nodes, { width: 320, height: 640 }).length, 1);
+  });
+});
+
+void describe("WCAG 2.5.8 spacing exception", () => {
+  const node = (l: number, t: number, r: number, b: number): A11yNode => ({
+    cls: "android.widget.Button",
+    text: "x",
+    desc: "",
+    hint: "",
+    clickable: true,
+    checkable: false,
+    enabled: true,
+    bounds: { left: l, top: t, right: r, bottom: b },
+    pkg: "app.opentodo",
+  });
+  void it("applies to an isolated small target and not to one next to another target", () => {
+    const small = node(100, 400, 200, 418);
+    assert.equal(spacingExceptionApplies(small, [small, node(0, 566, 320, 632)], 160), true);
+    assert.equal(spacingExceptionApplies(small, [small, node(100, 415, 200, 475)], 160), false);
+    assert.equal(spacingExceptionApplies(small, [small, node(120, 410, 140, 420)], 160), false);
   });
 });
 

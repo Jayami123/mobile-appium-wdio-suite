@@ -117,3 +117,32 @@ export function outsideDisplay(nodes: readonly A11yNode[], size: { width: number
       (n.bounds.left < 0 || n.bounds.top < 0 || n.bounds.right > size.width || n.bounds.bottom > size.height),
   );
 }
+
+/**
+ * WCAG 2.2 SC 2.5.8 "Spacing" exception: an undersized target (under 24 dp) passes when a 24 dp circle centred on its box
+ * touches no other target and no circle of another undersized target. Reported next to the strict result, never instead of it.
+ */
+export function spacingExceptionApplies(target: A11yNode, others: readonly A11yNode[], density: number): boolean {
+  const b = target.bounds;
+  if (b === undefined) return false;
+  const px = (dp: number): number => (dp * density) / 160;
+  const r = px(12);
+  const cx = (b.left + b.right) / 2;
+  const cy = (b.top + b.bottom) / 2;
+  const undersized = (n: A11yNode): boolean =>
+    n.bounds !== undefined && (n.bounds.right - n.bounds.left < px(24) || n.bounds.bottom - n.bounds.top < px(24));
+  for (const o of others) {
+    const ob = o.bounds;
+    if (o === target || ob === undefined) continue;
+    if (undersized(o)) {
+      const ox = (ob.left + ob.right) / 2;
+      const oy = (ob.top + ob.bottom) / 2;
+      if (Math.hypot(cx - ox, cy - oy) < 2 * r) return false;
+    } else {
+      const nx = Math.max(ob.left, Math.min(cx, ob.right));
+      const ny = Math.max(ob.top, Math.min(cy, ob.bottom));
+      if (Math.hypot(cx - nx, cy - ny) < r) return false;
+    }
+  }
+  return true;
+}

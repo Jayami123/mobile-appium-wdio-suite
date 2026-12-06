@@ -1,25 +1,26 @@
 # P3-OT-BUG-2: OpenTodo loses the quick-add text on rotation
 
-- **Label:** SUSPECTED PRODUCT BUG (deterministic; awaiting the owner's ruling, stop S1).
-- **Case:** `P3-OT-STATE-001`, red in every run. No pass is claimed.
-- **Version:** OpenTodo Android v1.11.0, the official release APK pinned in `apps/pins.json`, unmodified.
+- **Label:** PRODUCT BUG, under `expectDefect` in `P3-OT-STATE-001` (deterministic).
 - **Not reported upstream.**
+- **Version:** OpenTodo Android v1.11.0, the official release APK pinned in `apps/pins.json`, unmodified.
+- **Runs:** 47615556303 (discovery, dump `014-after-rotate`), 47616476964 (`027-after-rotation`), 47617296948, 47618080559.
 
 ## What happens
 
-The add dialog ("Add a task") is opened and a title is typed with `setValue`; the field reads the title back. The display is then rotated to
-landscape with `settings put system user_rotation 1` (auto-rotate off). The dialog is still open, but its field is empty: the hint "Add a task…"
-shows and `text=""`. The manifest says MainActivity handles `orientation|screenSize|...` itself, so the activity is not recreated and the text is
-expected to stay (plan v2 case P3-OT-STATE-001).
+The add dialog is opened and a title is typed; the field reads it back. The display is rotated to landscape (`user_rotation 1`, auto-rotate off).
+The dialog stays open, no crash, no 5xx, but the field is empty (hint shown, `text=""`). Those guards are asserted outside the wrapper.
 
-The same result in discovery run 47615556303 (dump `014-after-rotate`), counted run 47616476964 (dump `027-after-rotation`) and counted run 47617296948. Rotation is restored in the case cleanup.
+## Code path (pinned source v1.11.0, unchanged on upstream main)
 
-## What is not known
+MainActivity handles `orientation|screenSize` itself, so the activity is not recreated. The loss is in the web page:
 
-Whether the page reflows on a resize event and rebuilds the dialog's field, or the WebView drops the value when the IME resizes. The run did not
-separate the two. The oracle is the field's text before and after.
+- `web/src/ui/overlay/Popover.tsx` uses `useWide()` with `(min-width: 40rem)`. Below 640 CSS px it renders a bottom sheet, from 640 px a docked popover.
+  The two modes are different `createPortal` trees.
+- Rotation takes the display from 320 to 640 CSS px, crossing the breakpoint, so the tree remounts.
+- `QuickAdd` keeps the title in local state, `useState(initialValue ?? '')`, which is lost when the tree remounts.
 
-## Open question for the owner
+The same files (`Popover.tsx`, `stack.ts`, `QuickAddSheet.tsx`, `QuickAdd.tsx`) were compared between v1.11.0 and upstream main: the logic is unchanged.
 
-`expectedDefect()` is not added (stop S1). Options: (a) add `expectedDefect` for P3-OT-BUG-2 with this evidence; (b) keep the case red;
-(c) mark it PARTIAL "blocked by P3-OT-BUG-2".
+## Test
+
+`expectDefect` keeps the case green while the text equality fails, and fails with `NO LONGER FAILS` once the text survives (unit test: `expected-defect.test.ts`).

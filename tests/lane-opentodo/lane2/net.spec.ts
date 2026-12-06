@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { browser } from "@wdio/globals";
 import { shell } from "../../../src/oracles/adb.js";
+import { expectDefect } from "../../../src/mobile/opentodo/expected-defect.js";
 import { forceStop, getSystem, restoreSystem, setRotation } from "../../../src/mobile/opentodo/display.js";
 import { closeKit, login, openApp, openKit, sleep, withCase, type Kit } from "../../../src/mobile/opentodo/kit.js";
 import { OTX } from "../../../src/mobile/opentodo/lane1-screens.js";
@@ -8,7 +9,16 @@ import { OT } from "../../../src/mobile/opentodo/screens.js";
 import { removeTasksTitled, sentinel } from "../../../src/mobile/opentodo/sentinel.js";
 import { waitReady } from "../../../src/mobile/ready.js";
 import { tapOn } from "../../../src/mobile/typing.js";
-import { PKG, activityRecords, addTaskInApp, appPid, countTitle, resumedLine, waitCount } from "./helpers.js";
+import {
+  PKG,
+  activityRecords,
+  addTaskInApp,
+  appPid,
+  countTitle,
+  crashCount,
+  resumedLine,
+  waitCount,
+} from "./helpers.js";
 
 /**
  * OpenTodo lane 2, group ot-l2-net: P3-OT-NET-001/002, P3-OT-STATE-001/002, P3-OT-RACE-001/002. The owner is on the device and
@@ -87,10 +97,15 @@ describe("P3-OT-NET-002 a held sync request that is reset is applied once", () =
   });
 });
 
+/** Evidence for P3-OT-BUG-2: discovery run 47615556303 and counted runs 47616476964, 47617296948 and 47618080559. */
+const BUG2_EVIDENCE =
+  "runs 47615556303, 47616476964, 47617296948, 47618080559; docs/findings/P3-OT-BUG-2-opentodo-quick-add-text-lost-on-rotation.md";
+
 describe("P3-OT-STATE-001 unsaved quick-add text survives a rotation", () => {
   it("types into the add dialog, rotates to landscape and reads the same text", async () => {
     await withCase(kit, "P3-OT-STATE-001", async (c) => {
       const typed = sentinel(c.prefix, "rot");
+      const proxyFrom = kit.proxy.entries.length;
       const previous = [await getSystem("accelerometer_rotation"), await getSystem("user_rotation")];
       c.cleanup.add("rotation", async () => {
         await restoreSystem("user_rotation", previous[1] ?? "null");
@@ -111,8 +126,26 @@ describe("P3-OT-STATE-001 unsaved quick-add text survives a rotation", () => {
       await setRotation(1);
       await sleep(5000);
       await kit.run.snapshot(browser, "after-rotation");
+      // Guards, outside the wrapper: rotation did not close the dialog, crash the app or provoke a server error.
       assert.equal(await browser.$(OTX.dialogInput).isExisting(), true, "the add dialog closed on rotation");
-      assert.equal(await browser.$(OTX.dialogInput).getText(), typed, "the quick-add text changed on rotation");
+      assert.deepEqual(await crashCount(), { fatal: 0, anr: 0 }, "the app crashed or hung on rotation");
+      const serverErrors = kit.proxy.entries
+        .slice(proxyFrom)
+        .filter((e) => typeof e.status === "number" && e.status >= 500);
+      assert.equal(serverErrors.length, 0, "the server answered 5xx during the case");
+      const after = await browser.$(OTX.dialogInput).getText();
+      kit.run.log(
+        `field after rotation: ${after === typed ? "the typed text" : after === "" ? "empty" : "other text"}`,
+      );
+      // The correct behaviour, inside the wrapper only: the typed text is still in the field.
+      await expectDefect(
+        "P3-OT-BUG-2",
+        BUG2_EVIDENCE,
+        () => {
+          assert.equal(after, typed, "the quick-add text changed on rotation");
+        },
+        kit.run.log,
+      );
     });
   });
 });

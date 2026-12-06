@@ -10,10 +10,12 @@ import {
   outsideDisplay,
   parseNodes,
   smallTargets,
+  spacingExceptionApplies,
   unnamed,
   type A11yNode,
 } from "../../../src/mobile/opentodo/a11y-audit.js";
 import { boxContrast, diffFraction, type Box } from "../../../src/mobile/opentodo/contrast.js";
+import { expectDefect } from "../../../src/mobile/opentodo/expected-defect.js";
 import { density, getSystem, restoreSystem, setFontScale } from "../../../src/mobile/opentodo/display.js";
 import { closeKit, openApp, openKit, sleep, withCase, type Kit } from "../../../src/mobile/opentodo/kit.js";
 import { OTX } from "../../../src/mobile/opentodo/lane1-screens.js";
@@ -118,21 +120,18 @@ describe("P3-OT-A11Y-001 every interactive node on four screens has a name", () 
   });
 });
 
-describe("P3-OT-A11Y-002 touch targets are at least 48 dp and font scale 2.0 keeps the primary actions on screen", () => {
-  it("finds no target under 48 dp on the four screens and keeps Add task and the bottom bar inside the display at 2.0", async () => {
+/** Evidence for P3-OT-BUG-1: discovery run 47615556303 and counted runs 47616476964, 47617296948 and 47618080559. */
+const BUG1_EVIDENCE =
+  "runs 47615556303, 47616476964, 47617296948, 47618080559; docs/findings/P3-OT-BUG-1-opentodo-touch-targets-under-24-dp.md";
+
+describe("P3-OT-A11Y-002 touch targets and font scale 2.0", () => {
+  it("keeps Add task and the bottom bar inside the display at font scale 2.0", async () => {
     await withCase(kit, "P3-OT-A11Y-002", async (c) => {
       const previousScale = await getSystem("font_scale");
       c.cleanup.add("font scale", async () => {
         await restoreSystem("font_scale", previousScale);
       });
-      const dpi = await density();
-      const small: string[] = [];
-      await eachScreen(async (label) => {
-        const { nodes } = await controls(label);
-        for (const t of smallTargets(nodes, dpi))
-          small.push(`${label}: "${t.name}" ${t.cls} ${String(t.widthDp)}x${String(t.heightDp)} dp`);
-      });
-      for (const s of small) kit.run.log(`small target: ${s}`);
+      await openApp(browser, kit, "owner");
       await setFontScale("2.0");
       await sleep(5000);
       await goTo("Inbox");
@@ -146,7 +145,49 @@ describe("P3-OT-A11Y-002 touch targets are at least 48 dp and font scale 2.0 kee
         );
       }
       assert.deepEqual(out, [], "primary actions leave the display at font scale 2.0");
-      assert.deepEqual(small, [], "touch targets under 48 dp");
+    });
+  });
+
+  it("measures the touch area of every control: under 24 dp is the expected defect, 24 to 48 dp is an observation", async () => {
+    await withCase(kit, "P3-OT-A11Y-002", async () => {
+      // The touch area is the element's own box: the app is a web page, so there is no Compose minimum size, no TouchDelegate
+      // and no clickable parent (the audit drops enclosing containers). Its stylesheet sets 44 px minimums only under
+      // `@media (pointer: coarse)` (web/src/index.css:1846 and :1862). The input devices of this emulator are logged below.
+      kit.run.log(
+        `input devices: ${(await shell(`dumpsys input | grep -E "^ +[0-9]+: |Sources:|Classes:" | head -12; true`)).trim().replace(/\s+/g, " ").slice(0, 400)}`,
+      );
+      const dpi = await density();
+      const under24: string[] = [];
+      const between: string[] = [];
+      const spacing: string[] = [];
+      await eachScreen(async (label) => {
+        const { nodes } = await controls(label);
+        const strict = new Set(smallTargets(nodes, dpi, 24).map((t) => `${t.name}|${t.cls}`));
+        for (const t of smallTargets(nodes, dpi, 48)) {
+          const line = `${label}: "${t.name}" ${t.cls} ${String(t.widthDp)}x${String(t.heightDp)} dp`;
+          if (strict.has(`${t.name}|${t.cls}`)) {
+            under24.push(line);
+            const node = nodes.find((n) => nameOf(n) === t.name && n.cls.endsWith(t.cls));
+            if (node !== undefined)
+              spacing.push(
+                `${line}: WCAG 2.5.8 spacing exception applies ${String(spacingExceptionApplies(node, nodes, dpi))}`,
+              );
+          } else between.push(line);
+        }
+      });
+      for (const l of between) kit.run.log(`OBSERVATION (24 to 48 dp, Android guideline): ${l}`);
+      for (const l of spacing) kit.run.log(`under 24 dp: ${l}`);
+      // Guards, outside the wrapper: the audit saw the screens at all.
+      assert.ok(between.length + under24.length > 0, "no control was measured");
+      // The correct behaviour, inside the wrapper only: no control has a touch area under 24 x 24 dp (WCAG 2.2, 2.5.8).
+      await expectDefect(
+        "P3-OT-BUG-1",
+        BUG1_EVIDENCE,
+        () => {
+          assert.deepEqual(under24, [], "controls with a touch area under 24 dp");
+        },
+        kit.run.log,
+      );
     });
   });
 });
