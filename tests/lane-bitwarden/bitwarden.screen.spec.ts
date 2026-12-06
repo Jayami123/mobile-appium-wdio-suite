@@ -46,8 +46,7 @@ async function recentsThumbnail(): Promise<{ nonBackground: number }> {
 }
 
 async function setCaptureAllowed(on: boolean): Promise<void> {
-  await flows.tap("settings tab", BW.settingsTab);
-  await flows.tap("other settings", BW.otherSettings);
+  await flows.openOtherSettings();
   await flows.tap("allow screen capture", BW.allowScreenCapture);
   if (on) {
     // Observed: "Allow screen capture: Are you sure you want to turn on screen capture?" (run 47639882473). Turning off asks nothing.
@@ -122,8 +121,7 @@ void describe("P3-BW-MASVS-005 clipboard", () => {
   };
 
   async function chooseClear(row: string): Promise<void> {
-    await flows.tap("settings tab", BW.settingsTab);
-    await flows.tap("other settings", BW.otherSettings);
+    await flows.openOtherSettings();
     await flows.tap("clear clipboard", BW.clearClipboardChooser);
     await flows.tap("clear choice", row);
     await flows.tap("vault tab", BW.vaultTab);
@@ -187,6 +185,7 @@ void describe("P3-BW-A11Y-001 names and touch targets", () => {
     await flows.waitItemListed(name);
     await check("vault list with one item");
     await flows.tap("open item", textContains(name));
+    await flows.waitItemView();
     await check("item view");
   });
 });

@@ -130,6 +130,9 @@ void describe("P3-BW-MASVS-003 secrets in logs", () => {
   });
 
   void it("keeps the master password, the item password and tokens out of logcat and the Appium log", async () => {
+    // The Appium server log is one file for the whole wdio run, so this case counts its own share: the delta over its two typings.
+    const appiumLogPath = join(process.cwd(), "artifacts", "bitwarden", "appium-server.log");
+    const typedBefore = countOccurrences(readFileSync(appiumLogPath), seed.masterPassword);
     const { name, pw } = await lockedWithItem(env, "masvs003");
     await flows.typeUnlock(seed.masterPassword);
     await flows.waitVaultList(60_000);
@@ -160,10 +163,9 @@ void describe("P3-BW-MASVS-003 secrets in logs", () => {
     assert.equal(tokenShapes, 0, "FINDING: a token-shaped value is in logcat");
 
     // The Appium server log holds the typed master password only in the known typed lines (spike G4: 3 per typing, 2 typings here).
-    const appiumLog = readFileSync(join(process.cwd(), "artifacts", "bitwarden", "appium-server.log"));
-    const typed = countOccurrences(appiumLog, seed.masterPassword);
+    const typed = countOccurrences(readFileSync(appiumLogPath), seed.masterPassword) - typedBefore;
     run.log(
-      `appium server log: the master password appears ${String(typed)} time(s) before redaction (known typed lines: at most 6)`,
+      `appium server log: this case added ${String(typed)} occurrence(s) of the master password before redaction (3 per typing, 2 typings: at most 6; run 47641127745 showed 15 over 5 typings)`,
     );
     assert.ok(typed <= 6, "FINDING: the master password appears outside the known typed lines of the Appium log");
   });

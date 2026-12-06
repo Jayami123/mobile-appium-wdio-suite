@@ -54,13 +54,17 @@ void describe("P3-BW-NET-001 offline cache, then reconnect", () => {
     await flows.type("item name", BW.itemName, edited, false);
     await flows.tap("save", BW.itemSave);
     await pause(5_000); // the app answers before the screen is read
-    run.log(`offline edit: alert=${(await flows.alertText()) ?? "none"} texts=${await flows.screenTexts()}`);
+    // Observed in run 47641127745: Save offline is refused with "Internet connection required: Please connect to the internet
+    // before continuing." Pinned below; nothing is queued.
+    const alert = (await flows.alertText()) ?? "none";
+    run.log(`offline edit: alert=${alert}`);
+    assert.match(alert, /Internet connection required/, "the offline edit alert changed or did not show");
 
     await setAirplane(false);
     await pollUntil("the host reachable again", async () => ((await hostReachable()) ? true : undefined), 40_000);
     await pause(3_000); // the radios settle before the app is asked to sync
     await flows.dismissErrorAlert();
-    await browser.back();
+    await flows.leaveToTabs();
     await flows.syncNowFromSettings();
     await pause(8_000); // the sync and any queued write reach the server
 
@@ -69,12 +73,7 @@ void describe("P3-BW-NET-001 offline cache, then reconnect", () => {
     const names = list.map((c) => c.name);
     run.log(`server after reconnect: ${String(list.length)} cipher(s), names: ${names.join(", ")}`);
     assert.equal(list.length, 1, "the server must hold exactly one cipher after the reconnect");
-    assert.ok(
-      names[0] === original || names[0] === edited,
-      "the cipher name is neither the original nor the edit (a half edit)",
-    );
-    run.log(
-      `offline edit outcome: the server kept the ${names[0] === edited ? "EDIT (queued or applied)" : "ORIGINAL (the edit was not sent)"}`,
-    );
+    assert.equal(names[0], original, "the refused offline edit must leave the original name on the server");
+    run.log(`offline edit outcome: the server kept the original; the edit name ${edited} is absent`);
   });
 });
