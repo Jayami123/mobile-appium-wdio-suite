@@ -96,6 +96,8 @@ export const config: WebdriverIO.Config = {
     "bw-l1-lock": ["./tests/lane-bitwarden/bitwarden.lock.spec.ts"],
     "bw-l1-server": ["./tests/lane-bitwarden/bitwarden.server.spec.ts"],
     "bw-l1-rate": ["./tests/lane-bitwarden/bitwarden.rate.spec.ts"],
+    "bw-l2-disc-a": ["./tests/lane-bitwarden/discovery/lane2.masvs.discovery.spec.ts"],
+    "bw-l2-disc-b": ["./tests/lane-bitwarden/discovery/lane2.screen.discovery.spec.ts"],
     af: ["./tests/lane-artefact/artefact.smoke.spec.ts"],
     "af-l1-file-pdf": ["./tests/lane-artefact/lane1/file-picker.pdf.spec.ts"],
     "af-l1-file-docx": ["./tests/lane-artefact/lane1/file-picker.docx.spec.ts"],
