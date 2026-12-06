@@ -56,7 +56,7 @@ export async function endBackgroundProcess(
     state = "dumpsys failed";
   }
   log(`am kill did not end ${app.appPackage} within 20 s (process state: ${state}); ending it with SIGKILL`);
-  const pids = (await shell(`pidof ${app.appPackage}`))
+  const pids = (await shell(`pidof ${app.appPackage} || true`))
     .trim()
     .split(/\s+/)
     .filter((p) => /^[0-9]+$/.test(p));
@@ -114,10 +114,10 @@ export async function waitBackground(
   });
 }
 
-/** Whether the app process is alive (`pidof`). Fail safe: an error counts as alive, so a kill is never assumed. */
+/** Whether the app process is alive (`pidof ... || true`: pidof exits 1 for "no such process"). Fail safe: an adb error counts as alive. */
 export async function isAlive(app: AppIdentity): Promise<boolean> {
   try {
-    return (await shell(`pidof ${app.appPackage}`)).trim() !== "";
+    return (await shell(`pidof ${app.appPackage} || true`)).trim() !== "";
   } catch {
     return true;
   }
