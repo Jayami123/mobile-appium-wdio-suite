@@ -5,7 +5,7 @@ import { sentinel } from "../../src/mobile/bitwarden/sentinel.js";
 import {
   forceStop,
   isAlive,
-  killUntilDead,
+  endBackgroundProcess,
   pressHome,
   relaunch,
   waitBackground,
@@ -51,7 +51,11 @@ void describe("P3-BW-LOCK-001 the lock survives process death", () => {
     // am kill only ends a cached (background) process, so the app goes to the background first.
     await pressHome();
     await waitBackground(browser, app);
-    assert.equal(await killUntilDead(app), true, "ENVIRONMENT: am kill did not end the background process within 20 s");
+    assert.notEqual(
+      await endBackgroundProcess(app, run.log),
+      undefined,
+      "ENVIRONMENT: the background process could not be ended",
+    );
     await relaunch(browser, app, run.log);
     await assertLockedWithout(name);
     await unlockAndSee(name);
@@ -121,7 +125,11 @@ void describe("P3-BW-LOCK-003 the wrong-unlock counter survives process death", 
     }
     await pressHome();
     await waitBackground(browser, app);
-    assert.equal(await killUntilDead(app), true, "ENVIRONMENT: am kill did not end the background process within 20 s");
+    assert.notEqual(
+      await endBackgroundProcess(app, run.log),
+      undefined,
+      "ENVIRONMENT: the background process could not be ended",
+    );
     await relaunch(browser, app, run.log);
     await flows.waitUnlockScreen(45_000);
     await wrongAttempt();

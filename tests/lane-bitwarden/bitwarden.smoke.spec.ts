@@ -99,8 +99,10 @@ void describe("P3-BW-SMOKE-001 Bitwarden: login, create an item, lock, unlock", 
     // Server side. The window goes to the artifacts and is redacted before upload.
     const window = await logSince(windowStart);
     writeFileSync(join(runDir, "vaultwarden-window.log"), window, "utf8");
-    const created = findRoute(window, { method: "POST", path: /^\/api\/ciphers$/, status: 200 });
-    assert.ok(created.length >= 1, "SERVER-SIDE: no POST /api/ciphers => 200 in the window");
+    // Observed in run 47615338205: the app creates a login with `POST /api/ciphers/create` (handler post_ciphers_create), not
+    // `POST /api/ciphers`; both are Vaultwarden routes (ciphers.rs). The route the app used is pinned.
+    const created = findRoute(window, { method: "POST", path: /^\/api\/ciphers\/create$/, status: 200 });
+    assert.equal(created.length, 1, "SERVER-SIDE: expected exactly one POST /api/ciphers/create => 200 in the window");
     const session = await env.session(seed.email, seed.masterPassword);
     const owned = await pollUntil(
       "the item on the server",
