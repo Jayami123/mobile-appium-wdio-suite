@@ -9,6 +9,7 @@ import { sentinel } from "../../../src/mobile/bitwarden/sentinel.js";
 import { base32Decode, totp, waitForFreshStepMs } from "../../../src/mobile/bitwarden/totp.js";
 import { typeValue } from "../../../src/mobile/bitwarden/typing.js";
 import { VwClient, httpsTransport, type VwSession } from "../../../src/mobile/bitwarden/vw-api.js";
+import { shell } from "../../../src/oracles/adb.js";
 import { launchFresh } from "../../../src/mobile/device.js";
 import { readAppIdentity } from "../../../src/mobile/pins.js";
 import { waitReady } from "../../../src/mobile/ready.js";
@@ -63,6 +64,23 @@ void describe("Bitwarden lane 1 discovery (temporary)", () => {
         { name, secret, log: run.log },
       );
     };
+    /** The visible TextView texts of the screen, for the log (sentinel names only, never a secret). */
+    const texts = async (): Promise<string> => {
+      const views = await browser.$$('android=new UiSelector().className("android.widget.TextView")');
+      const out: string[] = [];
+      for (const v of views.slice(0, 20)) out.push(await v.getText());
+      return out.filter((t) => t !== "").join(" | ");
+    };
+    const tapUnlock = async (): Promise<void> => {
+      for (const selector of [byId("UnlockButton"), byDesc("Unlock"), byTextContains("Unlock")]) {
+        if (await browser.$(selector).isDisplayed()) {
+          await tap("unlock", selector);
+          run.log(`unlock control: ${selector}`);
+          return;
+        }
+      }
+      throw new Error("no unlock control found");
+    };
     const serverWindow = async (label: string, since: string): Promise<void> => {
       const name = await DOCKER.containerName();
       if (name === undefined) return;
@@ -89,13 +107,19 @@ void describe("Bitwarden lane 1 discovery (temporary)", () => {
     await probe("add-item-tap", () => tap("add-item", BW.vaultAddItem));
     await probe("type-chooser-login", () => tap("type-login", byId("AlertSelectionOption")));
     // Run 47577930959: choosing Login opened the "Bitwarden Autofill Service" dialog (AcceptAlertButton "Okay" only).
+    // The autofill service is never enabled in this lane: the dialog is dismissed with Back or Okay only, and the path is recorded.
+    await probe("autofill-dialog-text", async () => {
+      const title = await browser.$(byId("AlertTitleText")).getText();
+      const body = await browser.$(byId("AlertContentText")).getText();
+      return `dialog title "${title}", text "${body}"`;
+    });
     await probe("autofill-dialog-back", async () => {
       await browser.back();
     });
     await probe("autofill-dialog-still-shown", async () => {
       const shown = await browser.$(byId("AcceptAlertButton")).isDisplayed();
       if (shown) await tap("autofill okay", byId("AcceptAlertButton"));
-      return `dialog shown after back: ${String(shown)}, package now ${await browser.getCurrentPackage()}`;
+      return `dismissed by: ${shown ? "Okay (Back did not dismiss it)" : "Back"}; package now ${await browser.getCurrentPackage()}`;
     });
     await probe("new-item-name", () =>
       type("item name", 'android=new UiSelector().className("android.widget.EditText").instance(0)', itemName, false),
@@ -134,7 +158,13 @@ void describe("Bitwarden lane 1 discovery (temporary)", () => {
 
     // 2. Item view and edit screen.
     await probe("item-open", () => tap("open item", byTextContains(itemName)));
+    await probe("item-view-texts", () => texts());
+    await probe("item-options-open", () => tap("item options", byId("HeaderBarOptionsButton")));
+    await probe("item-options-close", async () => {
+      await browser.back();
+    });
     await probe("item-edit-open", () => tap("edit", byDesc("Edit")));
+    await probe("item-edit-texts", () => texts());
     await probe("item-edit-back", async () => {
       await browser.back();
     });
@@ -164,15 +194,47 @@ void describe("Bitwarden lane 1 discovery (temporary)", () => {
     });
     await probe("account-switcher-open", () => tap("account", byId("CurrentActiveAccount")));
     await probe("lock-now", () => tap("lock", byDesc("Lock")));
+    let locked = await browser.$(byId("MasterPasswordEntry")).isDisplayed();
+    run.log(`lock found and unlock screen shown: ${String(locked)}`);
+    if (!locked) {
+      // Plan correction path (condition 4): Session timeout = Immediately, then background and return.
+      await probe("fallback-back-to-vault", async () => {
+        await browser.back();
+        await tap("settings tab", byId("SettingsTab"));
+      });
+      await probe("fallback-account-security", () => tap("account security", byId("AccountSecuritySettingsButton")));
+      await probe("fallback-timeout-chooser", () => tap("vault timeout", byId("VaultTimeoutChooser")));
+      await probe("fallback-timeout-immediately", () =>
+        tap(
+          "immediately",
+          '//android.view.View[@resource-id="AlertRadioButtonOption"][.//android.widget.TextView[@text="Immediately"]]',
+        ),
+      );
+      await probe("fallback-home-and-return", async () => {
+        await shell("input keyevent KEYCODE_HOME");
+        await new Promise((r) => setTimeout(r, 2_000)); // let the app reach the background before it returns
+        await shell(`am start -W -n ${app.appPackage}/${app.appActivity}`);
+        await waitReady(browser, async () => (await browser.getCurrentPackage()) === app.appPackage, {
+          what: "app foreground",
+          timeoutMs: 30_000,
+        });
+        locked = await browser.$(byId("MasterPasswordEntry")).isDisplayed();
+        return `unlock screen shown after background: ${String(locked)}`;
+      });
+    }
 
     // 4. Unlock screen, wrong password, then the right one.
     await probe("unlock-wrong", async () => {
-      await type("unlock wrong password", byId("MasterPasswordEntry"), sentinel(runId, "disc", "wrong"), false);
-      await tap("unlock", byId("UnlockButton"));
+      await type("unlock wrong password", byId("MasterPasswordEntry"), sentinel(runId, "disc", "wrong"), true);
+      await tapUnlock();
+    });
+    await probe("unlock-wrong-texts", async () => {
+      await new Promise((r) => setTimeout(r, 1_500)); // let the error draw before it is read
+      return texts();
     });
     await probe("unlock-right", async () => {
       await type("unlock password", byId("MasterPasswordEntry"), seed.masterPassword, true);
-      await tap("unlock", byId("UnlockButton"));
+      await tapUnlock();
       await waitReady(browser, async () => browser.$(BW.vaultTitle).isDisplayed(), {
         what: "vault after unlock",
         timeoutMs: 60_000,
@@ -249,6 +311,11 @@ void describe("Bitwarden lane 1 discovery (temporary)", () => {
       await signIn(emailC);
       await new Promise((r) => setTimeout(r, 3_000)); // let the two-step screen draw before the dump
     });
+    const codeField = 'android=new UiSelector().className("android.widget.EditText").instance(0)';
+    await probe("c-two-step-locator", async () => {
+      const count = (await browser.$$('android=new UiSelector().className("android.widget.EditText")')).length;
+      return `code field locator: ${codeField} (EditText count ${String(count)})`;
+    });
     await probe("c-two-step-wrong", async () => {
       await type(
         "two-step wrong code",
@@ -258,9 +325,14 @@ void describe("Bitwarden lane 1 discovery (temporary)", () => {
       );
       await tap("continue", byDesc("Continue"));
     });
+    await probe("c-two-step-wrong-texts", async () => {
+      await new Promise((r) => setTimeout(r, 1_500)); // let the error draw before it is read
+      return texts();
+    });
     await probe("c-two-step-right", async () => {
       const wait = waitForFreshStepMs(Date.now());
       if (wait > 0) await new Promise((r) => setTimeout(r, wait)); // RFC 6238 step passage, D7
+      await browser.$(codeField).clearValue();
       await type(
         "two-step code",
         'android=new UiSelector().className("android.widget.EditText").instance(0)',
