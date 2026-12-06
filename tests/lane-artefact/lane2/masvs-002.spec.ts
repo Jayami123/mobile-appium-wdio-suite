@@ -22,7 +22,7 @@ import { CaseRun } from "../lane1/support.js";
  * NOT CHECKED: whether a copy survives the removal of the file from Recent: discovery found no route to remove a Recent entry (the long-press target was not found), so that
  * clause is reported, not tested.
  *
- * Wait limits (seconds): placing 10, picker route 34, Edit PDF 6, Add text 6, the field 6, Done 6, the dialog 6, Discard 6, home 6 = 86, reset 20 = 106.
+ * Wait limits (seconds): placing 10, picker route 34, Edit PDF 6, Add text 6, the field 6, Done 6, the toolbar 6, the dialog 6, Discard 6, home 6 = 92, reset 20 = 112.
  */
 const LIMITS: PickerLimits = { create: 6_000, openFile: 6_000, picker: 8_000, recent: 6_000, back: 8_000 };
 const caseId = "P3-AF-MASVS-002";
@@ -82,6 +82,15 @@ describe(`${caseId} data at rest after open, edit and close`, () => {
       await field.setValue(TYPED);
       c.log(`${caseId}: while open: ${(await listing()).join(" | ")}`);
       await tapByName("Done", 6_000);
+      // Back during the Done transition is swallowed (run 47641853186: no dialog within 6 s, the viewer on screen): wait for the viewer toolbar first.
+      await waitReady(
+        browser,
+        async () => {
+          const names = await namesNow();
+          return names.includes("Comment") && !names.includes("Done") ? true : false;
+        },
+        { what: "the viewer toolbar after Done", timeoutMs: 6_000 },
+      );
       await browser.back();
       await waitReady(browser, async () => (await namesNow()).includes("Discard") || undefined, {
         what: "the read-only dialog",
