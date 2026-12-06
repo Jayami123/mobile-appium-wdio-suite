@@ -1,6 +1,5 @@
 import { permissionDialog, type InterruptHandler } from "../settle.js";
-import { tapOn, type FlowStep } from "../typing.js";
-import { typeValue } from "./typing.js";
+import { tapOn, typeInto, type FlowStep } from "../typing.js";
 import type { VaultwardenSmokeSeed } from "../../fixtures/product-seed.js";
 
 /** Compose test tags show up as bare resource ids (no package prefix), as in the Element X lane. */
@@ -119,7 +118,7 @@ export const BW_HANDLERS: readonly InterruptHandler[] = [permissionDialog];
 
 /**
  * Welcome, server address, email, master password, up to and including the log-in tap. The password goes through the lane's
- * own typing step (`mobile: type`, never read back, never logged).
+ * shared typing step (`mobile: type` for a secret, never read back, never logged).
  */
 export function signInSteps(
   browser: WebdriverIO.Browser,
@@ -136,19 +135,7 @@ export function signInSteps(
   const type = (name: string, selector: string, value: string, secret: boolean): FlowStep => ({
     name,
     run: async () => {
-      await typeValue(
-        {
-          execute: (script, args) => browser.execute(script, args),
-          isKeyboardShown: () => browser.isKeyboardShown(),
-          hideKeyboard: () => browser.hideKeyboard(),
-        },
-        {
-          focus: () => tapOn(browser, selector, { ...common, name: `focus ${name}` }),
-          text: () => browser.$(selector).getText(),
-        },
-        value,
-        { name, secret, log: common.log },
-      );
+      await typeInto(browser, selector, value, { ...common, name, secret, method: "mobile: type" });
       return secret ? "typed (not read back)" : "typed and read back";
     },
   });
