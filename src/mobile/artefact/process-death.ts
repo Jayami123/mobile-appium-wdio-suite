@@ -121,9 +121,42 @@ export async function killApp(
   return at;
 }
 
-/** The pid of the app, or undefined when it is not running. */
+/** `pidof` answered with an exit status that is neither 0 (found) nor 1 (no such process), or its output could not be read. */
+export class ProcessProbeError extends Error {
+  constructor(what: string) {
+    super(`process probe failed: ${what}`);
+    this.name = "ProcessProbeError";
+  }
+}
+
+/**
+ * Asks `pidof` and keeps its exit status in the output: adb reports a non-zero exit as a failed command, and `pidof` exits 1
+ * when there is no such process (the bug that made a first discovery probe throw once the app was gone, run 47577404859).
+ * Exit 0 with a pid is alive; exit 1 is gone; any other exit, or output that does not carry a status, throws, so a missing
+ * `pidof` (127) or a broken shell is never read as "the process is gone".
+ */
+export async function probeProcess(
+  sh: Sh,
+  appPackage: string,
+): Promise<{ alive: true; pid: number } | { alive: false }> {
+  if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(appPackage)) throw new ProcessProbeError("bad package name");
+  const out = (await sh(`pidof ${appPackage}; echo "exit=$?"`)).trim();
+  const status = /(?:^|\n)exit=(\d+)$/.exec(out);
+  if (status?.[1] === undefined) throw new ProcessProbeError(`no exit status in the output (${out.slice(0, 60)})`);
+  const code = Number(status[1]);
+  if (code === 1) return { alive: false };
+  if (code !== 0) throw new ProcessProbeError(`pidof exited ${String(code)}`);
+  const pid = /^(\d+)/.exec(out);
+  if (pid?.[1] === undefined) throw new ProcessProbeError("pidof exited 0 but printed no pid");
+  return { alive: true, pid: Number(pid[1]) };
+}
+
+export async function isAlive(sh: Sh, appPackage: string): Promise<boolean> {
+  return (await probeProcess(sh, appPackage)).alive;
+}
+
+/** The pid of the app, or undefined when it is not running. Throws on any exit status other than 0 and 1. */
 export async function pidOf(sh: Sh, appPackage: string): Promise<number | undefined> {
-  // `pidof` exits non-zero when there is no such process, which adb reports as a failure: `; echo` keeps the exit code out.
-  const m = /^(\d+)/.exec((await sh(`pidof ${appPackage}; echo`)).trim());
-  return m?.[1] === undefined ? undefined : Number(m[1]);
+  const state = await probeProcess(sh, appPackage);
+  return state.alive ? state.pid : undefined;
 }

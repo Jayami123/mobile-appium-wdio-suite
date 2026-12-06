@@ -1,6 +1,16 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { classifyKillWindow, killApp, pidOf, signatureCommand, Timeline, type Sample } from "./process-death.js";
+import {
+  classifyKillWindow,
+  isAlive,
+  killApp,
+  pidOf,
+  probeProcess,
+  ProcessProbeError,
+  signatureCommand,
+  Timeline,
+  type Sample,
+} from "./process-death.js";
 
 const at = (t: number, sig: string): Sample => ({ t, sig });
 
@@ -94,10 +104,47 @@ void describe("killApp and pidOf", () => {
     await assert.rejects(killApp(sh, "x; reboot", "kill-9"));
   });
 
-  void it("reads a pid, and undefined when the process is gone", async () => {
+  void it("reads a pid on exit 0 and undefined on exit 1", async () => {
     const seen: string[] = [];
-    assert.equal(await pidOf((c) => (seen.push(c), Promise.resolve("1234\n")), "a.b"), 1234);
-    assert.deepEqual(seen, ["pidof a.b; echo"]);
-    assert.equal(await pidOf(() => Promise.resolve(""), "a.b"), undefined);
+    assert.equal(await pidOf((c) => (seen.push(c), Promise.resolve("1234\nexit=0\n")), "a.b"), 1234);
+    assert.deepEqual(seen, ['pidof a.b; echo "exit=$?"']);
+    assert.equal(await pidOf(() => Promise.resolve("exit=1\n"), "a.b"), undefined);
+  });
+});
+
+void describe("probeProcess and isAlive: pidof exit 0, 1 and any other", () => {
+  void it("exit 0 with a pid is alive, exit 1 is gone", async () => {
+    assert.deepEqual(await probeProcess(() => Promise.resolve("2757\nexit=0"), "com.a.b"), { alive: true, pid: 2757 });
+    assert.deepEqual(await probeProcess(() => Promise.resolve("exit=1"), "com.a.b"), { alive: false });
+    assert.equal(await isAlive(() => Promise.resolve("42\nexit=0\n"), "com.a.b"), true);
+    assert.equal(await isAlive(() => Promise.resolve("exit=1\n"), "com.a.b"), false);
+  });
+
+  void it("any other exit is an error and is never read as gone", async () => {
+    for (const code of ["2", "127", "126", "255"]) {
+      await assert.rejects(
+        isAlive(() => Promise.resolve(`exit=${code}`), "com.a.b"),
+        (e: unknown) => e instanceof ProcessProbeError && new RegExp(`exited ${code}`).test(e.message),
+      );
+    }
+  });
+
+  void it("output without a status, an exit 0 without a pid, and a bad package name are errors", async () => {
+    await assert.rejects(
+      isAlive(() => Promise.resolve(""), "com.a.b"),
+      ProcessProbeError,
+    );
+    await assert.rejects(
+      isAlive(() => Promise.resolve("1234"), "com.a.b"),
+      /no exit status/,
+    );
+    await assert.rejects(
+      isAlive(() => Promise.resolve("exit=0"), "com.a.b"),
+      /no pid/,
+    );
+    await assert.rejects(
+      isAlive(() => Promise.resolve("exit=1"), "a b; reboot"),
+      /bad package name/,
+    );
   });
 });
