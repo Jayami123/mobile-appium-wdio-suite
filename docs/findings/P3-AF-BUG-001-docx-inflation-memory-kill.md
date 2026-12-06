@@ -87,6 +87,13 @@ memory`, `crash large document`, `zip bomb`, and `memory in:body,title` all retu
 | DOCX 57,922 bytes inflating to 16 MiB  | viewer `Page 1 of 7804` but only after about 30 s; the home screen with a loading indicator is up meanwhile (`run/fail-docx-bomb-16MiB.png`) |
 | DOCX 228,783 bytes inflating to 64 MiB | process killed 9 to 13 s after the open                                                                                                      |
 
+## Supporting observation: the 16 MiB control is also heavy (run 47613169141)
+
+The 16 MiB inflation (57,922 bytes zipped, 7,804 pages) is the control between the 5,000-page PDF and the 64 MiB part. It opened in 24 to 29 s in four runs, but in run 47613169141 it was
+still loading at **59.2 s**: the app alive with **1.7 GB RES**, its `DefaultDispatch` thread at **93.9 % CPU** (53.95 s of CPU time), and the guest at 3,614,516K used of 4,016,524K
+(`failure-*16MiB*/top.txt`, `thread-stacks.txt`; `run/fail-bomb16.png`: the home screen with a loading indicator). So the memory cost of a large inflation is high well below 64 MiB and its time has
+a heavy tail on this image. The owner ruled (option 2) that the 16 MiB control is removed from the suite; an 8 MiB control replaces it if three measurements show no heavy tail.
+
 ## Source (tag v3.0.0-beta.11, read-only)
 
 The engine's Office reader documents caps that should have refused this file before memory ran out:

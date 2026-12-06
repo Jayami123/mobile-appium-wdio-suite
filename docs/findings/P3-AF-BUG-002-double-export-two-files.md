@@ -1,6 +1,6 @@
 # P3-AF-BUG-002: a double tap on "Export as PDF" writes two files
 
-- **Label:** PRODUCT BUG (proposed by the build session; awaits the owner's ruling at stop S1). Not reported upstream.
+- **Label:** PRODUCT BUG, accepted by the owner (6 Dec 2026) with two conditions, both recorded below. Not reported upstream.
 - **Case:** `P3-AF-RACE-001` (double-tap Save or Export). Plan oracle: "one output file, valid". The labelled assertion is "exactly one exported file".
 - **Version:** Artefact v3.0.0-beta.11, the official release APK pinned in `apps/pins.json`, unmodified. Android emulator API 34 x86_64 (the CI image).
 - **Runs:** one run with the case able to reach the oracle, 47613760281 (counted attempt 4), in **both** variants. The earlier run 47613169141 failed before the export
@@ -27,6 +27,21 @@ now checks every file the app wrote.
 export and calls `deliver(...)`, which calls `DocumentFiles.saveToDownloads` (`engine/DocumentFiles.kt` line 188, "made unique by the system if taken") and shows the confirmation. There is
 no in-flight flag, no `busy` check and no de-duplication in that path (the `job()` helper, line 2344, has none either, and `exportOffice` does not use it). Two calls therefore make two
 files. The viewer's menu rows call it directly (`ui/viewer/PageMenu.kt` line 96, `ViewerSheets.kt` line 121, `QuickTools.kt` line 97).
+
+## Upstream check (condition 1, read-only, 6 Dec 2026)
+
+At the default branch `40fd78e` (2 Dec 2026) `exportOffice` is unchanged in substance: `AppViewModel.kt` lines 3320 to 3329 still read `val eng = engine ?: return`, then
+`viewModelScope.launch { val out = tempFile(format); ...; runCatching { eng.command { exportOffice(...) } }.onSuccess { deliver(out, name, ...) } }`. There is **no in-flight
+guard**, no `busy` check and no de-duplication (the function was only moved down the file). The viewer entry points still call it directly (`ui/sheets/SheetViewer.kt` line 1085, and
+two internal callers at lines 803 and 2931). `DocumentFiles.saveToDownloads` still says "made unique by the system if taken" (line 189 there). It is not guarded upstream, so the work continues.
+
+## Fairness (condition 2): the control is enabled and visible when the second tap lands
+
+The race must be reachable by a person, so the spec records the state of `Export as PDF` between the two taps and asserts it. Variant 1 (two element clicks): after the first click the spec
+re-finds the control by name and reads its `enabled` and `displayed` attributes from the page source and from the element, logs them (`fairness: ...`), and the guard test asserts that
+the control is present, enabled and displayed, then lands the second click on it. Variant 2 (the W3C double tap) is one atomic gesture with no moment between taps, so the state is read
+immediately before it and the log says so. A control that was disabled or gone at the second tap would fail the guard test: the test cannot bypass a disabled control unnoticed. (The result
+is recorded in the evidence file after the run.)
 
 ## What is and is not claimed
 
