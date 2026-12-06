@@ -30,3 +30,10 @@ Open items that were deferred. Each line says where it came from and what "done"
 - **IDOR-003 app-side link list.** No path to the app's public-link list was found; only the REST half is asserted.
 - **Smoke oracle gap.** Proposed PR title: `test(opentodo): assert the rest session oracle in the smoke`.
 - **Widgets were not placed (decision D14).** The widget oracle in SESS-001 only logs appwidget lines.
+- **MASVS-002 (parked, PARTIAL).** In the encryption setup, the passphrase form with both fields filled does not advance after "Next" (runs
+  47616476964, 47617296948, 47618080559; no root cause). Open question: product or test. Spec: `tests/lane-opentodo/lane2/partial/enc.spec.ts`.
+  Proposed PR title: `test(opentodo): finish the encryption setup case`. **Done when** the acknowledgement step is reached in two runs.
+- **FILE-001, 100-image share.** `am` sends one URI extra only, so only a single URI is covered. A multi-URI share needs another route.
+- **A11Y-002 pointer type.** Check whether the emulator reports a coarse pointer (log `input devices:`); if not, the 44 px CSS minimums do
+  not apply here and the under-24 dp finding may be environmental. Check the WCAG 2.5.8 spacing exception for "Open Upcoming" (98x18) before reporting upstream.
+- **P3-OT-BUG-1 and P3-OT-BUG-2** are not reported upstream; the maintainer decides.

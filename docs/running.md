@@ -43,3 +43,10 @@ Four jobs: `p3-ot-l1-core`, `p3-ot-l1-sess`, `p3-ot-l1-account`, `p3-ot-l1-membe
 which turns on adb root (a failed root is a void attempt, exit 3) and starts Appium and WebdriverIO. The jobs set
 `OPENTODO_PUBLIC_URL=http://10.0.2.2:18082`; the app talks to the fault proxy the spec starts on 127.0.0.1:18082.
 Parked cases live in `tests/lane-opentodo/lane1/partial/` and run in no suite. Evidence: `docs/evidence/p3-ot-lane1.md`.
+
+## OpenTodo lane 2
+
+Three jobs: `p3-ot-l2-masvs`, `p3-ot-l2-net`, `p3-ot-l2-ui`, run like lane 1 through `scripts/ci/ot-root.sh <suite> opentodo`. The parked
+P3-OT-MASVS-002 is in `tests/lane-opentodo/lane2/partial/` and runs in no suite. `P3-OT-BUG-1` and `P3-OT-BUG-2` run under `expectDefect`
+(`src/mobile/opentodo/expected-defect.ts`): the case stays green while the defect shows and fails with `NO LONGER FAILS` once it is fixed.
+Evidence: `docs/evidence/p3-ot-lane2.md`.

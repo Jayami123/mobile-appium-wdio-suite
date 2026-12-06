@@ -79,3 +79,11 @@ the third red of the case, so it becomes PARTIAL. The spec stays in the repo, ou
 line follow (D12).
 
 Counted runs used: 3 of 5. Extra docs pushes: 0 of 2.
+
+## Ruling applied (before counted run 4)
+
+- STATE-001 / P3-OT-BUG-2: code path found in v1.11.0 and unchanged on upstream main (`Popover.tsx` `useWide()` breakpoint, two portal trees, `QuickAdd` local `useState`). Labelled PRODUCT BUG under `expectDefect`; guards (dialog open, no crash, no 5xx) outside the wrapper.
+- A11Y-002 / P3-OT-BUG-1: the touch area equals the reported bounds (WebView, no `TouchDelegate`, no clickable parent). Under 24 dp is the PRODUCT BUG under `expectDefect`; 24 to 48 dp are observations with no wrapper; the font-scale half is its own green test.
+- MASVS-002: PARTIAL, parked in `tests/lane-opentodo/lane2/partial/`; last screen is the passphrase form after "Next"; the `ot-l2-enc` job was removed in its own commit.
+- FILE-001: green (single URI only). Reason: `am` can send only one URI extra, so the 100-image part cannot be driven. It is an environment limit, not a cut (same as IDOR-003).
+- Neither bug is reported upstream.
