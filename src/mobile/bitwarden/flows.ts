@@ -143,6 +143,9 @@ export function makeFlows(browser: WebdriverIO.Browser, run: SmokeRun, seed: Vau
       await waitReady(browser, async () => flows.unlockScreenShown(), { what: "unlock screen", timeoutMs });
     },
     typeUnlock: async (password) => {
+      // The field keeps what a failed attempt typed (run 47615338205: a correct password typed after four wrong ones was
+      // appended to them, counted as a 5th failure and logged the user out), so it is cleared first.
+      await browser.$(BW.masterPassword).clearValue();
       await type("unlock password", BW.masterPassword, password, true);
       await tap("unlock", BW.unlockButton);
     },

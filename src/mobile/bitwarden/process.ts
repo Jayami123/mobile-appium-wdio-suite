@@ -32,6 +32,43 @@ export async function killUntilDead(app: AppIdentity, timeoutMs = 20_000): Promi
   }
 }
 
+/**
+ * Ends the app's background process. `am kill` first (the system's own "safe to kill" path, repeated for 20 s); in run
+ * 47615338205 and 47614461719 it never ended the process, so after 20 s the process is ended with SIGKILL as root (adb root is on
+ * in this lane), which is what the low-memory killer does. The method used is returned and logged. Fail safe: false when the
+ * process is not shown dead.
+ */
+export async function endBackgroundProcess(
+  app: AppIdentity,
+  log: (line: string) => void,
+): Promise<"am kill" | "sigkill" | undefined> {
+  if (await killUntilDead(app)) return "am kill";
+  let state: string;
+  try {
+    state = (
+      await shell(
+        `dumpsys activity processes | grep -E "ProcessRecord.*${app.appPackage}|curAdj|setProcState" | head -6`,
+      )
+    )
+      .replace(/\s+/g, " ")
+      .slice(0, 300);
+  } catch {
+    state = "dumpsys failed";
+  }
+  log(`am kill did not end ${app.appPackage} within 20 s (process state: ${state}); ending it with SIGKILL`);
+  const pids = (await shell(`pidof ${app.appPackage}`))
+    .trim()
+    .split(/\s+/)
+    .filter((p) => /^[0-9]+$/.test(p));
+  for (const pid of pids) await shell(`kill -9 ${pid}`);
+  const end = Date.now() + 10_000;
+  while (Date.now() < end) {
+    if (!(await isAlive(app))) return "sigkill";
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+  return undefined;
+}
+
 export async function forceStop(app: AppIdentity): Promise<void> {
   await shell(`am force-stop ${app.appPackage}`);
 }
