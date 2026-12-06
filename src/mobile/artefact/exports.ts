@@ -17,3 +17,13 @@ export const SAVED_AS = /^Saved as (.+) in Downloads \(([^)]+)\)$/;
 export function savedAsName(text: string): string | undefined {
   return SAVED_AS.exec(text)?.[1];
 }
+
+/**
+ * The labelled assertion of P3-AF-BUG-002 as a pure function: a double tap on `Export as PDF` must leave exactly one exported file.
+ * Returns a reason when it does not (the bug is observed) and undefined when it does. The known-bug test wraps it in `expectDefect`,
+ * so it passes while the bug exists and fails with `DefectGone` the day there is one file.
+ */
+export function exportCountFailure(rows: readonly string[], files: readonly string[]): string | undefined {
+  if (rows.length === 1 && files.length === 1) return undefined;
+  return `expected one exported PDF, saw ${String(rows.length)} MediaStore row(s) [${rows.join(" | ")}] and ${String(files.length)} file(s) [${files.join(" | ")}]`;
+}
