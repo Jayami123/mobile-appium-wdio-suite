@@ -9,10 +9,11 @@ Artifacts expire 14 days after their run; the excerpts here are what stays. No s
 | ----------- | --------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 47637318033 | `264b0e3` | discovery (uncounted, 1 of 1) | all lane 1, OpenTodo, Bitwarden jobs green; discovery h1 and h3 green, h2 red (`RESTORE FAILED: font_scale is 1.0, was unset`); **`check` red**                                                                                | TEST BUG (two, both mine)         | `check`: `findAapt2` unit test ignored a hard-coded SDK path that exists on the runner. h2: `settings get` answers 1.0 after a delete of an unset value. Both fixed in `9fa3ff6`. |
 | 47640904941 | `69db7cf` | counted attempt 1             | all other jobs green; 12 of 13 case tests green on their first run (RACE-002 4, MASVS-001 4, MASVS-002, NET-001, A11Y-001 4, A11Y-002 targets 4; LOCK-001 skipped by name); `af-l2-a11y-targets` red: font scale 2.0, Settings | A11Y-002 font, Settings: TEST BUG | Job times 2m9s to 3m32s.                                                                                                                                                          |
+| 47641853186 | `5d6fa69` | counted attempt 2             | `af-l2-masvs2` red (MASVS-002, passed in attempt 1); the other lane 2 suites green (NET-001 with its sampler control, A11Y-002 font scale 2.0 now green); the Bitwarden `p3-bw-l1-lock` job was still running when read        | MASVS-002: TEST BUG (race)        | Job times 2m26s to 3m43s.                                                                                                                                                         |
 
 ## Budget
 
-Discovery 1 of 1 used. Counted 1 of 5 (47640904941). Voids 0 (two is S5). Extra docs pushes 0 of 2.
+Discovery 1 of 1 used. Counted 2 of 5 (47640904941, 47641853186). Voids 0 (two is S5). Extra docs pushes 0 of 2.
 
 ## Discovery findings (run 47637318033; artifacts `p3-af-l1-af-l2-h1`, `h2`, `h3` `-47637318033`)
 
@@ -50,6 +51,14 @@ nothing outside the display. Settings, how reached: `More options` menu `Today |
 - **A11Y-001: green (4 of 4)** with the two unnamed entries of P3-AF-BUG-003 reproduced. **A11Y-002 targets: green (4 of 4)**, the six small-target entries reproduced (All 63x46, Notes 86x46, To-Do 90x46, PDFs 31x46, Back 42x48, Draw 35x60).
 - **A11Y-002 font scale 2.0, Settings: red, TEST BUG.** `Settings: not ready within 6 s`: the screen WAS reached (the failure page source shows `Settings`, `LOOK & FEEL`, ..., `Haptic feedback`), but my readiness marker
   `PERSONALIZATION` is below the fold at font scale 2.0. Fix: the marker is `LOOK & FEEL`, present at both scales. The other three screens passed at scale 2.0 (nothing outside the display).
+
+## Counted attempt 2 (run 47641853186, head `5d6fa69`)
+
+- **A11Y-002 font scale 2.0: green** with the `LOOK & FEEL` marker. **NET-001: green with the sampler control** (the control line in `run/actions.log` gives the total rows seen).
+- **MASVS-002: red, TEST BUG (a race), root cause from the failure page source.** `the read-only dialog: not ready within 6 s`; the page source is the VIEWER with its toolbar (`Edit PDF`, `Comment`, ...): `Back` was
+  pressed right after `Done` and swallowed by the transition (discovery pressed it 3.5 s later). It passed in attempt 1 and failed here: the same code. Fix: wait for the viewer toolbar after `Done`, as KILL-002 does.
+- Main moved (`b4c1705`, OpenTodo lane 2 merged). The merge conflicted in `README.md` and `.github/workflows/pr.yml` (both sides appended rows and jobs); resolved additively: the pass table keeps their rows and adds
+  the Artefact lane 2 rows, `pr.yml` is main's with the two lane 2 jobs appended. `p3-af-smoke` is byte-identical to main's.
 
 ## Owner ruling at stop S1 (6 Dec 2026)
 
