@@ -15,7 +15,7 @@ excerpts here are what stays. No secret appears in this file.
 ## Budget
 
 Discovery 1 of 1 used (a second only if the first died of an ENVIRONMENT or CI cause before it probed anything: it did not).
-Counted 2 of 5 used (runs 47578704451, 47579279909); attempt 3 is the push after the owner's ruling at S1. Voids 0 (two is S5). Extra docs pushes 0 of 2.
+Counted 2 of 5 used (runs 47578704451, 47579279909). Second discovery (owner ruling, uncounted, edit flows only): the next push. Voids 0 (two is S5). Extra docs pushes 0 of 2.
 
 ## Checks
 
