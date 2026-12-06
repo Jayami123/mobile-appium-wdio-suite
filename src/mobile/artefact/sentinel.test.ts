@@ -52,6 +52,9 @@ void describe("sentinel names", () => {
     assert.equal(isQaOwnedName("p3af-"), false);
     assert.equal(isQaOwnedName("p3af-a/../b"), false);
     assert.equal(isQaOwnedName("p3af-a'b"), false);
+    assert.equal(isQaOwnedName("p3af-1-race-001-a (1).pdf"), true);
+    assert.equal(isQaOwnedName("p3af-1-x;rm.pdf"), false);
+    assert.equal(isQaOwnedName("p3af-1-x$(id).pdf"), false);
     assert.equal(isQaOwnedName(""), false);
   });
 });

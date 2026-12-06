@@ -6,7 +6,7 @@ export type Sh = (command: string) => Promise<string>;
 export const deviceSh: Sh = shell;
 
 /** Names the helpers put inside a single-quoted shell word. Anything else is refused, never escaped. */
-const SAFE_WORD = /^[A-Za-z0-9._\-/ ]+$/;
+const SAFE_WORD = /^[A-Za-z0-9._\-/ ()]+$/;
 
 export function quoted(word: string): string {
   if (!SAFE_WORD.test(word)) throw new Error("sh: a path or name outside the safe set");

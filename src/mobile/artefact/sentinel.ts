@@ -29,7 +29,8 @@ export const sentinelName = (prefix: string, suffix: string): string => {
  * anything else is "not ours", which means the file is kept.
  */
 export function isQaOwnedName(name: string): boolean {
-  return name.startsWith(SENTINEL_ROOT) && name.length > SENTINEL_ROOT.length && /^[A-Za-z0-9._-]+$/.test(name);
+  // A space and round brackets are allowed: the system makes a clashing name unique as `<name> (1).pdf` (P3-AF-RACE-001).
+  return name.startsWith(SENTINEL_ROOT) && name.length > SENTINEL_ROOT.length && /^[A-Za-z0-9._() -]+$/.test(name);
 }
 
 export class CleanupError extends Error {
