@@ -12,7 +12,9 @@ Branch feat/2026-12-06-p3-bw-lane1, PR #16 (draft). PR 0 (CLAUDE.md, v0.6.17 and
 
 | 47613435246 | f48c178 | counted 1 of 5 | p3-bw-smoke, l1-lock, l1-server, l1-rate red; IDOR-001 green | see "Counted run 1" |
 
-Budget used: discovery 2 of 2, counted 1 of 5, void 0, extra 0.
+| 47614461719 | cf06b56 | counted 2 of 5 | l1-rate green; smoke, l1-lock, l1-server red | see "Counted run 2" |
+
+Budget used: discovery 2 of 2, counted 2 of 5, void 0, extra 0.
 
 ## Checks
 
@@ -92,3 +94,17 @@ All failures are TEST BUG (selector or flow assumptions in my code). Evidence is
 | P3-BW-RACE-001, P3-BW-SESS-001                  | red    | TEST BUG: with items the vault list shows a TYPES list (`LoginFilter`, "Login 1") and an "Introducing archive" card, not item rows, so waiting for the item name on the list timed out. The flow now opens the Login list.                                                                                                                                                       |
 
 New live facts: the vault list is grouped by type once it has items; the name field of the item form is `LoginItemNameEntry` on the item view and the first EditText on the form; the item view shows `LoginCopyPasswordButton`, `LoginViewPasswordButton`, `EditItemButton`.
+
+## Counted run 2 (47614461719, head cf06b56)
+
+Green: P3-BW-SESS-003 (job p3-bw-l1-rate), P3-BW-IDOR-001, P3-BW-RACE-001 and P3-BW-RACE-002 (both tests) in their jobs. Red, all labelled:
+
+| Case                                   | Label and cause                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P3-BW-SMOKE-001, P3-BW-LOCK-003 (both) | TEST BUG: the "Lock" overflow row is a `FloatingOptionsItem` View whose content description sits on a child View (dump: `View id=FloatingOptionsItem desc=''` then `View desc='Lock'`), so a selector on the row's own description matched nothing. The selector is now an xpath on the child.                                                                                                                                                                          |
+| P3-BW-LOCK-001                         | ENVIRONMENT or TEST BUG (timing): `am kill` was called right after Home and the process was still not cached, so it was not killed. The kill is now repeated every 2 s until the process is gone, within 20 s.                                                                                                                                                                                                                                                          |
+| P3-BW-LOCK-002                         | TEST BUG (timing): after Immediately the app still showed the Logins list. The source starts the lock job when the app is backgrounded (VaultLockManagerImpl.kt lines 640 to 655, delay 0), and androidx ProcessLifecycleOwner reports the background 700 ms after the last activity stops; the relaunch came sooner. A 3 s passage was added, and the spec now first checks that the chooser shows "Immediately. Session timeout". Not a product claim.                |
+| P3-BW-SESS-002                         | ENVIRONMENT (my load on the IP): the right code's grant was answered 429. Vaultwarden allows 10 password grants per IP, then one per 60 s, and the job had spent them with runner logins (the log shows 11 grants in 90 s). Fix: runner sessions are logged in once per file and reused; the 429 also hit the cleanup login of SESS-001. Live: the wrong code gives the alert "An error has occurred: Invalid TOTP code! Server time: ... UTC IP: ..." and a 400 grant. |
+| P3-BW-SESS-001                         | ENVIRONMENT: the cleanup login hit the same 429 (hook failure). Same fix.                                                                                                                                                                                                                                                                                                                                                                                               |
+
+New live facts: the Logins list rows are `VaultItemCell` with `CipherNameLabel` and `CipherSubTitleLabel` (page "Logins", `CloseButton` desc "Back").
