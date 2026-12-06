@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { browser } from "@wdio/globals";
 import { type Flows, makeFlows } from "../../src/mobile/bitwarden/flows.js";
 import { readCa, readRunnerSeed, type VaultwardenRunnerSeed } from "../../src/mobile/bitwarden/seed.js";
@@ -84,4 +86,30 @@ export async function pollUntil<T>(what: string, read: () => Promise<T | undefin
     if (Date.now() > end) throw new Error(`${what}: not seen within ${String(timeoutMs / 1000)} s`);
     await new Promise((resolve) => setTimeout(resolve, 2_000));
   }
+}
+
+/** The pinned APK on the runner (fetched by `npm run apks:fetch`, size and SHA-256 checked), for the manifest read. */
+export function apkPath(): string {
+  const pins = JSON.parse(readFileSync(join(process.cwd(), "apps", "pins.json"), "utf8")) as {
+    apps: Record<string, { assetName?: string }>;
+  };
+  const asset = pins.apps["bitwarden"]?.assetName;
+  if (asset === undefined) throw new Error("pins: no bitwarden assetName");
+  return join(process.cwd(), ".cache", "apks", asset);
+}
+
+/** Login, add one item and lock, ready for the cases that look at a locked app. Returns the sentinels. */
+export async function lockedWithItem(env: Env, caseId: string): Promise<{ name: string; user: string; pw: string }> {
+  const { flows, seed } = env;
+  const name = `p3bw-${env.runId}-${caseId}-name`;
+  const user = `p3bw-${env.runId}-${caseId}-user`;
+  const pw = `p3bw-${env.runId}-${caseId}-pw`;
+  await flows.signIn(seed.email, env.launch);
+  await flows.waitVaultList();
+  await flows.createLogin(name, user, pw);
+  await flows.waitItemListed(name);
+  await flows.backToVaultRoot();
+  await flows.lockFromOverflow();
+  await flows.waitUnlockScreen();
+  return { name, user, pw };
 }
