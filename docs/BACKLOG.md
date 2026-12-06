@@ -43,3 +43,7 @@ Open items that were deferred. Each line says where it came from and what "done"
 - **IDOR-003 app-side link list.** No path to the app's public-link list was found; only the REST half is asserted.
 - **Smoke oracle gap.** Proposed PR title: `test(opentodo): assert the rest session oracle in the smoke`.
 - **Widgets were not placed (decision D14).** The widget oracle in SESS-001 only logs appwidget lines.
+- **Intermittent crash while typing into the Artefact `Add text` box (P3-AF-STATE-001, 1 of 4 runs).** `IllegalStateException: Underflow in restore - more restores than saves` at
+  `Canvas.restore` on the main thread, in a Compose draw pass (run 47615716393, `run/events-crash-state-001.txt`). Flaky, so no `expectedDefect()`. **Done when** the owner rules it a finding and
+  files it, or a repeat run shows a cause (a root cause in the app, or the emulator's swiftshader GPU path).
+- **Fix P3-AF-STATE-002's kill step** (a TEST BUG in counted run 5; the push budget was spent). **Done when** the spec waits for the process to be cached before `am kill`, and is green in two runs.
