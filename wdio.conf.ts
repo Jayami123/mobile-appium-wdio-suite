@@ -93,7 +93,6 @@ export const config: WebdriverIO.Config = {
     ex: ["./tests/lane-elementx/elementx.smoke.spec.ts"],
     ot: ["./tests/lane-opentodo/opentodo.smoke.spec.ts"],
     bw: ["./tests/lane-bitwarden/bitwarden.spike.spec.ts"],
-    "bw-l1-discovery": ["./tests/lane-bitwarden/discovery/lane1.discovery.spec.ts"],
     af: ["./tests/lane-artefact/artefact.smoke.spec.ts"],
   },
   maxInstances: 1,
