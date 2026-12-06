@@ -43,3 +43,13 @@ Four jobs: `p3-ot-l1-core`, `p3-ot-l1-sess`, `p3-ot-l1-account`, `p3-ot-l1-membe
 which turns on adb root (a failed root is a void attempt, exit 3) and starts Appium and WebdriverIO. The jobs set
 `OPENTODO_PUBLIC_URL=http://10.0.2.2:18082`; the app talks to the fault proxy the spec starts on 127.0.0.1:18082.
 Parked cases live in `tests/lane-opentodo/lane1/partial/` and run in no suite. Evidence: `docs/evidence/p3-ot-lane1.md`.
+
+## Bitwarden lane 1
+
+Four jobs: `p3-bw-smoke` (suite `bw`, `P3-BW-SMOKE-001`), `p3-bw-l1-lock`, `p3-bw-l1-server`, `p3-bw-l1-rate` (suites `bw-l1-lock`,
+`bw-l1-server`, `bw-l1-rate`). Each starts the harness Vaultwarden (`npm run harness:up:vaultwarden`), runs
+`bash scripts/ci/run-wdio.sh <suite> bitwarden` in the emulator step (the new suites set `P3_LANE: bitwarden`, because
+`src/mobile/lane.ts` only knows `bw`), then redacts and scans the artifacts before upload. The app is FLAG_SECURE, so its
+screenshots are blank: the page source, the Vaultwarden log and the REST oracle are the evidence. Runner logins share the
+per-IP login limit with the app (burst 10, then one per 60 s). Evidence: `docs/evidence/p3-bw-lane1.md`; plan:
+`docs/plans/2026-12-06-p3-bw-lane1.md`.

@@ -30,3 +30,8 @@ Open items that were deferred. Each line says where it came from and what "done"
 - **IDOR-003 app-side link list.** No path to the app's public-link list was found; only the REST half is asserted.
 - **Smoke oracle gap.** Proposed PR title: `test(opentodo): assert the rest session oracle in the smoke`.
 - **Widgets were not placed (decision D14).** The widget oracle in SESS-001 only logs appwidget lines.
+- **Bitwarden 429 message.** While the login rate limit answers 429, the app shows "This is not a recognized Bitwarden
+  server" (run 47617228417). It is pinned in `P3-BW-SESS-003`. **Done when** the owner decides whether it is a product
+  finding to file, or accepts it.
+- **Bitwarden lane 2.** The seven lane 2 cases (`MASVS`, `NET`, `A11Y`) start after lane 1 is merged. **Done when** they
+  are green or PARTIAL with evidence.
