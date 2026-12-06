@@ -6,6 +6,7 @@ import {
   currentRunId,
   isQaOwnedName,
   listQaOwned,
+  qaBase,
   sentinelName,
   sentinelPrefix,
 } from "./sentinel.js";
@@ -38,6 +39,15 @@ void describe("sentinel names", () => {
     assert.throws(() => sentinelName("other-", "x.pdf"));
     assert.throws(() => sentinelPrefix("a b", "P3-AF-FILE-001"));
     assert.throws(() => sentinelPrefix("1", "P3-AF-FILE 001"));
+  });
+
+  void it("treats a hidden pending or trashed copy of a QA file as QA-owned, and nothing else with a dot", () => {
+    assert.equal(qaBase(".pending-1796000000-p3af-1-x.pdf"), "p3af-1-x.pdf");
+    assert.equal(isQaOwnedName(".pending-1796000000-p3af-1-x.pdf"), true);
+    assert.equal(isQaOwnedName(".trashed-1796000000-p3af-1-x (1).pdf"), true);
+    assert.equal(isQaOwnedName(".pending-1796000000-holiday.jpg"), false);
+    assert.equal(isQaOwnedName(".hidden-p3af-1-x.pdf"), false);
+    assert.equal(isQaOwnedName(".pending-17-"), false);
   });
 
   void it("takes the run id from the environment, else local", () => {

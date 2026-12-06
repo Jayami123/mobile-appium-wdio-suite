@@ -29,8 +29,17 @@ export const sentinelName = (prefix: string, suffix: string): string => {
  * anything else is "not ours", which means the file is kept.
  */
 export function isQaOwnedName(name: string): boolean {
+  const base = qaBase(name);
   // A space and round brackets are allowed: the system makes a clashing name unique as `<name> (1).pdf` (P3-AF-RACE-001).
-  return name.startsWith(SENTINEL_ROOT) && name.length > SENTINEL_ROOT.length && /^[A-Za-z0-9._() -]+$/.test(name);
+  return base.startsWith(SENTINEL_ROOT) && base.length > SENTINEL_ROOT.length && /^[A-Za-z0-9._() -]+$/.test(base);
+}
+
+/**
+ * The name without MediaStore's hidden prefix: a file still being written (or trashed) is `.pending-<time>-<name>` or
+ * `.trashed-<time>-<name>` (P3-AF-KILL-001 can leave one behind). The rest of the name decides ownership.
+ */
+export function qaBase(name: string): string {
+  return name.replace(/^\.(?:pending|trashed)-\d+-/, "");
 }
 
 export class CleanupError extends Error {
@@ -46,7 +55,7 @@ export async function listQaOwned(sh: Sh, dir: string, prefix: string = SENTINEL
   return out
     .split(/\r?\n/)
     .map((l) => l.trim())
-    .filter((l) => isQaOwnedName(l) && l.startsWith(prefix));
+    .filter((l) => isQaOwnedName(l) && qaBase(l).startsWith(prefix));
 }
 
 /**
