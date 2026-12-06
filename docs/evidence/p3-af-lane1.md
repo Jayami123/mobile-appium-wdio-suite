@@ -6,17 +6,19 @@ excerpts here are what stays. No secret appears in this file.
 
 ## Runs
 
-| Run         | Head      | Kind                                                              | Result                                                                                                                                                                     | Label                                                        | Note                                                                                                                                                                |
-| ----------- | --------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 47577404859 | `43a0c55` | discovery (uncounted, 1 of 1)                                     | check, p3-af-smoke, p3-ot-smoke, p3-bw-spike, p3-foundation-spike green; discovery d1, d2, d4, d5 green, d3 red                                                            | TEST BUG (discovery code, d3)                                | Five discovery suites on five runners. d3 failed at its last line: `pidof` exits non-zero when the app is gone and `adb` reports that as a failure. Findings below. |
-| 47578704451 | `fc1401c` | counted attempt 1                                                 | file group: 6 of 7 suites green (pdf, docx, xlsx, pptx pickers 5 of 5 each; routes-a, routes-b 12 of 12 each); `af-l1-file-big` 1 passing, 2 failing                       | see below                                                    | Job times 2m45s to 3m48s; spec times 1m01s to 1m38s; the other jobs of the run (check, smoke, ot, bw) green.                                                        |
-| 47579279909 | `698f4c2` | counted attempt 2                                                 | file group: 6 of 7 suites green again (same 44 picker and route cases); `af-l1-file-big`: pages passed, 16 MiB red, 64 MiB red                                             | 16 MiB: TEST BUG (limit); 64 MiB: PRODUCT BUG (proposed, S1) | Job times 2m19s to 3m18s. The events buffer gave the cause of the 64 MiB death.                                                                                     |
-| 47612285793 | `9f512ab` | second discovery (uncounted, owner ruling) + known-bug run 1 of 3 | all 14 jobs green; `af-l1-file-big` 4 passing (the known-bug test passed as an expected failure: the app died at 8.2 s, lmkd `killinfo` for pid 3265 in the events buffer) | none                                                         | The push also ran the file group; its results are recorded, not counted against the lane. Discovery e1, e2, e3 in the plan note.                                    |
+| Run         | Head      | Kind                                                              | Result                                                                                                                                                                                                  | Label                                                        | Note                                                                                                                                                                |
+| ----------- | --------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 47577404859 | `43a0c55` | discovery (uncounted, 1 of 1)                                     | check, p3-af-smoke, p3-ot-smoke, p3-bw-spike, p3-foundation-spike green; discovery d1, d2, d4, d5 green, d3 red                                                                                         | TEST BUG (discovery code, d3)                                | Five discovery suites on five runners. d3 failed at its last line: `pidof` exits non-zero when the app is gone and `adb` reports that as a failure. Findings below. |
+| 47578704451 | `fc1401c` | counted attempt 1                                                 | file group: 6 of 7 suites green (pdf, docx, xlsx, pptx pickers 5 of 5 each; routes-a, routes-b 12 of 12 each); `af-l1-file-big` 1 passing, 2 failing                                                    | see below                                                    | Job times 2m45s to 3m48s; spec times 1m01s to 1m38s; the other jobs of the run (check, smoke, ot, bw) green.                                                        |
+| 47579279909 | `698f4c2` | counted attempt 2                                                 | file group: 6 of 7 suites green again (same 44 picker and route cases); `af-l1-file-big`: pages passed, 16 MiB red, 64 MiB red                                                                          | 16 MiB: TEST BUG (limit); 64 MiB: PRODUCT BUG (proposed, S1) | Job times 2m19s to 3m18s. The events buffer gave the cause of the 64 MiB death.                                                                                     |
+| 47612285793 | `9f512ab` | second discovery (uncounted, owner ruling) + known-bug run 1 of 3 | all 14 jobs green; `af-l1-file-big` 4 passing (the known-bug test passed as an expected failure: the app died at 8.2 s, lmkd `killinfo` for pid 3265 in the events buffer)                              | none                                                         | The push also ran the file group; its results are recorded, not counted against the lane. Discovery e1, e2, e3 in the plan note.                                    |
+| 47613169141 | `a931b6e` | counted attempt 3                                                 | file group: 6 of 7 suites green, `af-l1-file-big` red on one case only (the known-bug test passed as an expected failure); edit group: `af-l1-state` green, `af-l1-race` red (2 of 2), `af-l1-kill` red | RACE-001 and KILL-002: TEST BUG; 16 MiB: see below           | Job times 2m10s to 4m28s.                                                                                                                                           |
 
 ## Budget
 
 Discovery 1 of 1 used (a second only if the first died of an ENVIRONMENT or CI cause before it probed anything: it did not).
-Counted 2 of 5 used (runs 47578704451, 47579279909). Second discovery (owner ruling, uncounted, edit flows only): the next push. Voids 0 (two is S5). Extra docs pushes 0 of 2.
+Counted 3 of 5 used (runs 47578704451, 47579279909, 47613169141); the push after this note is attempt 4. Second discovery (owner ruling, uncounted, edit flows
+only): run 47612285793, done. Voids 0 (two is S5). Extra docs pushes 0 of 2.
 
 ## Checks
 
@@ -131,10 +133,25 @@ Artifacts `p3-af-l1-af-l1-<suite>-47578704451`. `adb root` ok on attempt 1 in ev
 
 Any run in which the test does not reproduce stops the work and is escalated.
 
+## Counted attempt 3 (run 47613169141, head `a931b6e`)
+
+- **P3-AF-STATE-001: green** (first run; text kept once after landscape and back).
+- **P3-AF-RACE-001: red twice in one run, TEST BUG.** `Export as PDF on screen: not ready within 8 s`. The failure page source
+  (`run/fail-race-001-*.xml`) has `Export as PDF` on screen: the spec searched by exact text only, and the label is a content description there. Fix: find it by
+  name, text or description (`waitForName`). Same helper the discovery used.
+- **P3-AF-KILL-002: red, TEST BUG.** `"Draw freeform" on screen: not ready within 6 s`. The failure page source (`run/fail-kill-002.xml`) is the `Your name on comments`
+  prompt (`Your name`, `Skip`, `Save`): on a fresh install the first annotation tool asks for the name (in discovery the name was already set by the Comment probe). Fix:
+  type a name and `Save`, as the discovery's comment flow did. The case is also split in two (kill, then reopen) because two picker routes in one case exceeded 120 s of wait limits.
+- **P3-AF-FILE-002 `docx-bomb-16MiB`: red, third counted run.** `neither the viewer nor a known refusal within 55 s (59.2 s so far)`. The failure folder
+  (`failure-*16MiB*/top.txt`, `thread-stacks.txt`): the app is alive, `RES 1.7G`, its `DefaultDispatch` thread at 93.9 % CPU with 53.95 s of CPU time, the guest at 3,614,516K used of
+  4,016,524K; `run/fail-bomb16.png` shows the home screen with a loading indicator. So the 16 MiB open is memory-heavy and CPU-bound, and its time has a heavy tail: 24 to 29 s in
+  four runs, more than 59 s in this one. The 55 s bound was derived from four measurements and is already contradicted: no bound can be justified from these data. Not changed;
+  escalated in the stop report. No product claim is made for it (it did not die).
+
 ## 16 MiB open time (bound of `docx-bomb-16MiB`)
 
 Case clock (starts before the picker route): viewer at 27.9 s (47612285793); not yet at 28.4 s (47579279909); up in the capture taken about 2 s after 28.9 s
-(47578704451). After the picker returned: 25.9, 24.8, 24.0 s (three opens, 47612285793 e3a). Worst measured about 31 s; bound 55 s, margin 24 s.
+(47578704451). After the picker returned: 25.9, 24.8, 24.0 s (three opens, 47612285793 e3a). Worst measured about 31 s; bound 55 s, margin 24 s. **Contradicted by run 47613169141: not up at 59.2 s (see above).**
 
 ## Source reading (tag v3.0.0-beta.11, read-only clone, 6 Dec 2026)
 
