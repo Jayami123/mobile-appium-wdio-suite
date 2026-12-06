@@ -20,7 +20,14 @@ export interface Flows {
   fillNewLogin(name: string, username: string, password: string): Promise<void>;
   /** Taps Unlock-screen alerts away: the "Okay" of an error dialog. Returns true when one was shown. */
   dismissErrorAlert(): Promise<boolean>;
+  /** Waits for the item's row: opens the Login type list first when the vault shows the TYPES list. */
   waitItemListed(name: string, timeoutMs?: number): Promise<void>;
+  /** After Save the app shows "View login": waits for it and closes it, back to the vault list. */
+  closeSavedItem(): Promise<void>;
+  /** The vault tab, which returns to the vault root list from any sub-list. */
+  backToVaultRoot(): Promise<void>;
+  /** The text of the open alert, or undefined when none is shown. */
+  alertText(): Promise<string | undefined>;
   lockFromOverflow(): Promise<void>;
   unlockScreenShown(): Promise<boolean>;
   waitUnlockScreen(timeoutMs?: number): Promise<void>;
@@ -85,7 +92,7 @@ export function makeFlows(browser: WebdriverIO.Browser, run: SmokeRun, seed: Vau
       await tap("add item", BW.vaultAddItem);
       await tap("item type Login", BW.addItemTypeLogin);
       // Source: VaultAddEditScreen.kt lines 546 to 550 and 277 to 278: the prompt's dismiss request is Back. Never "Okay".
-      if (await shown(acceptAlertSelector())) {
+      if (await shown(BW.alertOkay)) {
         await browser.back();
         run.log("autofill prompt dismissed with Back");
       }
@@ -96,15 +103,37 @@ export function makeFlows(browser: WebdriverIO.Browser, run: SmokeRun, seed: Vau
     createLogin: async (name, username, password) => {
       await flows.fillNewLogin(name, username, password);
       await tap("item save", BW.itemSave);
+      await flows.closeSavedItem();
+    },
+    closeSavedItem: async () => {
+      await wait("View login", BW.itemViewTitle, 60_000);
+      await tap("close item", BW.closeButton);
       await flows.waitVaultList(60_000);
     },
+    backToVaultRoot: async () => {
+      await tap("vault tab", BW.vaultTab);
+      await flows.waitVaultList(30_000);
+    },
+    alertText: async () => {
+      if (!(await shown(BW.alertTitle))) return undefined;
+      return `${await browser.$(BW.alertTitle).getText()}: ${await browser.$(BW.alertContent).getText()}`;
+    },
     dismissErrorAlert: async () => {
-      const selector = acceptAlertSelector();
-      if (!(await shown(selector))) return false;
-      await tap("alert okay", selector, 10_000);
+      if (!(await shown(BW.alertOkay))) return false;
+      await tap("alert okay", BW.alertOkay, 10_000);
       return true;
     },
-    waitItemListed: (name, timeoutMs = 30_000) => wait("item listed", textContains(name), timeoutMs),
+    waitItemListed: async (name, timeoutMs = 30_000) => {
+      await waitReady(
+        browser,
+        async () => {
+          if (await shown(textContains(name))) return true;
+          if (await shown(BW.loginFilter)) await tap("login type list", BW.loginFilter, 10_000);
+          return false;
+        },
+        { what: "item listed", timeoutMs },
+      );
+    },
     lockFromOverflow: async () => {
       await tap("vault options", BW.vaultOptions);
       await tap("lock", BW.overflowLock);
@@ -136,10 +165,6 @@ export function makeFlows(browser: WebdriverIO.Browser, run: SmokeRun, seed: Vau
     },
   };
   return flows;
-}
-
-function acceptAlertSelector(): string {
-  return 'android=new UiSelector().resourceId("AcceptAlertButton")';
 }
 
 export function textContains(text: string): string {

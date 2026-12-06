@@ -79,7 +79,21 @@ export const BW = {
   itemPassword: byId("LoginPasswordEntry"),
   itemEdit: byId("EditItemButton"),
   unlockButton: byId("UnlockVaultButton"),
-  overflowLock: 'android=new UiSelector().text("Lock")',
+  /**
+   * From counted run 47613435246 (artifact p3-bw-l1-lock-47613435246, failure-logs-out-on-the-5th-wrong-attempt-*, page-source.xml):
+   * the vault overflow menu is `FloatingOptionsContent` with `FloatingOptionsItem` rows whose content description is "Sync" and
+   * "Lock" (no text). After Save the app shows "View login" (`PageTitleLabel`) with `CloseButton`
+   * (artifact p3-bw-smoke-47613435246, failure-logs-in-*, page-source.xml). With items, the vault list shows a TYPES
+   * list (`LoginFilter` with a count) and an "Introducing archive" card, not the items (p3-bw-l1-server-47613435246,
+   * failure-keeps-*). A wrong rate-limit answer opens `AlertPopup` with `AlertTitleText` "An error has occurred".
+   */
+  overflowLock: 'android=new UiSelector().resourceId("FloatingOptionsItem").description("Lock")',
+  itemViewTitle: 'android=new UiSelector().resourceId("PageTitleLabel").text("View login")',
+  closeButton: byId("CloseButton"),
+  loginFilter: byId("LoginFilter"),
+  alertTitle: byId("AlertTitleText"),
+  alertContent: byId("AlertContentText"),
+  alertOkay: byId("AcceptAlertButton"),
 } as const;
 
 /** Overlays that can open over the expected screen. None has been seen yet; the table holds the system dialog only. */
