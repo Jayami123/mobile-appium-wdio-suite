@@ -65,3 +65,7 @@ Four jobs: `p3-bw-smoke` (suite `bw`, `P3-BW-SMOKE-001`), `p3-bw-l1-lock`, `p3-b
 screenshots are blank: the page source, the Vaultwarden log and the REST oracle are the evidence. Runner logins share the
 per-IP login limit with the app (burst 10, then one per 60 s). Evidence: `docs/evidence/p3-bw-lane1.md`; plan:
 `docs/plans/2026-12-06-p3-bw-lane1.md`.
+
+## Bitwarden lane 2
+
+Three jobs: `p3-bw-l2-masvs` (MASVS-001/002/003, suite `bw-l2-masvs`), `p3-bw-l2-screen` (MASVS-004/005 and A11Y-001, suite `bw-l2-screen`), `p3-bw-l2-net` (NET-001, suite `bw-l2-net`); each sets `P3_LANE: bitwarden`. The manifest cases read the pinned APK with `aapt2 dump xmltree` on the runner; the device cases use adb root (`dumpsys`, the data scan, `am start` with hostile intents, `cmd connectivity airplane-mode`) and Appium's `mobile: getClipboard`. Evidence: `docs/evidence/p3-bw-lane2.md`; plan: `docs/plans/2026-12-06-p3-bw-lane2.md`.
