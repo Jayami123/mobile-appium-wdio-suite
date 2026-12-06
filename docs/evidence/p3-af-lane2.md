@@ -1,0 +1,51 @@
+# P3 Artefact lane 2 (quick preview, exported entries, data at rest, lock, network, accessibility): evidence
+
+Artefact v3.0.0-beta.11, official unmodified APK, Android emulator API 34 x86_64 in CI. Plan note: [docs/plans/2026-12-06-p3-af-lane2.md](../plans/2026-12-06-p3-af-lane2.md).
+Artifacts expire 14 days after their run; the excerpts here are what stays. No secret appears in this file.
+
+## Runs
+
+| Run         | Head      | Kind                          | Result                                                                                                                                          | Label                     | Note                                                                                                                                                                              |
+| ----------- | --------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 47637318033 | `264b0e3` | discovery (uncounted, 1 of 1) | all lane 1, OpenTodo, Bitwarden jobs green; discovery h1 and h3 green, h2 red (`RESTORE FAILED: font_scale is 1.0, was unset`); **`check` red** | TEST BUG (two, both mine) | `check`: `findAapt2` unit test ignored a hard-coded SDK path that exists on the runner. h2: `settings get` answers 1.0 after a delete of an unset value. Both fixed in `9fa3ff6`. |
+
+## Budget
+
+Discovery 1 of 1 used. Counted 0 of 5. Voids 0 (two is S5). Extra docs pushes 0 of 2.
+
+## Discovery findings (run 47637318033; artifacts `p3-af-l1-af-l2-h1`, `h2`, `h3` `-47637318033`)
+
+**Merged manifest (h1a).** `aapt2 dump xmltree --file AndroidManifest.xml` of the pinned APK: 11 components, **4 exported**: `MainActivity`, `QuickPreviewActivity`, `WidgetPickActivity` (the app's) and
+`androidx.profileinstaller.ProfileInstallReceiver` (exported, `permission=android.permission.DUMP`, actions INSTALL_PROFILE, SKIP_FILE, SAVE_PROFILE, BENCHMARK_OPERATION, added by a library).
+The owner's ruling expected 3; the merged manifest shows 4, and the allowlist of `P3-AF-MASVS-001` is the 4 (reported at the stop). The receivers `TodoWidget`, `RecentWidget`, `StarredWidget`,
+`NoteWidget`, the service and the two providers are not exported. Permissions (badging and `dumpsys package`): `RECORD_AUDIO`, `VIBRATE`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`,
+`DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`; flags `[ HAS_CODE ALLOW_CLEAR_USER_DATA ]`, no `ALLOW_BACKUP`.
+
+**Hostile intents (h1b).** 3 activities, plain, oversized, five mistyped: no crash, no ANR, no process death in the log. `MainActivity` (SEND) opens the app; `QuickPreviewActivity` and
+`WidgetPickActivity` finish at once (the launcher is the foreground). The oversized extra failed on the SENDER: 64 KiB through `adb shell` ("adb shell failed"), 400 KiB on the host (`spawn E2BIG`),
+so the case reads a 100,000-byte extra from a device file. `am start` for the receiver is refused by the system.
+
+**Data at rest (h1c).** Working copy present while open, gone after Discard; `cache/thumbs/<sha>.png`, `files/recent.json`, `files/notes/notes.json` remain (P3-AF-FIND-001). `Groups: 9997 20141 50141`
+(no 3003); 8 sockets in the fd table. The socket sampling used a uid of -1 (`dumpsys package` has no `userId=`: the case reads the uid from `/proc/<pid>/status`, `Uid: 10141`) and so saw no row:
+the NET-001 measurement is first made by the case. No route to remove a Recent entry was found (the long-press target by title text matched nothing on home).
+
+**Accessibility (h2).** Four screens reached: home, Create sheet, Settings (`More options` then `Settings`), viewer. Measured misses: 2 unnamed (the Create sheet's full-screen scrim, an unlabelled switch in
+Settings), 8 named targets below 48 dp (four home tabs 46 dp high, the viewer's `Back` 42 wide and `Draw` 35 wide, plus stale home nodes under the viewer that the case scopes out). Font scale 2.0:
+nothing outside the display. Settings, how reached: `More options` menu `Today | Thought of the day | Files | Tools | Import audio | Settings`. Proposed finding P3-AF-BUG-003 (stop S1).
+
+**Quick Preview from a caller (h3b).** DocumentsUI ("Files"), `Open with` (via `More options`), the chooser lists `Artefact`, the card (`More options`, `Close`, `Open in Artefact`, `Open`). The stack:
+`QuickPreviewActivity` Hist #1 in the SAME task as `FilesActivity` (task 11); `Open` resumes `MainActivity` of the app's own task (10); Back returns to `FilesActivity`. Recents lists `Artefact`, `Files`.
+
+**Recents with no lock (h3a).** The card region is not blank (non-background fraction 0.2850); no `FLAG_SECURE`/`setRecentsScreenshotEnabled` at the tag (P3-AF-OBS-001).
+
+## Plan corrections
+
+1. The merged manifest exports four components, not five (plan) or three (owner's ruling): the fourth is a library receiver guarded by `DUMP`.
+2. LOCK-001 is a `namedSkip` (owner ruling): no app lock at the pin.
+3. MASVS-002's "removal from Recent" clause is not checked (no route found).
+4. RACE-002's caller is DocumentsUI, reached through `Open with`.
+
+## Found, not fixed
+
+Already known (lane 1): the 840 s cap, the Downloads fallback, the spike evidence correction, the foreground wait before a page-source dump, the shared open route, the smoke's crash classifier,
+the STATE-001 crash (1 of 5 runs), the `Save as` HTML naming. New: the library receiver `ProfileInstallReceiver` is exported (guarded by `DUMP`); whether it is wanted is upstream's call.
