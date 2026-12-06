@@ -98,8 +98,18 @@ export function clickableParentOfText(xml: string, text: string): ParentPick {
   if (matches.length === 0) return { kind: "none" };
   if (matches.length > 1) return { kind: "ambiguous", count: matches.length };
   const textNode = matches[0];
-  const textBox = textNode === undefined ? undefined : boxOf(textNode.bounds);
-  if (textNode === undefined || textBox === undefined) return { kind: "none" };
+  if (textNode === undefined) return { kind: "none" };
+  return smallestClickableContaining(nodes, textNode);
+}
+
+/**
+ * The smallest clickable node among `nodes` whose bounds contain `textNode`, by area (the geometry of clickableParentOfText).
+ * For a caller that has already picked the text node by its own rule (a band, a class), so the same containment is reused.
+ * Ambiguous when two containers tie for the smallest area; none when no clickable node contains it.
+ */
+export function smallestClickableContaining(nodes: readonly UiNode[], textNode: UiNode): ParentPick {
+  const textBox = boxOf(textNode.bounds);
+  if (textBox === undefined) return { kind: "none" };
   const containers: { node: UiNode; box: Box }[] = [];
   for (const node of nodes) {
     if (!node.clickable) continue;

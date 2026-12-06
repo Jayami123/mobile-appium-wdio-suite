@@ -9,7 +9,7 @@ export const FIXTURE_PATH = `${FIXTURE_DIR}/${FIXTURE_NAME}`;
 
 /** A valid one-page PDF, byte for byte the same on every call. */
 export function buildPdf(text: string = FIXTURE_TEXT): Buffer {
-  if (!/^[A-Za-z0-9 ]+$/.test(text)) throw new Error("buildPdf: text outside the plain set");
+  if (!/^[A-Za-z0-9 -]+$/.test(text)) throw new Error("buildPdf: text outside the plain set");
   const stream = `BT /F1 64 Tf 40 380 Td (${text}) Tj ET\n`;
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
