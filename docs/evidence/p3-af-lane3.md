@@ -81,7 +81,7 @@ Oracle: after Print and a force-stop, an `out-*.pdf` in the app's cache that doe
 
 - Source: the print path copies the unlocked copy to `cacheDir/out-<nanoTime>` (`AppViewModel.kt:2370`) and nothing deletes it (`MainActivity.kt:225` to `247`).
 - Encrypted source: the app's own `Set password` flow (plan decision 4). In discovery 5 (47695664006) the output was `<title>_protected.pdf` (1369 bytes) in Downloads, and the protected file opened through the picker.
-- Control: a plain PDF printed and force-stopped leaves no `out-*` in cache (47688529077 and the control in 47699443484 and 47701323764).
+- Control: a plain PDF printed and force-stopped leaves no `out-*` in cache (discovery 2, 47686809379, and discovery 3, 47688529077; the control in 47699443484 and 47701323764).
 - Case: `out-100213860858.pdf` (714 bytes), `out-92362199867.pdf` (713 bytes, counted run 1), `out-105102904144.pdf` (714 bytes, final tree). Each has `%PDF-1.5` at the start, no literal `/Encrypt`, and the sentinel text.
 
 Excerpts:
