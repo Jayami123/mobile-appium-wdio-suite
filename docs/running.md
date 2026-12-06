@@ -16,6 +16,8 @@ CI is the primary path. The emulator needs KVM, which the GitHub Actions `ubuntu
   `af-l1-race`, `af-l1-kill`, `af-l1-smoke`. A test wrapped in `expectDefect` (a known-bug test) passes while its bug exists.
 - `p3-af-l2-sec` job (a matrix of three suites) and `p3-af-l2-ui` job (a matrix of three suites): the Artefact lane 2 cases (`P3-AF-MASVS-001`, `-002`, `P3-AF-LOCK-001` as a `namedSkip`, `P3-AF-NET-001`,
   `P3-AF-RACE-002`, `P3-AF-A11Y-001`, `-002`). Same shape as the lane 1 jobs. Suites: `af-l2-masvs1`, `af-l2-masvs2`, `af-l2-net`, `af-l2-race`, `af-l2-a11y-names`, `af-l2-a11y-targets`.
+- `p3-af-l3-pdfact`, `p3-af-l3-leak` and `p3-af-l3-backup` jobs (one suite each): the Artefact lane 3 cases `P3-AF-PDFACT-001` (`af-l3-pdfact`), `P3-AF-LEAK-001` (`af-l3-leak`) and `P3-AF-BACKUP-001`, whose dynamic part is `af-l3-backup` (the static manifest rule is a unit test that `check` runs). Same shape as the lane 1 and 2 jobs, with `P3_LANE: artefact` and `scripts/ci/run-wdio.sh <suite> artefact`. The backup job first builds the control package from this repo's own fixture source (`scripts/ci/build-fixture.sh`, never committed as an APK) and turns `bmgr` on only for the case, restoring it afterwards. Artifacts are `p3-af-l3-<case>-<run id>`. Evidence: `docs/evidence/p3-af-lane3.md`.
+- Local runs of the lane 1 and 2 suites are not documented in this file, so none is added for lane 3: the CI command above is the only verified form.
 - Element X has no CI job: it is blocked by PRODUCT BUG P3-EX-BUG-001
   ([finding](findings/P3-EX-BUG-001-element-x-main-thread-hang-after-login.md)). Its spec and helpers stay in the repo.
 - `p3-foundation-spike` job: pinned APKs, harness Nextcloud up, emulator smoke, scan, upload. The artifacts are under
