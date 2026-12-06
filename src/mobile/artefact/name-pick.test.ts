@@ -119,3 +119,40 @@ void describe("clickableParentOfText", () => {
     assert.deepEqual(clickableParentOfText(tie, "Open"), { kind: "ambiguous", count: 2 });
   });
 });
+
+/**
+ * The viewer's "More tools" button, as the run 47688529077 dump gives it (bounds exact): a View whose content description
+ * is the name, with no text; its clickable parent View has the same bounds. The full-screen clickable root must lose.
+ */
+void describe("clickableParentOfText on a content description (More tools)", () => {
+  const moreTools = [
+    '<android.view.View index="0" class="android.view.View" text="" content-desc="" clickable="true" bounds="[0,0][1080,2400]" />',
+    '<android.view.View index="1" class="android.view.View" text="" content-desc="More tools" clickable="false" bounds="[260,578][308,626]" />',
+    '<android.view.View index="2" class="android.view.View" text="" content-desc="" clickable="true" bounds="[260,578][308,626]" />',
+  ].join("\n");
+
+  void it("picks the clickable parent with the same bounds as the content-description View", () => {
+    const pick = asOne(clickableParentOfText(moreTools, "More tools"));
+    assert.deepEqual(pick.box, { left: 260, top: 578, right: 308, bottom: 626 });
+    assert.deepEqual(centreOfBox(pick.box), { x: 284, y: 602 });
+    assert.equal(pick.parent.clickable, true);
+  });
+
+  void it("matches the content description exactly, not a prefix of it", () => {
+    assert.deepEqual(clickableParentOfText(moreTools, "More"), { kind: "none" });
+  });
+
+  void it("is ambiguous when two nodes carry the same content description", () => {
+    const twice = `${moreTools}\n<android.view.View content-desc="More tools" clickable="false" bounds="[10,10][20,20]" />`;
+    assert.deepEqual(clickableParentOfText(twice, "More tools"), { kind: "ambiguous", count: 2 });
+  });
+
+  void it("is ambiguous when the described node is itself clickable beside an equal-sized parent (fails closed)", () => {
+    const self = [
+      '<android.view.View clickable="true" bounds="[0,0][1080,2400]" />',
+      '<android.view.View content-desc="More tools" clickable="true" bounds="[260,578][308,626]" />',
+      '<android.view.View clickable="true" bounds="[260,578][308,626]" />',
+    ].join("\n");
+    assert.deepEqual(clickableParentOfText(self, "More tools"), { kind: "ambiguous", count: 2 });
+  });
+});

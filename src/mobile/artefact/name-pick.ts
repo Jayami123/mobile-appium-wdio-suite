@@ -84,15 +84,17 @@ function area(box: Box): number {
 }
 
 /**
- * The clickable parent of a text (lane 3 discovery, P3-AF-PDFACT-001). The dialog's "Open" and "Cancel" are TextViews that
- * are not clickable; each sits inside a clickable View whose bounds contain it. This finds the single TextView whose exact
- * text is `text`, then the SMALLEST clickable node whose bounds contain that TextView (by area), so a full-screen clickable
- * root does not win. Geometry-free for the caller: it needs only the dump. Ambiguous when the text occurs more than once,
- * or when two containers tie for the smallest area. None when the text is absent or has no clickable container.
+ * The clickable parent of a text or a content description (lane 3 discovery, P3-AF-PDFACT-001 and P3-AF-LEAK-001). The dialog's
+ * "Open" and "Cancel" are TextViews that are not clickable; each sits inside a clickable View whose bounds contain it. The
+ * viewer's "More tools" is a View with that content description, not a TextView (its clickable parent has the same bounds).
+ * This finds the single node whose exact text (a TextView) or exact content description (any class) is `text`, then the
+ * SMALLEST clickable node whose bounds contain it (by area), so a full-screen clickable root does not win. Geometry-free for
+ * the caller: it needs only the dump. Ambiguous when the name occurs more than once, or when two containers tie for the
+ * smallest area. None when the name is absent or has no clickable container.
  */
 export function clickableParentOfText(xml: string, text: string): ParentPick {
   const nodes = parseNodes(xml);
-  const matches = nodes.filter((n) => /TextView$/.test(n.cls) && n.text === text);
+  const matches = nodes.filter((n) => (/TextView$/.test(n.cls) && n.text === text) || n.desc === text);
   if (matches.length === 0) return { kind: "none" };
   if (matches.length > 1) return { kind: "ambiguous", count: matches.length };
   const textNode = matches[0];
