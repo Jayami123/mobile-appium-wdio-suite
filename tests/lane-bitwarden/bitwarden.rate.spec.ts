@@ -28,8 +28,14 @@ void describe("P3-BW-SESS-003 the login rate limit", () => {
     const since = new Date().toISOString();
     await flows.signIn(seed.email, env.launch);
     await new Promise((resolve) => setTimeout(resolve, 6_000)); // the app's request and its answer; the log is the oracle
-    run.log(`limited screen texts: ${await flows.screenTexts()}`);
+    // Observed in run 47613435246: the app answers a 429 with an alert "An error has occurred: This is not a recognized
+    // Bitwarden server. You may need to check with your provider or update your server." (recorded, then pinned).
+    const alert = await flows.alertText();
+    run.log(`limited screen alert: ${alert ?? "none"}`);
+    assert.ok(alert?.startsWith("An error has occurred") === true, "the app shows no error alert while limited");
+    assert.match(alert, /not a recognized Bitwarden server/, "the 429 alert text changed");
     assert.equal(await browser.$(BW.vaultTitle).isDisplayed(), false, "the vault shows while the IP is limited");
+    assert.equal(await flows.dismissErrorAlert(), true, "the alert could not be dismissed");
     assert.equal(await browser.$(BW.masterPassword).isDisplayed(), true, "the app left the login screen");
     const limited = findRoute(await logSince(since), { method: "POST", path: /^\/identity\/connect\/token$/ });
     assert.equal(limited.length, 1, "the app must send exactly one token request for one tap (no retry loop)");

@@ -75,6 +75,7 @@ void describe("P3-BW-SMOKE-001 Bitwarden: login, create an item, lock, unlock", 
     await run.step(browser, {
       name: "lock",
       run: async () => {
+        await flows.backToVaultRoot();
         await flows.lockFromOverflow();
         await flows.waitUnlockScreen();
         assert.equal(

@@ -170,7 +170,7 @@ void describe("P3-BW-RACE-002 double Save and Save then kill", () => {
     } catch {
       run.log("second Save tap found no Save control (the screen had already closed)");
     }
-    await flows.waitVaultList(60_000);
+    await flows.closeSavedItem();
     await pollUntil("the saved cipher", async () => ((await countOwned()) > 0 ? true : undefined), 20_000);
     await new Promise((resolve) => setTimeout(resolve, 10_000)); // a late second create would show within 10 s
     assert.equal(await countOwned(), 1, "REST must show exactly one cipher with the sentinel");

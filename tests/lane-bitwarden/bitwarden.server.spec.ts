@@ -180,7 +180,8 @@ void describe("P3-BW-SESS-002 TOTP two-step login", () => {
     await flows.type("two-step wrong code", BW.twoStepCode, "000000", false);
     await flows.tap("continue", BW.twoStepContinue);
     await pause(3_000); // the error draws; its text is recorded
-    run.log(`wrong code screen texts: ${await flows.screenTexts()}`);
+    run.log(`wrong code alert: ${(await flows.alertText()) ?? "none"}`);
+    assert.equal(await flows.dismissErrorAlert(), true, "no error alert after a wrong code");
     const afterWrong = await logSince(since);
     assert.equal(
       findRoute(afterWrong, { method: "POST", path: /^\/identity\/connect\/token$/, status: 200 }).length,
