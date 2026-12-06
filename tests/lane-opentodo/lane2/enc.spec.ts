@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { randomBytes } from "node:crypto";
 import { browser } from "@wdio/globals";
+import { shell } from "../../../src/oracles/adb.js";
 import { sentinelAbsent, sentinelPresent, holderNames } from "../../../src/mobile/opentodo/data-scan.js";
 import { closeKit, openApp, openKit, scanData, sleep, withCase, type Kit } from "../../../src/mobile/opentodo/kit.js";
 import { OTX } from "../../../src/mobile/opentodo/lane1-screens.js";
@@ -29,6 +30,11 @@ after(async () => {
 
 const text = (t: string): string => OTX.textContains(t);
 const clickText = async (t: string, what: string): Promise<void> => {
+  // A button below the viewport (keyboard up) is not in the page source: scroll a bounded number of times, then wait.
+  for (let i = 0; i < 3 && !(await browser.$(text(t)).isDisplayed()); i += 1) {
+    await shell("input swipe 160 380 160 200 300");
+    await sleep(1000);
+  }
   await waitReady(browser, async () => (await browser.$(text(t)).isDisplayed()) || undefined, {
     what: `${what} on screen`,
     timeoutMs: 30_000,
@@ -52,9 +58,19 @@ describe("P3-OT-MASVS-002 a locked encrypted account leaves no plaintext in the 
       await clickText("End-to-end encryption", "the encryption page");
       await kit.run.snapshot(browser, "encryption-page");
       await clickText("Set up encryption", "Set up encryption");
-      const fields = await browser.$$('//android.widget.EditText[@password="true"]');
+      // The form is longer than the viewport once the keyboard is up (run 47616476964: only the first field was exposed), so
+      // the first field is typed, then the page is scrolled until the second one is exposed.
+      const passwordFields = async (): Promise<WebdriverIO.Element[]> => [
+        ...(await browser.$$('//android.widget.EditText[@password="true"]')),
+      ];
+      await (await passwordFields())[0]?.setValue(passphrase);
+      for (let i = 0; i < 4 && (await passwordFields()).length < 2; i += 1) {
+        await shell("input swipe 160 380 160 200 300");
+        await sleep(1200);
+      }
+      const fields = await passwordFields();
       assert.equal(fields.length, 2, "the passphrase form must have two password fields");
-      for (const f of fields) await f.setValue(passphrase);
+      await fields[1]?.setValue(passphrase);
       await kit.run.snapshot(browser, "passphrase-form");
       await clickText("Next", "Next");
       const box = await waitReady(

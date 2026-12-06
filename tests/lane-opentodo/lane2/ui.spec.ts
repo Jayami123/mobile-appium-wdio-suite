@@ -43,11 +43,24 @@ const goTo = async (screen: Screen): Promise<void> => {
   await sleep(2500);
 };
 
-/** A page-spanning container (the WebView's clickable root views) is not a control: 80% of the display or more. */
-const isContainer = (n: A11yNode, size: { width: number; height: number }): boolean => {
-  if (n.bounds === undefined) return false;
-  const area = (n.bounds.right - n.bounds.left) * (n.bounds.bottom - n.bounds.top);
-  return area >= 0.8 * size.width * size.height;
+/**
+ * A container is not a control: a node that spans 80% of the display or more, or that encloses another interactive node
+ * (counted run 47616476964: the add dialog's two clickable Views, [0,24][320,394], enclose Close, the field and the chips).
+ */
+const isContainer = (n: A11yNode, size: { width: number; height: number }, all: readonly A11yNode[]): boolean => {
+  const b = n.bounds;
+  if (b === undefined) return false;
+  const area = (b.right - b.left) * (b.bottom - b.top);
+  if (area >= 0.8 * size.width * size.height) return true;
+  return all.some(
+    (o) =>
+      o !== n &&
+      o.bounds !== undefined &&
+      o.bounds.left >= b.left &&
+      o.bounds.top >= b.top &&
+      o.bounds.right <= b.right &&
+      o.bounds.bottom <= b.bottom,
+  );
 };
 
 async function controls(label: string): Promise<{ nodes: A11yNode[]; size: { width: number; height: number } }> {
@@ -55,7 +68,8 @@ async function controls(label: string): Promise<{ nodes: A11yNode[]; size: { wid
   await kit.run.snapshot(browser, `audit-${label}`);
   const size = displaySize(source);
   assert.ok(size !== undefined && size.width > 0, "the display size was not in the page source");
-  const nodes = interactive(parseNodes(source), PKG).filter((n) => !isContainer(n, size));
+  const all = interactive(parseNodes(source), PKG);
+  const nodes = all.filter((n) => !isContainer(n, size, all));
   kit.run.log(
     `audit ${label}: ${String(nodes.length)} control(s) on a ${String(size.width)}x${String(size.height)} display`,
   );
