@@ -117,6 +117,12 @@ export const config: WebdriverIO.Config = {
     "af-l2-race": ["./tests/lane-artefact/lane2/race-002.spec.ts"],
     "af-l2-a11y-names": ["./tests/lane-artefact/lane2/a11y-001.spec.ts"],
     "af-l2-a11y-targets": ["./tests/lane-artefact/lane2/a11y-002.spec.ts"],
+    // TEMPORARY discovery, removed before the PR is marked ready (lane 3, phase A).
+    "af-l3-disc": [
+      "./tests/lane-artefact/lane3/disc/d1-links.spec.ts",
+      "./tests/lane-artefact/lane3/disc/d2-print.spec.ts",
+      "./tests/lane-artefact/lane3/disc/d3-backup.spec.ts",
+    ],
     // OpenTodo lane 1. These names are unknown to laneFromArgv, so the jobs set P3_LANE=opentodo.
     "ot-l1-core": ["./tests/lane-opentodo/lane1/core.spec.ts"],
     "ot-l1-sess": ["./tests/lane-opentodo/lane1/sess.spec.ts"],
