@@ -70,4 +70,26 @@ void describe("device state", () => {
     await assert.rejects(state.setFontScale(9));
     await assert.rejects(state.setFontScale(Number.NaN));
   });
+
+  void it("accepts font_scale 1.0 after a delete of an unset value (settings get answers 1.0, run 47637318033), and only for that key", async () => {
+    const store = new Map<string, string>();
+    let deleted = false;
+    const sh = (c: string): Promise<string> => {
+      const get = /^settings get system (\w+)$/.exec(c);
+      if (get?.[1] !== undefined)
+        return Promise.resolve(get[1] === "font_scale" && deleted ? "1.0" : (store.get(get[1]) ?? "null"));
+      const put = /^settings put system (\w+) (\S+)$/.exec(c);
+      if (put?.[1] !== undefined && put[2] !== undefined) store.set(put[1], put[2]);
+      const del = /^settings delete system (\w+)$/.exec(c);
+      if (del?.[1] !== undefined) {
+        store.delete(del[1]);
+        deleted = true;
+      }
+      return Promise.resolve("");
+    };
+    const state = new DeviceState(sh);
+    await state.setFontScale(2);
+    await state.restoreAll();
+    assert.equal(store.has("font_scale"), false);
+  });
 });

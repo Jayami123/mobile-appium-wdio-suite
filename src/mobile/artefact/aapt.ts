@@ -9,8 +9,11 @@ import { join } from "node:path";
  */
 
 /** The newest `aapt2` under the Android SDK build-tools of the runner, or undefined. */
-export function findAapt2(env: NodeJS.ProcessEnv = process.env): string | undefined {
-  const roots = [env["ANDROID_HOME"], env["ANDROID_SDK_ROOT"], "/usr/local/lib/android/sdk"].filter(
+export function findAapt2(
+  env: NodeJS.ProcessEnv = process.env,
+  fallbackRoots: readonly string[] = ["/usr/local/lib/android/sdk"],
+): string | undefined {
+  const roots = [env["ANDROID_HOME"], env["ANDROID_SDK_ROOT"], ...fallbackRoots].filter(
     (d): d is string => d !== undefined && d !== "",
   );
   const found: string[] = [];

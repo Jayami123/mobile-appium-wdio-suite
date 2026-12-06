@@ -107,17 +107,46 @@ export interface AuditResult {
 export const MIN_TARGET_DP = 48;
 
 export interface AuditOptions {
+  /**
+   * Audit only the screen on top that holds this named node: home nodes stay in the tree under a viewer (run 47563998999), so the viewer is the
+   * LAST of two or more sibling subtrees at the first level where the anchor sits in the last one. Without an anchor the whole tree is audited.
+   */
+  readonly scopeAnchor?: string;
   readonly appPackage: string;
   readonly densityDpi: number;
   readonly width: number;
   readonly height: number;
 }
 
+function pathTo(nodes: readonly TreeNode[], name: string): TreeNode[] | undefined {
+  for (const n of nodes) {
+    if (ownName(n) === name) return [n];
+    const below = pathTo(n.children, name);
+    if (below !== undefined) return [n, ...below];
+  }
+  return undefined;
+}
+
+/** The subtree of the top screen holding the anchor (see `AuditOptions.scopeAnchor`); the whole forest when it cannot be told. */
+export function scopeOf(roots: readonly TreeNode[], anchor: string): readonly TreeNode[] {
+  const path = pathTo(roots, anchor);
+  if (path === undefined) return roots;
+  for (let i = 0; i + 1 < path.length; i++) {
+    const node = path[i];
+    const next = path[i + 1];
+    if (node !== undefined && next !== undefined && node.children.length > 1 && node.children.at(-1) === next)
+      return [next];
+  }
+  return roots;
+}
+
 export function auditScreen(xml: string, options: AuditOptions): AuditResult {
   if (!(options.densityDpi > 0)) throw new Error("audit: the density must be positive");
   const dp = (px: number): number => (px * 160) / options.densityDpi;
   const items: AuditItem[] = [];
-  for (const n of walk(parseTree(xml))) {
+  const forest = parseTree(xml);
+  const scoped = options.scopeAnchor === undefined ? forest : scopeOf(forest, options.scopeAnchor);
+  for (const n of walk(scoped)) {
     if (!n.clickable || !n.enabled || n.pkg !== options.appPackage) continue;
     const b = parseBounds(n.bounds);
     if (b === undefined) continue;

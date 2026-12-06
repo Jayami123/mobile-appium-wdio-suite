@@ -53,3 +53,27 @@ export function startOutcome(output: string): "started" | "refused" | "sender-fa
     return "sender-failure";
   return /Status: ok|Starting:|Complete/.test(output) ? "started" : "sender-failure";
 }
+
+/**
+ * An oversized string extra read from a file on the device: `am start ... --es key "$(cat <file>)"`. Lane 2 discovery (run 47637318033) showed a 64 KiB
+ * argument fail in `adb shell` and a 400 KiB one fail on the host (`spawn E2BIG`), both on the sender's side. A device file keeps the host argv short, and the
+ * shell's own limit (one argument at most 128 KiB) is the sender's limit then; the case sizes it under that and records an `am` failure as the sender's.
+ */
+export function oversizedFromFile(
+  pkg: string,
+  cls: string,
+  key: string,
+  file: string,
+  bytes: number,
+  action?: string,
+): HostileIntent {
+  if (!SAFE_KEY.test(key)) throw new Error("exported: bad extra key");
+  if (!/^\/data\/local\/tmp\/p3af-[A-Za-z0-9._-]+$/.test(file))
+    throw new Error("exported: the extra file must be a p3af- file in /data/local/tmp");
+  if (!Number.isInteger(bytes) || bytes < 1 || bytes > 120_000)
+    throw new Error("exported: file-based extra out of range (1 byte to 120,000 bytes)");
+  return {
+    label: `string extra of ${String(bytes)} bytes from a file`,
+    command: `sh -c 'am start -W -n ${component(pkg, cls)}${action === undefined ? "" : ` -a ${action}`} --es ${key} "$(cat ${file})"'`,
+  };
+}

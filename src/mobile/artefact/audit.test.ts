@@ -68,3 +68,29 @@ void describe("auditScreen", () => {
     );
   });
 });
+
+void describe("auditScreen scoping", () => {
+  const view = (attrs: string, inner = ""): string =>
+    `<android.view.View package="${P}" enabled="true" ${attrs}>${inner}</android.view.View>`;
+  const home = view('clickable="true" text="" content-desc="" bounds="[0,0][40,40]"');
+  const viewer = view(
+    'clickable="false" text="" content-desc="" bounds="[0,0][320,640]"',
+    view('clickable="true" text="" content-desc="Back" bounds="[0,0][48,48]"'),
+  );
+  const xml = `<hierarchy>${view('clickable="false" text="" content-desc="" bounds="[0,0][320,640]"', home + viewer)}</hierarchy>`;
+
+  void it("audits only the last sibling subtree that holds the anchor (the viewer over the stale home nodes)", () => {
+    const all = auditScreen(xml, { appPackage: P, densityDpi: 160, width: 320, height: 640 });
+    const scoped = auditScreen(xml, { appPackage: P, densityDpi: 160, width: 320, height: 640, scopeAnchor: "Back" });
+    assert.equal(all.interactive, 2);
+    assert.equal(scoped.interactive, 1);
+    assert.equal(scoped.unnamedMerged.length, 0);
+  });
+
+  void it("audits the whole tree when the anchor is absent", () => {
+    assert.equal(
+      auditScreen(xml, { appPackage: P, densityDpi: 160, width: 320, height: 640, scopeAnchor: "Nope" }).interactive,
+      2,
+    );
+  });
+});

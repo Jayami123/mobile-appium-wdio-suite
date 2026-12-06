@@ -86,6 +86,6 @@ void describe("badgingPermissions and findAapt2", () => {
   });
 
   void it("finds nothing when no SDK path exists", () => {
-    assert.equal(findAapt2({ ANDROID_HOME: "/nonexistent-sdk-path-for-test" }), undefined);
+    assert.equal(findAapt2({ ANDROID_HOME: "/nonexistent-sdk-path-for-test" }, []), undefined);
   });
 });

@@ -63,8 +63,11 @@ export class DeviceState {
       try {
         await this.sh(restoreCommand(snapshot));
         const now = parseSetting(await this.sh(`settings get system ${snapshot.key}`));
-        if (now !== snapshot.initial)
-          failures.push(`${snapshot.key} is ${now ?? "unset"}, was ${snapshot.initial ?? "unset"}`);
+        // `settings delete system font_scale` makes `settings get` answer 1.0, not null (lane 2 discovery h2): for that key unset and 1.0 are the same.
+        const same =
+          now === snapshot.initial ||
+          (snapshot.key === "font_scale" && snapshot.initial === undefined && now === "1.0");
+        if (!same) failures.push(`${snapshot.key} is ${now ?? "unset"}, was ${snapshot.initial ?? "unset"}`);
       } catch (error) {
         failures.push(`${snapshot.key}: ${error instanceof Error ? error.message : "error"}`);
       }

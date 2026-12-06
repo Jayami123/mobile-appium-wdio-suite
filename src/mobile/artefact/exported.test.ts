@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { mistypedStarts, oversizedStart, plainStart, startOutcome } from "./exported.js";
+import { oversizedFromFile, mistypedStarts, oversizedStart, plainStart, startOutcome } from "./exported.js";
 
 void describe("hostile intent builders", () => {
   void it("builds am start -n commands only, with the extras asked", () => {
@@ -32,5 +32,25 @@ void describe("hostile intent builders", () => {
     assert.equal(startOutcome("java.lang.SecurityException: Permission Denial"), "refused");
     assert.equal(startOutcome("/system/bin/sh: Argument list too long"), "sender-failure");
     assert.equal(startOutcome(""), "sender-failure");
+  });
+});
+
+void describe("oversizedFromFile", () => {
+  void it("builds a sh -c command that reads the extra from a p3af file, within the limits", () => {
+    const i = oversizedFromFile(
+      "a.b",
+      ".C",
+      "k.k",
+      "/data/local/tmp/p3af-big.txt",
+      100_000,
+      "android.intent.action.SEND",
+    );
+    assert.equal(
+      i.command,
+      `sh -c 'am start -W -n a.b/.C -a android.intent.action.SEND --es k.k "$(cat /data/local/tmp/p3af-big.txt)"'`,
+    );
+    assert.throws(() => oversizedFromFile("a.b", ".C", "k", "/sdcard/x", 10));
+    assert.throws(() => oversizedFromFile("a.b", ".C", "k", "/data/local/tmp/p3af-x", 120_001));
+    assert.throws(() => oversizedFromFile("a.b", ".C", "k;", "/data/local/tmp/p3af-x", 5));
   });
 });
