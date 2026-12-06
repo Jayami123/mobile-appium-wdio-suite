@@ -1,0 +1,39 @@
+# P3 OpenTodo lane 2: evidence
+
+Running log. Plan note: docs/plans/2026-12-06-p3-ot-lane2.md. Branch `feat/2026-12-06-p3-ot-lane2`, PR https://github.com/Jayami123/mobile-appium-wdio-suite/pull/17.
+
+## Run table
+
+| Run         | Head    | Kind      | Result                                                                                                                                 |
+| ----------- | ------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| 47615556303 | cb00ca7 | discovery | job `p3-ot-l2-discovery` ran 3m45s and probed everything below; two probes failed on an oversized `adb shell` argument and a stale tap |
+
+## Discovery findings (artifact p3-ot-l2-discovery-47615556303, opentodo/run/)
+
+- Device: density 160, display 320x640 (one pixel is one dp), rotation accelerometer 1 user 0, font_scale unset, night mode no.
+- Package (`dumpsys package app.opentodo`): `pkgFlags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ]` (no ALLOW_BACKUP, no DEBUGGABLE). Components with
+  intent filters in the resolver tables: BootReceiver, the five widgets, MainActivity, PushReceiver (and androidx library components).
+- A11Y audit (names, targets under 48 dp, bounds), dumps `audit-*`:
+  - unnamed: only full-screen clickable `View` containers (bounds the whole page), on every screen; no named-less control otherwise.
+  - small targets: Inbox "Open menu" 40x41 dp, "Display options" 32x33, "Inbox menu" 36x33; the add dialog's "Close" 36x32, "When", "Priority", "Label",
+    "Estimate", "Project" 38x38, "Notes" 38x38; Today "Open Upcoming" 98x18, "Close the day" 126x32; Search results rows 320x18 to 34. At font scale 2.0
+    the bottom bar buttons are 25x112 dp. None is outside the display.
+- Rotation (dump 014): the text typed into the add dialog read back as empty after rotating to landscape ("Add a task…" placeholder shown).
+  SUSPECTED PRODUCT BUG for STATE-001; one observation so far, the counted runs decide.
+- Offline queue: with the proxy blocking, 3 tasks added in the app; after force-stop and restore all 3 reached the server within 3 s, with no sign-in
+  needed. A request held and then reset gave exactly one task. Two taps on the dialog's Add task gave one task.
+- Settings: sections YOU (Account, Workspaces, Appearance), APP, DATA, SERVER. No "ncrypt" text on the Settings page itself; encryption sits
+  under Account (docs/settings-you.md: "End-to-end encryption"; EncryptionPanel.tsx: "Set up encryption", "Lock this device").
+- Back stack: not recorded (the probe failed on a stale tap after the Search overlay). The case log is rewritten from MainActivity.kt:166-176.
+- Intents: the probe with a 100 KB argument failed in `adb shell`; lane 2 uses 60 KB and files.
+- Logcat: 1.6 M chars, no seeded credential value and no `opentodo_session=` shape.
+- `GET /api/v1/me` field names include `encryption`.
+
+## Decisions applied
+
+- D15 baselines: the first counted run writes candidate PNGs under `artifacts/opentodo/candidates/` and compares each picture with a second capture
+  of itself (noise limit 0.5% of unmasked pixels, start value); baselines are committed after a green run.
+- D16: no allowlist. A11Y gates assert strictly; a failure on a product control is a finding (S1).
+- Full-screen containers (80% of the display or more) are not controls in the A11Y audits.
+- MASVS-002 turns encryption on for memberA in the app; the job's harness is torn down, so the account is not restored.
+- FILE-001: `am` cannot send 100 URIs, so the many-files part is not covered (recorded here).
