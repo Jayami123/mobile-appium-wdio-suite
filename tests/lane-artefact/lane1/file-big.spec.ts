@@ -16,19 +16,17 @@ import { CaseRun } from "./support.js";
  * opens within a bounded time or refuses; the process stays alive; no out-of-memory kill in logcat.
  *
  * Observed (first, then pinned): a 5,000-page PDF (788,255 bytes) opens to "Page 1 of 5000" in about 5 s (runs 47577404859,
- * 47578704451, 47579279909). A DOCX of 57,922 bytes that inflates to 16 MiB opens to "Page 1 of 7804" but only after about 25 to 31 s
- * (the clock starts before the picker route): viewer at 27.9 s (run 47612285793); still loading at 28.4 s (run 47579279909,
- * `run/fail-docx-bomb-16MiB.png`: home with a loading indicator); up in the capture taken within about 2 s after 28.9 s (run
- * 47578704451); 25.9, 24.8 and 24.0 s after the picker returned in three opens of one run (47612285793, discovery e3a). Worst
- * measured about 31 s; the bound is 55 s (the worst plus 24 s of margin, about 77 %). It is a test assertion bound, not a CI timeout. A DOCX of 228,783 bytes that inflates to 64 MiB (the
+ * 47578704451, 47579279909).
+ * A 16 MiB inflation control was REMOVED by the owner (option 2): it is heavy and its open time has a heavy tail (run 47613169141: still
+ * loading at 59.2 s, 1.7 GB RES, 94 % CPU; 24 to 29 s in four other runs). See docs/findings/P3-AF-BUG-001-docx-inflation-memory-kill.md.
+ * A DOCX of 228,783 bytes that inflates to 64 MiB (the
  * part is exactly 67,108,864 bytes) takes the app's process down 9 to 13 s after the open, three runs of three: the events
  * buffer of run 47579279909 shows `am_low_memory`, an lmkd `killinfo` for the app at oom_score_adj 0 with kill reason 3, then
  * `am_proc_died` for the app (docs/findings/P3-AF-BUG-001-docx-inflation-memory-kill.md). That case is split: the guard test
  * keeps the setup and every other assertion and passes; the known-bug test holds only the labelled assertion (process alive,
  * no out-of-memory kill) and is wrapped in `expectDefect` (an `expectedDefect` marker, src/mobile/artefact/known-bug.ts).
  *
- * Wait limits per case (seconds): placing 10, picker route 34 (limits below), outcome 25 (pages, guard, known bug) or 55 (16
- * MiB), reset 20 (10 + 10): 89 and 119. Per suite: the boot hook 150, plus 89 + 119 + 89 + 89 = 386, total 536.
+ * Wait limits per case (seconds): placing 10, picker route 34 (limits below), outcome 25, reset 20 (10 + 10) = 89 each. Per suite: the boot hook 150, plus 3 x 89 = 267, total 417.
  */
 const LIMITS: PickerLimits = { create: 6_000, openFile: 6_000, picker: 8_000, recent: 6_000, back: 8_000 };
 const caseId = "P3-AF-FILE-002";
@@ -101,25 +99,6 @@ describe(`${caseId} big files: a huge page count and compressed OOXML`, () => {
         assert.equal(outcome.kind, "viewer", `no viewer within 25 s (${seconds} s so far)`);
         assert.equal(await deviceSha256(path), before, "the source file changed");
         await c.assertHealthy("pdf-5000-pages");
-      },
-    );
-  });
-
-  it(`${caseId} docx-bomb-16MiB: opens within a bounded time (55 s), process alive, no out-of-memory kill`, async () => {
-    await open(
-      "bomb16.docx",
-      () => buildDocxBomb(16 * 1024 * 1024),
-      55_000,
-      async (outcome, seconds, path, before) => {
-        if (outcome.kind === "died")
-          throw new Error(`the app process died while opening the 16 MiB inflation (${seconds} s)`);
-        assert.equal(
-          outcome.kind,
-          "viewer",
-          `neither the viewer nor a known refusal within 55 s (${seconds} s so far)`,
-        );
-        assert.equal(await deviceSha256(path), before, "the source file changed");
-        await c.assertHealthy("docx-bomb-16MiB");
       },
     );
   });
