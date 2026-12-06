@@ -7,8 +7,8 @@ The three smokes (`P3-EX-SMOKE-001`, `P3-OT-SMOKE-001`, `P3-AF-SMOKE-001`) use t
 OpenTodo and Artefact ones; the Element X one is kept in the repo and not run, because of a product bug. Their evidence is in
 [docs/evidence/p3-spike-v2.md](docs/evidence/p3-spike-v2.md). An earlier Nextcloud and Joplin foundation smoke stays in
 the repo.
-The Bitwarden Android lane (against Vaultwarden over https) is a spike, not a smoke: it answers feasibility gates, claims no case id and has no row in the pass table. Its evidence is in
-[docs/evidence/p3-bw-spike.md](docs/evidence/p3-bw-spike.md).
+The Bitwarden Android lane (against Vaultwarden over https) has one smoke, `P3-BW-SMOKE-001` (create a login item, lock, unlock), and a lane 1 case list for lock, session, IDOR and race checks. Its evidence is in
+[docs/evidence/p3-bw-lane1.md](docs/evidence/p3-bw-lane1.md); the earlier feasibility spike is in [docs/evidence/p3-bw-spike.md](docs/evidence/p3-bw-spike.md).
 The backend is the harness at `v0.6.17`. Working rules are in [CLAUDE.md](CLAUDE.md). The run guide is
 [docs/running.md](docs/running.md). Live evidence and gate verdicts are in
 [docs/evidence/lane0-spike.md](docs/evidence/lane0-spike.md).
@@ -41,6 +41,16 @@ A case is listed after two green CI runs of the same spec.
 | P3-AF-STATE-001 | Artefact v3.0.0-beta.11 | text box keeps its text once after landscape and back                                                                                                   | 47620614048 (5 of 5 owner re-runs on head 4c4c8e9) |
 | P3-AF-STATE-002 | Artefact v3.0.0-beta.11 | after a system process death the app starts again, no corrupt file, source unchanged (no autosave is a design pin)                                      | 47620614048 (5 of 5 owner re-runs on head 4c4c8e9) |
 | P3-AF-RACE-001  | Artefact v3.0.0-beta.11 | a double tap on `Export as PDF` writes two files, an expected failure of [P3-AF-BUG-002](docs/findings/P3-AF-BUG-002-double-export-two-files.md)        | 47620614048 (5 of 5 owner re-runs on head 4c4c8e9) |
+| P3-BW-SMOKE-001 | Bitwarden 2026.11.1     | Log in to Vaultwarden, create a login item, lock, unlock, and see the item                                                                              | 47620378483 (5 of 5 owner re-runs on 9687579)      |
+| P3-BW-LOCK-001  | Bitwarden 2026.11.1     | The lock survives a background kill and a force-stop                                                                                                    | 47620378483 (5 of 5 owner re-runs on 9687579)      |
+| P3-BW-LOCK-002  | Bitwarden 2026.11.1     | The session timeout locks on background (Immediately), and not on the default                                                                           | 47620378483 (5 of 5 owner re-runs on 9687579)      |
+| P3-BW-LOCK-003  | Bitwarden 2026.11.1     | The wrong-unlock counter survives process death and logs out on the 5th                                                                                 | 47620378483 (5 of 5 owner re-runs on 9687579)      |
+| P3-BW-SESS-001  | Bitwarden 2026.11.1     | A server-side security-stamp reset signs the app out                                                                                                    | 47620378483 (5 of 5 owner re-runs on 9687579)      |
+| P3-BW-SESS-002  | Bitwarden 2026.11.1     | TOTP two-step: wrong code refused, right code accepted, replay refused                                                                                  | 47620378483 (5 of 5 owner re-runs on 9687579)      |
+| P3-BW-SESS-003  | Bitwarden 2026.11.1     | The login rate limit answers 429 with no retry loop, then recovers                                                                                      | 47620378483 (5 of 5 owner re-runs on 9687579)      |
+| P3-BW-IDOR-001  | Bitwarden 2026.11.1     | Another user's cipher never reaches the app or its data                                                                                                 | 47620378483 (5 of 5 owner re-runs on 9687579)      |
+| P3-BW-RACE-001  | Bitwarden 2026.11.1     | A stale edit is refused and the server keeps the API version                                                                                            | 47620378483 (5 of 5 owner re-runs on 9687579)      |
+| P3-BW-RACE-002  | Bitwarden 2026.11.1     | Double Save and Save then kill never create two ciphers                                                                                                 | 47620378483 (5 of 5 owner re-runs on 9687579)      |
 | P3-EX-SMOKE-001 | Element X v26.11.1      | blocked by PRODUCT BUG P3-EX-BUG-001; no pass is claimed                                                                                                | none                                               |
 
 [P3-EX-BUG-001](docs/findings/P3-EX-BUG-001-element-x-main-thread-hang-after-login.md): Element X's main thread hangs right after login.

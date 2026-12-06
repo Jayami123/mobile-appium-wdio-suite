@@ -651,8 +651,8 @@ jobs:
         timeout-minutes: 2
 
   # Bitwarden spike (feasibility gates G0 to G6; no plan-v2 case id). Spike-only: do not merge.
-  p3-bw-spike:
-    name: p3-bw-spike
+  p3-bw-smoke:
+    name: p3-bw-smoke
     runs-on: ubuntu-latest
     # Step caps: 1+1+3+1+5+5+22+3+1+2+2 = 46; margin 11. Do not raise the job timeout; split the job if caps do not fit.
     timeout-minutes: 57
@@ -690,10 +690,10 @@ jobs:
           node node_modules/qa-portfolio-harness/scripts/ready.mjs vaultwarden
           node scripts/ci/export-masks.mjs vaultwarden
         timeout-minutes: 5
-      - name: Emulator spike (Bitwarden)
+      - name: Emulator smoke (Bitwarden)
         env:
           SCAN_PRODUCTS: vaultwarden
-          ARTIFACT_NAME: p3-bw-spike-${{ github.run_id }}
+          ARTIFACT_NAME: p3-bw-smoke-${{ github.run_id }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
@@ -733,7 +733,274 @@ jobs:
         if: always() && steps.scan.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: p3-bw-spike-${{ github.run_id }}
+          name: p3-bw-smoke-${{ github.run_id }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+        timeout-minutes: 2
+
+  p3-bw-l1-lock:
+    name: p3-bw-l1-lock
+    runs-on: ubuntu-latest
+    # Step caps: 1+1+3+1+5+5+22+3+1+2+2 = 46; margin 11. Do not raise the job timeout; split the job if caps do not fit.
+    timeout-minutes: 57
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+        timeout-minutes: 1
+      - name: Setup Node 22.23.5
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.23.5"
+        timeout-minutes: 1
+      - name: Install dependencies (scripts enabled for the harness prepare step)
+        run: |
+          npm ci --ignore-scripts=false
+          bash scripts/ci/ensure-harness-dist.sh
+        timeout-minutes: 3
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+        timeout-minutes: 1
+      - name: Build and fetch the pinned Bitwarden APK (size and SHA-256 checked)
+        env:
+          APKS_ONLY: bitwarden
+        run: npm run build && npm run apks:fetch
+        timeout-minutes: 5
+      - name: Harness vaultwarden up, readiness, masks
+        run: |
+          npm run harness:up:vaultwarden
+          node node_modules/qa-portfolio-harness/scripts/ready.mjs vaultwarden
+          node scripts/ci/export-masks.mjs vaultwarden
+        timeout-minutes: 5
+      - name: Emulator lane 1 lock group (Bitwarden)
+        env:
+          P3_LANE: bitwarden
+          SCAN_PRODUCTS: vaultwarden
+          ARTIFACT_NAME: p3-bw-l1-lock-${{ github.run_id }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          ram-size: 4096M
+          cores: 2
+          disable-animations: true
+          emulator-boot-timeout: 300
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash scripts/ci/run-wdio.sh bw-l1-lock bitwarden
+        timeout-minutes: 22
+      - name: Harness down (always)
+        if: always()
+        run: npm run harness:down:vaultwarden
+        timeout-minutes: 3
+      - name: Guard, no harness containers left
+        if: always()
+        run: |
+          left="$(docker ps -a --filter name=qa-harness --format '{{.Names}}')"
+          if [ -n "$left" ]; then
+            echo "harness containers left: $left"
+            exit 1
+          fi
+          echo "no harness containers left"
+        timeout-minutes: 1
+      - name: Redact, then scan artifacts for credential values (fail closed, before upload)
+        id: scan
+        if: always()
+        env:
+          SCAN_PRODUCTS: vaultwarden
+        run: |
+          node dist/scripts/redact-artifacts.js artifacts
+          npm run scan:artifacts -- artifacts
+        timeout-minutes: 2
+      - name: Upload artifacts (only after a passed scan)
+        if: always() && steps.scan.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: p3-bw-l1-lock-${{ github.run_id }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+        timeout-minutes: 2
+
+  p3-bw-l1-server:
+    name: p3-bw-l1-server
+    runs-on: ubuntu-latest
+    # Step caps: 1+1+3+1+5+5+22+3+1+2+2 = 46; margin 11. Do not raise the job timeout; split the job if caps do not fit.
+    timeout-minutes: 57
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+        timeout-minutes: 1
+      - name: Setup Node 22.23.5
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.23.5"
+        timeout-minutes: 1
+      - name: Install dependencies (scripts enabled for the harness prepare step)
+        run: |
+          npm ci --ignore-scripts=false
+          bash scripts/ci/ensure-harness-dist.sh
+        timeout-minutes: 3
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+        timeout-minutes: 1
+      - name: Build and fetch the pinned Bitwarden APK (size and SHA-256 checked)
+        env:
+          APKS_ONLY: bitwarden
+        run: npm run build && npm run apks:fetch
+        timeout-minutes: 5
+      - name: Harness vaultwarden up, readiness, masks
+        run: |
+          npm run harness:up:vaultwarden
+          node node_modules/qa-portfolio-harness/scripts/ready.mjs vaultwarden
+          node scripts/ci/export-masks.mjs vaultwarden
+        timeout-minutes: 5
+      - name: Emulator lane 1 server group (Bitwarden)
+        env:
+          P3_LANE: bitwarden
+          SCAN_PRODUCTS: vaultwarden
+          ARTIFACT_NAME: p3-bw-l1-server-${{ github.run_id }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          ram-size: 4096M
+          cores: 2
+          disable-animations: true
+          emulator-boot-timeout: 300
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash scripts/ci/run-wdio.sh bw-l1-server bitwarden
+        timeout-minutes: 22
+      - name: Harness down (always)
+        if: always()
+        run: npm run harness:down:vaultwarden
+        timeout-minutes: 3
+      - name: Guard, no harness containers left
+        if: always()
+        run: |
+          left="$(docker ps -a --filter name=qa-harness --format '{{.Names}}')"
+          if [ -n "$left" ]; then
+            echo "harness containers left: $left"
+            exit 1
+          fi
+          echo "no harness containers left"
+        timeout-minutes: 1
+      - name: Redact, then scan artifacts for credential values (fail closed, before upload)
+        id: scan
+        if: always()
+        env:
+          SCAN_PRODUCTS: vaultwarden
+        run: |
+          node dist/scripts/redact-artifacts.js artifacts
+          npm run scan:artifacts -- artifacts
+        timeout-minutes: 2
+      - name: Upload artifacts (only after a passed scan)
+        if: always() && steps.scan.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: p3-bw-l1-server-${{ github.run_id }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+        timeout-minutes: 2
+
+  p3-bw-l1-rate:
+    name: p3-bw-l1-rate
+    runs-on: ubuntu-latest
+    # Step caps: 1+1+3+1+5+5+22+3+1+2+2 = 46; margin 11. Do not raise the job timeout; split the job if caps do not fit.
+    timeout-minutes: 57
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+        timeout-minutes: 1
+      - name: Setup Node 22.23.5
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.23.5"
+        timeout-minutes: 1
+      - name: Install dependencies (scripts enabled for the harness prepare step)
+        run: |
+          npm ci --ignore-scripts=false
+          bash scripts/ci/ensure-harness-dist.sh
+        timeout-minutes: 3
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+        timeout-minutes: 1
+      - name: Build and fetch the pinned Bitwarden APK (size and SHA-256 checked)
+        env:
+          APKS_ONLY: bitwarden
+        run: npm run build && npm run apks:fetch
+        timeout-minutes: 5
+      - name: Harness vaultwarden up, readiness, masks
+        run: |
+          npm run harness:up:vaultwarden
+          node node_modules/qa-portfolio-harness/scripts/ready.mjs vaultwarden
+          node scripts/ci/export-masks.mjs vaultwarden
+        timeout-minutes: 5
+      - name: Emulator lane 1 rate limit (Bitwarden)
+        env:
+          P3_LANE: bitwarden
+          SCAN_PRODUCTS: vaultwarden
+          ARTIFACT_NAME: p3-bw-l1-rate-${{ github.run_id }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          ram-size: 4096M
+          cores: 2
+          disable-animations: true
+          emulator-boot-timeout: 300
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash scripts/ci/run-wdio.sh bw-l1-rate bitwarden
+        timeout-minutes: 22
+      - name: Harness down (always)
+        if: always()
+        run: npm run harness:down:vaultwarden
+        timeout-minutes: 3
+      - name: Guard, no harness containers left
+        if: always()
+        run: |
+          left="$(docker ps -a --filter name=qa-harness --format '{{.Names}}')"
+          if [ -n "$left" ]; then
+            echo "harness containers left: $left"
+            exit 1
+          fi
+          echo "no harness containers left"
+        timeout-minutes: 1
+      - name: Redact, then scan artifacts for credential values (fail closed, before upload)
+        id: scan
+        if: always()
+        env:
+          SCAN_PRODUCTS: vaultwarden
+        run: |
+          node dist/scripts/redact-artifacts.js artifacts
+          npm run scan:artifacts -- artifacts
+        timeout-minutes: 2
+      - name: Upload artifacts (only after a passed scan)
+        if: always() && steps.scan.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: p3-bw-l1-rate-${{ github.run_id }}
           path: artifacts/
           if-no-files-found: warn
           retention-days: 14
