@@ -8,22 +8,22 @@ const SAMPLE = `N: android=http://schemas.android.com/apk/res/android (line=2)
     A: package="com.x8bit.bitwarden" (Raw: "com.x8bit.bitwarden")
     E: application (line=33)
       A: http://schemas.android.com/apk/res/android:allowBackup(0x01010280)=false
-      A: android:fullBackupContent(0x01010412)=@0x7f150001
-      A: android:dataExtractionRules(0x0101063d)=@0x7f150000
+      A: http://schemas.android.com/apk/res/android:fullBackupContent(0x01010412)=@0x7f150001
+      A: http://schemas.android.com/apk/res/android:dataExtractionRules(0x0101063d)=@0x7f150000
       E: activity (line=51)
-        A: android:name(0x01010003)="com.x8bit.bitwarden.MainActivity" (Raw: "com.x8bit.bitwarden.MainActivity")
-        A: android:exported(0x01010010)=true
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="com.x8bit.bitwarden.MainActivity" (Raw: "com.x8bit.bitwarden.MainActivity")
+        A: http://schemas.android.com/apk/res/android:exported(0x01010010)=true
         E: intent-filter (line=60)
-          A: android:priority(0x0101001c)=1
+          A: http://schemas.android.com/apk/res/android:priority(0x0101001c)=1
       E: activity (line=79)
-        A: android:name(0x01010003)=".CredentialActivity" (Raw: ".CredentialActivity")
-        A: android:exported(0x01010010)=false
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)=".CredentialActivity" (Raw: ".CredentialActivity")
+        A: http://schemas.android.com/apk/res/android:exported(0x01010010)=false
       E: service (line=240)
-        A: android:name(0x01010003)="com.x8bit.bitwarden.Autofill.AutofillService" (Raw: "x")
-        A: android:exported(0x01010010)=(type 0x12)0xffffffff
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="com.x8bit.bitwarden.Autofill.AutofillService" (Raw: "x")
+        A: http://schemas.android.com/apk/res/android:exported(0x01010010)=(type 0x12)0xffffffff
       E: provider (line=222)
-        A: android:name(0x01010003)="androidx.core.content.FileProvider" (Raw: "x")
-        A: android:exported(0x01010010)=false
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="androidx.core.content.FileProvider" (Raw: "x")
+        A: http://schemas.android.com/apk/res/android:exported(0x01010010)=false
 `;
 
 void describe("manifest", () => {
@@ -55,5 +55,22 @@ void describe("manifest", () => {
   });
   void it("expands a leading dot", () => {
     assert.equal(fullName(".X", "p.q"), "p.q.X");
+  });
+
+  void it("accepts the guarded library exports and flags an unguarded one", () => {
+    const lib = `${SAMPLE}      E: receiver (line=474)
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="androidx.work.impl.diagnostics.DiagnosticsReceiver" (Raw: "x")
+        A: http://schemas.android.com/apk/res/android:permission(0x01010006)="android.permission.DUMP" (Raw: "x")
+        A: http://schemas.android.com/apk/res/android:exported(0x01010010)=true
+`;
+    const ok = diffExported(parseManifest(lib), "com.x8bit.bitwarden");
+    assert.deepEqual([ok.unexpected, ok.unguarded], [[], []]);
+    const bad = diffExported(
+      parseManifest(
+        lib.replace('permission(0x01010006)="android.permission.DUMP"', 'permission(0x01010006)="p.other"'),
+      ),
+      "com.x8bit.bitwarden",
+    );
+    assert.deepEqual(bad.unguarded, ["androidx.work.impl.diagnostics.DiagnosticsReceiver"]);
   });
 });

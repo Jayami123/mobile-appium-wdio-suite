@@ -14,6 +14,7 @@ export interface Component {
   readonly kind: string;
   readonly name: string;
   readonly exported: boolean;
+  readonly permission: string | undefined;
 }
 
 export interface ManifestFacts {
@@ -37,6 +38,20 @@ export const SOURCE_EXPORTED: readonly { readonly name: string; readonly line: n
   { name: "com.x8bit.bitwarden.data.platform.service.AuthenticatorBridgeService", line: 363 },
 ];
 
+/**
+ * Exported components that the built APK has and the source manifest does not: androidx library entries merged in by the
+ * manifest merger, each guarded by a permission (built manifest, discovery run 47639882473, artifact p3-bw-l2-disc-a,
+ * manifest-xmltree.txt lines 448, 474 and 501). The allowlist keeps the permission, so an unguarded export is a finding.
+ */
+export const LIBRARY_EXPORTED: readonly { readonly name: string; readonly permission: string }[] = [
+  {
+    name: "androidx.work.impl.background.systemjob.SystemJobService",
+    permission: "android.permission.BIND_JOB_SERVICE",
+  },
+  { name: "androidx.work.impl.diagnostics.DiagnosticsReceiver", permission: "android.permission.DUMP" },
+  { name: "androidx.profileinstaller.ProfileInstallReceiver", permission: "android.permission.DUMP" },
+];
+
 const COMPONENT_KINDS = new Set(["activity", "activity-alias", "service", "receiver", "provider"]);
 
 function indentOf(line: string): number {
@@ -47,10 +62,17 @@ function truthy(value: string): boolean {
   return /^(true|0xffffffff|\(type 0x12\)0xffffffff)$/.test(value.trim());
 }
 
+const ANDROID_NS = "http://schemas.android.com/apk/res/android:";
+
+/** aapt2 prints attribute names with the full namespace ("http://schemas.android.com/apk/res/android:exported(0x01010010)=true"); they are normalised to "android:exported". */
 function attr(line: string): { name: string; value: string } | undefined {
-  const m = /^\s*A: ([A-Za-z:_-]+)(?:\(0x[0-9a-f]+\))?=(?:"([^"]*)"|(.*?))(?: \(Raw:.*)?$/.exec(line);
+  const m = /^\s*A: ([^=(]+?)(?:\(0x[0-9a-f]+\))?=(?:"([^"]*)"|(.*?))(?: \(Raw:.*)?$/.exec(line);
   if (m === null) return undefined;
-  return { name: m[1] ?? "", value: m[2] ?? m[3] ?? "" };
+  const raw = m[1] ?? "";
+  return {
+    name: raw.startsWith(ANDROID_NS) ? `android:${raw.slice(ANDROID_NS.length)}` : raw,
+    value: m[2] ?? m[3] ?? "",
+  };
 }
 
 /** Parses `aapt2 dump xmltree` text. A component without an `exported` attribute counts as not exported (fail safe for an allowlist: it is not listed). */
@@ -63,11 +85,13 @@ export function parseManifest(xmltree: string): ManifestFacts {
   let currentIndent = -1;
   let name = "";
   let exported = false;
+  let permission: string | undefined;
   const flush = (): void => {
-    if (currentKind !== undefined && name !== "") components.push({ kind: currentKind, name, exported });
+    if (currentKind !== undefined && name !== "") components.push({ kind: currentKind, name, exported, permission });
     currentKind = undefined;
     name = "";
     exported = false;
+    permission = undefined;
   };
   let inApplication = false;
   for (const line of xmltree.split(/\r?\n/)) {
@@ -87,6 +111,7 @@ export function parseManifest(xmltree: string): ManifestFacts {
     if (currentKind !== undefined && indentOf(line) === currentIndent + 2) {
       if (a.name === "android:name") name = a.value;
       if (a.name === "android:exported") exported = truthy(a.value);
+      if (a.name === "android:permission") permission = a.value;
     } else if (currentKind === undefined && inApplication) {
       if (a.name === "android:allowBackup") allowBackup = truthy(a.value);
       if (a.name === "android:fullBackupContent") fullBackupContent = true;
@@ -103,17 +128,27 @@ export function fullName(name: string, pkg: string): string {
 }
 
 export interface AllowlistDiff {
+  /** Exported in the build, in neither list. */
   readonly unexpected: readonly string[];
+  /** In the source list but not exported in the build. */
   readonly missing: readonly string[];
+  /** Library exports whose permission is not the one recorded (including none). */
+  readonly unguarded: readonly string[];
 }
 
-/** Exported components of the build compared with the source allowlist. Fail safe: an empty build list reports everything missing. */
+/** Exported components of the build compared with the source allowlist and the guarded library entries. Fail safe: an empty build list reports the source entries missing. */
 export function diffExported(facts: ManifestFacts, pkg: string): AllowlistDiff {
-  const built = new Set(facts.components.filter((c) => c.exported).map((c) => fullName(c.name, pkg)));
+  const exported = facts.components.filter((c) => c.exported);
+  const built = new Set(exported.map((c) => fullName(c.name, pkg)));
   const allowed = new Set(SOURCE_EXPORTED.map((e) => e.name));
+  const library = new Map(LIBRARY_EXPORTED.map((e) => [e.name, e.permission]));
+  const unguarded = exported
+    .filter((c) => library.has(fullName(c.name, pkg)) && c.permission !== library.get(fullName(c.name, pkg)))
+    .map((c) => fullName(c.name, pkg));
   return {
-    unexpected: [...built].filter((n) => !allowed.has(n)).sort(),
+    unexpected: [...built].filter((n) => !allowed.has(n) && !library.has(n)).sort(),
     missing: [...allowed].filter((n) => !built.has(n)).sort(),
+    unguarded: unguarded.sort(),
   };
 }
 
