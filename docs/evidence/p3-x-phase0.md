@@ -2,6 +2,8 @@
 
 Branch chore/2026-12-06-p3-x-phase0-discovery. Source of the probe results: the artifact p3-x-discovery of CI run 47670501096, job p3-x-discovery, read from the files `01-runner-tooling.txt` to `08-alarm-clock.txt`. Source verification: a read-only check of the case list against clones of the pinned upstream tags (desk research, no run). The results below are copied from the artifacts; nothing is added beyond the data.
 
+The probe jobs (`p3-x-discovery`, `p3-x-fixture-probe`, `p3-x-fixture-build`) and their scripts were temporary. They were removed before this branch was marked ready and can be read at commit a54e6f0 in the branch history. The fixture that replaced the throwaway probe app is `fixture-app/`, built by `scripts/ci/build-fixture.sh`; its build and emulator checks passed in CI run 47675576725 (attempt 2).
+
 ## (a) Run and what ran
 
 - Run 47670501096, job p3-x-discovery, script `scripts/ci/x-discovery.sh`.
