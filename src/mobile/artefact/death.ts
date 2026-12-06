@@ -61,3 +61,12 @@ export function classifyDeath(log: string, appPackage: string): DeathVerdict {
 
 export const diedFromLog = (v: DeathVerdict): boolean =>
   v.procDied || v.oomKill || v.javaOom || v.nativeCrash || v.javaCrash;
+
+/** lmkd's `killinfo` event names the killed pid first: `killinfo: [<pid>,<uid>,<oom_score_adj>,...]`. True for any of `pids`. */
+export function lmkdKillOf(log: string, pids: readonly number[]): boolean {
+  const wanted = new Set(pids.filter((p) => Number.isInteger(p) && p > 0));
+  return log.split(/\r?\n/).some((line) => {
+    const m = /killinfo: \[(\d+),/.exec(line);
+    return m?.[1] !== undefined && wanted.has(Number(m[1]));
+  });
+}
