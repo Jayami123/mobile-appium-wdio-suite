@@ -19,7 +19,9 @@ Branch feat/2026-12-06-p3-bw-lane1, PR #16 (draft). PR 0 (CLAUDE.md, v0.6.17 and
 
 | 47617228417 | f907055 | counted 5 of 5 | all four jobs green: p3-bw-smoke, p3-bw-l1-lock, p3-bw-l1-server, p3-bw-l1-rate | see "Counted run 5" |
 
-Budget used: discovery 2 of 2, counted 5 of 5, void 0, extra 0 (the docs push of this section is the first extra).
+| 47618099111 | 11c798a | extra 1 (docs push) | p3-bw-smoke, l1-lock, l1-server green; p3-bw-l1-rate red | see "Extra run 1" |
+
+Budget used: discovery 2 of 2, counted 5 of 5, void 0, extra 1.
 
 ## Checks
 
@@ -180,3 +182,9 @@ D1 (smoke promoted by `git mv`, job renamed to p3-bw-smoke, same caps), D2 (suit
 - `package.json` description names only Element X and OpenTodo (shared file): `chore: update the package description`.
 - Runner logins share the per-IP login limit with the app (burst 10, then one per 60 s): the specs reuse one runner session per file; a new case that logs in often must budget its grants.
 - The two spike follow-ups (D16) wait for the closeout.
+
+## Extra run 1 (47618099111, head 11c798a, docs only)
+
+Green: p3-bw-smoke, p3-bw-l1-lock, p3-bw-l1-server. Red: p3-bw-l1-rate, P3-BW-SESS-003, "the app must send exactly one token request for one tap: 2 !== 1".
+
+Label: TEST BUG (a window edge, not a retry loop, not a product bug). The Vaultwarden log of the job shows the runner's last grant (429) at 06:32:35.466 and exactly one app request (429) at 06:32:54.251, after the tap. The `docker logs --since` window of the test started at 06:32:35.5 but is not exact to the millisecond, so it still held the runner's last 429, and the count was 2. In runs 47614461719, 47615338205, 47616338059 and 47617228417 the count was 1 (the app took longer to start than the edge). Fix, on the branch but not pushed (a push after the 5 counted runs needs the owner's ruling): `linesSince` in `server-window.ts` keeps only the log lines whose own timestamp is at or after the window start, `logSince` in `support.ts` uses it for every spec, with a unit test. This makes the other windows (the no-token-request check of LOCK-003, the wrong-code no-grant check of SESS-002) exact too.
