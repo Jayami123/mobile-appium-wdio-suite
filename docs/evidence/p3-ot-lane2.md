@@ -53,3 +53,16 @@ are under 5 minutes in every job. The adb root step worked in all four jobs.
 | VIS baselines | D15                   | candidates committed as baselines under tests/lane-opentodo/baselines/ (light-inbox, light-today, dark-inbox, dark-today); the next run compares.                                                                                                                                                    | compare in counted run 2                                                               |
 
 Per-case red counts after run 1: A11Y-001 1, A11Y-002 1, STATE-001 1, MASVS-002 1.
+
+## Counted run 2 (47617296948, head 97c1345): per case
+
+Green: masvs 3/3; NET-001, NET-002, STATE-002, RACE-001, RACE-002; A11Y-001 (the container rule fixed the test bug); A11Y-003 (light and dark); VIS-001 and VIS-002
+now compare with the committed baselines (diff 0.00000 for all four pictures, run-to-run noise 0.00000, so the 0.5% noise and 2% diff limits stay as started).
+
+| Case      | Label                     | Evidence and root cause                                                                                                                                                                | Next step                                       |
+| --------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| A11Y-002  | PRODUCT BUG (P3-OT-BUG-1) | the same 19 targets under 48 dp as discovery and run 1 (finding file docs/findings/P3-OT-BUG-1-opentodo-touch-targets-under-48-dp.md)                                                  | stop S1: the owner rules on the allowlist (D16) |
+| STATE-001 | PRODUCT BUG (P3-OT-BUG-2) | the field is empty after rotation, as in discovery and run 1 (docs/findings/P3-OT-BUG-2-opentodo-quick-add-text-lost-on-rotation.md)                                                   | stop S1: the owner rules on `expectedDefect`    |
+| MASVS-002 | TEST BUG (proven)         | the checkbox was not found: the failure dump shows the "Search and commands" dialog open. My scroll swipe started at y=380, on the bottom bar the keyboard had lifted to y 360 to 420. | swipe from y=320 to 170, above the bar          |
+
+Per-case red counts after run 2: A11Y-001 1 (fixed), A11Y-002 2, STATE-001 2, MASVS-002 2. MASVS-002 gets a third try for the proven cause above.
