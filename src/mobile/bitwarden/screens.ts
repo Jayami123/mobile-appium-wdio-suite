@@ -87,7 +87,10 @@ export const BW = {
    * list (`LoginFilter` with a count) and an "Introducing archive" card, not the items (p3-bw-l1-server-47613435246,
    * failure-keeps-*). A wrong rate-limit answer opens `AlertPopup` with `AlertTitleText` "An error has occurred".
    */
-  overflowLock: 'android=new UiSelector().resourceId("FloatingOptionsItem").description("Lock")',
+  overflowLock: '//android.view.View[@resource-id="FloatingOptionsItem"][.//android.view.View[@content-desc="Lock"]]',
+  /** Item rows of the Logins list (p3-bw-l1-lock-47614461719, failure-stays-*, page-source.xml). */
+  itemRow: byId("VaultItemCell"),
+  itemRowName: byId("CipherNameLabel"),
   itemViewTitle: 'android=new UiSelector().resourceId("PageTitleLabel").text("View login")',
   closeButton: byId("CloseButton"),
   loginFilter: byId("LoginFilter"),

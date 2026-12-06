@@ -155,6 +155,13 @@ export function makeFlows(browser: WebdriverIO.Browser, run: SmokeRun, seed: Vau
       await tap("account security", BW.accountSecurity);
       await tap("session timeout", BW.sessionTimeoutChooser);
       await tap(which, which === "immediately" ? BW.sessionTimeoutImmediately : BW.sessionTimeoutFifteen);
+      // The chooser now names the choice ("<label>. Session timeout", dump 024 shows the 15 minute form).
+      const label = which === "immediately" ? "Immediately" : "15 minutes";
+      await wait(
+        `session timeout shows ${label}`,
+        `android=new UiSelector().description(${JSON.stringify(`${label}. Session timeout`)})`,
+        10_000,
+      );
       await browser.back();
       await tap("vault tab", BW.vaultTab);
     },

@@ -17,6 +17,21 @@ export async function killBackground(app: AppIdentity): Promise<void> {
   await shell(`am kill ${app.appPackage}`);
 }
 
+/**
+ * `am kill` ends a process only when it is safe (cached, not visible), and the app needs a moment after Home to become
+ * cached. So the kill is repeated every 2 s until the process is gone, within `timeoutMs`; that is waiting for the state
+ * the command needs, not a retry of a failed assertion. Fail safe: a process that cannot be shown dead counts as alive.
+ */
+export async function killUntilDead(app: AppIdentity, timeoutMs = 20_000): Promise<boolean> {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    await killBackground(app);
+    if (!(await isAlive(app))) return true;
+    if (Date.now() > end) return false;
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+  }
+}
+
 export async function forceStop(app: AppIdentity): Promise<void> {
   await shell(`am force-stop ${app.appPackage}`);
 }
