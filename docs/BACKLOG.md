@@ -16,3 +16,16 @@ Open items that were deferred. Each line says where it came from and what "done"
   and fails with "fixture not in DocumentsUI Recent" when it is not there; the Downloads route was never observed.
   Proposed PR title: `test: add a downloads fallback to the artefact picker route`. **Done when** a discovery run has
   shown the picker's Downloads navigation on this image, with dumps, and the spec uses it only after that evidence.
+- **Report P3-AF-BUG-001 and P3-AF-BUG-002 upstream** (`Chethan616/Artefact`). Neither is reported; both findings carry the evidence and the code path
+  ([P3-AF-BUG-001](findings/P3-AF-BUG-001-docx-inflation-memory-kill.md), [P3-AF-BUG-002](findings/P3-AF-BUG-002-double-export-two-files.md)).
+  **Done when** the owner has filed them, or closed the lane.
+- **Re-check the known-bug tests on a newer Artefact release.** `P3-AF-FILE-002` (64 MiB) and `P3-AF-RACE-001` fail with `DefectGone` the day the bug is
+  fixed. **Done when** a new pin shows them failing that way and the markers are removed.
+- **A 16 MiB inflation control was removed** (owner ruling): its open time has a heavy tail (24 to 29 s, once more than 59 s, 1.7 GB RES). The 8 MiB control
+  stays (11.1 to 11.4 s). **Done when** a decision is made whether a mid-size control between 8 and 64 MiB is wanted.
+- **`Save as` HTML writes `<title>.html.pdf` with HTML content** (observed in discovery run 47614760435, g1b: 533 bytes starting `<!DO`). Not a case; an observation to
+  look at. **Done when** it is reported or ruled a non-issue.
+- **Share the artefact open route between the smoke and the case specs.** Proposed PR title: `refactor: share the artefact open route between the smoke and the case specs`.
+  **Done when** the smoke and `src/mobile/artefact/open.ts` use one route.
+- **Read the crash and events log buffers in the artefact smoke.** The Appium page-source polling floods the main buffer (run 47578704451). Proposed PR title:
+  `test: read the crash and events log buffers in the artefact smoke`. **Done when** the smoke's crash classifier reads those buffers.
