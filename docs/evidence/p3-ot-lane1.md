@@ -143,3 +143,10 @@ Mocha timeout 660 s and the wdio command cap 840 s were never reached; the longe
 
 All nine jobs green: `check`, `p3-ot-l1-core`, `p3-ot-l1-sess`, `p3-ot-l1-account`, `p3-ot-l1-member` and the other lanes' jobs. Counted runs used: 5 of 5.
 The owner's 5-of-5 re-run loop follows; its run ids are added here after it.
+
+## Owner 5-of-5 re-runs (head d185412, run 47578157011, attempts 1-6)
+
+`p3-ot-l1-core`, `p3-ot-l1-sess`, `p3-ot-l1-account` and `p3-ot-l1-member` were success on every attempt (54 jobs, 0 failures), checked by the
+reviewer through the jobs API. Per-case status: ten cases green; P3-OT-IDOR-003 is green (REST half only), and the app-side link
+list was not found (BACKLOG). P3-OT-SESS-003 and P3-OT-IDOR-002 are accepted as PARTIAL with the blockers recorded above; no more runs are spent on them.
+The IndexedDB leveldb residue stays an OBSERVATION with its BACKLOG line; it is not labelled a product bug.
