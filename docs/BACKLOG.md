@@ -43,6 +43,13 @@ Open items that were deferred. Each line says where it came from and what "done"
 - **IDOR-003 app-side link list.** No path to the app's public-link list was found; only the REST half is asserted.
 - **Smoke oracle gap.** Proposed PR title: `test(opentodo): assert the rest session oracle in the smoke`.
 - **Widgets were not placed (decision D14).** The widget oracle in SESS-001 only logs appwidget lines.
+- **MASVS-002 (parked, PARTIAL).** In the encryption setup, the passphrase form with both fields filled does not advance after "Next" (runs
+  47616476964, 47617296948, 47618080559; no root cause). Open question: product or test. Spec: `tests/lane-opentodo/lane2/partial/enc.spec.ts`.
+  Proposed PR title: `test(opentodo): finish the encryption setup case`. **Done when** the acknowledgement step is reached in two runs.
+- **FILE-001, 100-image share.** `am` sends one URI extra only, so only a single URI is covered. A multi-URI share needs another route.
+- **A11Y-002 pointer type.** Check whether the emulator's WebView matches `pointer: coarse` (log `input devices:` shows touch devices only); if not, the 44 px CSS minimums do not apply here and the 24 to 48 dp observations may differ on a phone.
+- **P3-OT-BUG-2** is not reported upstream; the maintainer decides. P3-OT-BUG-1 is withdrawn (observation file P3-OT-OBS-1).
+- **Readiness preflight for every OpenTodo job.** Before the first case, probe `10.0.2.2:18082` from the emulator (bounded, labelled error) and keep the fault proxy's request log (method, path, status, timing only) in the artifacts. Re-run 2 of run 47622089882 showed the setup screen "No connection" in all 7 cases of one job, and the artifacts could not say whether the emulator route or the proxy upstream failed. Proposed PR title: `test(opentodo): add an emulator-to-proxy readiness preflight`. Its own small PR after lane 2 merges. **Done when** a failed route is a labelled void attempt with the proxy log attached.
 - **Bitwarden 429 message.** While the login rate limit answers 429, the app shows "This is not a recognized Bitwarden
   server" (run 47617228417). It is pinned in `P3-BW-SESS-003`. **Done when** the owner decides whether it is a product
   finding to file, or accepts it.
