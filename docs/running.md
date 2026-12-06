@@ -14,6 +14,8 @@ CI is the primary path. The emulator needs KVM, which the GitHub Actions `ubuntu
   `-002`). Pinned Artefact APK, no backend, `P3_LANE: artefact`, `scripts/ci/run-wdio.sh <suite> artefact`. Artifacts are
   `p3-af-l1-<suite>-<run id>`. Suites: `af-l1-file-pdf`, `-docx`, `-xlsx`, `-pptx`, `-routes-a`, `-routes-b`, `-big`, `af-l1-state`,
   `af-l1-race`, `af-l1-kill`, `af-l1-smoke`. A test wrapped in `expectDefect` (a known-bug test) passes while its bug exists.
+- `p3-af-l2-sec` job (a matrix of three suites) and `p3-af-l2-ui` job (a matrix of three suites): the Artefact lane 2 cases (`P3-AF-MASVS-001`, `-002`, `P3-AF-LOCK-001` as a `namedSkip`, `P3-AF-NET-001`,
+  `P3-AF-RACE-002`, `P3-AF-A11Y-001`, `-002`). Same shape as the lane 1 jobs. Suites: `af-l2-masvs1`, `af-l2-masvs2`, `af-l2-net`, `af-l2-race`, `af-l2-a11y-names`, `af-l2-a11y-targets`.
 - Element X has no CI job: it is blocked by PRODUCT BUG P3-EX-BUG-001
   ([finding](findings/P3-EX-BUG-001-element-x-main-thread-hang-after-login.md)). Its spec and helpers stay in the repo.
 - `p3-foundation-spike` job: pinned APKs, harness Nextcloud up, emulator smoke, scan, upload. The artifacts are under

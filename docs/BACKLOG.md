@@ -53,8 +53,8 @@ Open items that were deferred. Each line says where it came from and what "done"
 - **Bitwarden 429 message.** While the login rate limit answers 429, the app shows "This is not a recognized Bitwarden
   server" (run 47617228417). It is pinned in `P3-BW-SESS-003`. **Done when** the owner decides whether it is a product
   finding to file, or accepts it.
-- **Intermittent crash while typing into the Artefact `Add text` box (P3-AF-STATE-001, 1 of 4 runs).** `IllegalStateException: Underflow in restore - more restores than saves` at
-  `Canvas.restore` on the main thread, in a Compose draw pass (run 47615716393, `run/events-crash-state-001.txt`). Flaky, so no `expectedDefect()`. **Done when** the owner rules it a finding and
+- **Intermittent crash after the page tap for the Artefact `Add text` box (P3-AF-STATE-001, 3 of about 28 runs: 47615716393, 47644013449, 47644622243).** `IllegalStateException: Underflow in restore - more restores than saves` at
+  `Canvas.restore` on the main thread, in a Compose draw pass (`run/events-crash-state-001.txt`, same stack in all three, within a second of the tap; docs/evidence/p3-af-lane2.md). Flaky, so no `expectedDefect()`. **Done when** the owner rules it a finding and
   files it, or a repeat run shows a cause (a root cause in the app, or the emulator's swiftshader GPU path).
 - **P3-AF-STATE-002's kill step** was a TEST BUG in counted run 5 and is fixed in the owner-approved extra push (a polled `am kill` then `pidof`, up to 15 s). **Done when** it is green in the owner's re-runs.
 - **Bitwarden clipboard sensitive flag and log out.** `P3-BW-MASVS-005` cannot read the clip's sensitive flag (`dumpsys
