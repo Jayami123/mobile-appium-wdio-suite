@@ -5,15 +5,16 @@ Artifacts expire 14 days after their run; the excerpts here are what stays. No s
 
 ## Runs
 
-| Run         | Head      | Kind                          | Result                                                                                                                                                                                                                         | Label                             | Note                                                                                                                                                                              |
-| ----------- | --------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 47637318033 | `264b0e3` | discovery (uncounted, 1 of 1) | all lane 1, OpenTodo, Bitwarden jobs green; discovery h1 and h3 green, h2 red (`RESTORE FAILED: font_scale is 1.0, was unset`); **`check` red**                                                                                | TEST BUG (two, both mine)         | `check`: `findAapt2` unit test ignored a hard-coded SDK path that exists on the runner. h2: `settings get` answers 1.0 after a delete of an unset value. Both fixed in `9fa3ff6`. |
-| 47640904941 | `69db7cf` | counted attempt 1             | all other jobs green; 12 of 13 case tests green on their first run (RACE-002 4, MASVS-001 4, MASVS-002, NET-001, A11Y-001 4, A11Y-002 targets 4; LOCK-001 skipped by name); `af-l2-a11y-targets` red: font scale 2.0, Settings | A11Y-002 font, Settings: TEST BUG | Job times 2m9s to 3m32s.                                                                                                                                                          |
-| 47641853186 | `5d6fa69` | counted attempt 2             | `af-l2-masvs2` red (MASVS-002, passed in attempt 1); the other lane 2 suites green (NET-001 with its sampler control, A11Y-002 font scale 2.0 now green); the Bitwarden `p3-bw-l1-lock` job was still running when read        | MASVS-002: TEST BUG (race)        | Job times 2m26s to 3m43s.                                                                                                                                                         |
+| Run         | Head      | Kind                              | Result                                                                                                                                                                                                                         | Label                             | Note                                                                                                                                                                              |
+| ----------- | --------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 47637318033 | `264b0e3` | discovery (uncounted, 1 of 1)     | all lane 1, OpenTodo, Bitwarden jobs green; discovery h1 and h3 green, h2 red (`RESTORE FAILED: font_scale is 1.0, was unset`); **`check` red**                                                                                | TEST BUG (two, both mine)         | `check`: `findAapt2` unit test ignored a hard-coded SDK path that exists on the runner. h2: `settings get` answers 1.0 after a delete of an unset value. Both fixed in `9fa3ff6`. |
+| 47640904941 | `69db7cf` | counted attempt 1                 | all other jobs green; 12 of 13 case tests green on their first run (RACE-002 4, MASVS-001 4, MASVS-002, NET-001, A11Y-001 4, A11Y-002 targets 4; LOCK-001 skipped by name); `af-l2-a11y-targets` red: font scale 2.0, Settings | A11Y-002 font, Settings: TEST BUG | Job times 2m9s to 3m32s.                                                                                                                                                          |
+| 47641853186 | `5d6fa69` | counted attempt 2                 | `af-l2-masvs2` red (MASVS-002, passed in attempt 1); the other lane 2 suites green (NET-001 with its sampler control, A11Y-002 font scale 2.0 now green); the Bitwarden `p3-bw-l1-lock` job was still running when read        | MASVS-002: TEST BUG (race)        | Job times 2m26s to 3m43s.                                                                                                                                                         |
+| 47642927636 | `3ec4dfb` | counted attempt 3, the final head | all 22 jobs green (every lane 2 suite, lane 1, OpenTodo lane 2, Bitwarden, smokes); PR mergeable, `clean`                                                                                                                      | none                              | Job times 2m17s to 3m28s for the lane 2 suites. LOCK-001 skipped by name.                                                                                                         |
 
 ## Budget
 
-Discovery 1 of 1 used. Counted 2 of 5 (47640904941, 47641853186). Voids 0 (two is S5). Extra docs pushes 0 of 2.
+Discovery 1 of 1 used. Counted 3 of 5 (47640904941, 47641853186, 47642927636). Extra docs pushes 1 of 2 (the push that carries this line). Voids 0 (two is S5). Extra docs pushes 0 of 2.
 
 ## Discovery findings (run 47637318033; artifacts `p3-af-l1-af-l2-h1`, `h2`, `h3` `-47637318033`)
 
@@ -59,6 +60,19 @@ nothing outside the display. Settings, how reached: `More options` menu `Today |
   pressed right after `Done` and swallowed by the transition (discovery pressed it 3.5 s later). It passed in attempt 1 and failed here: the same code. Fix: wait for the viewer toolbar after `Done`, as KILL-002 does.
 - Main moved (`b4c1705`, OpenTodo lane 2 merged). The merge conflicted in `README.md` and `.github/workflows/pr.yml` (both sides appended rows and jobs); resolved additively: the pass table keeps their rows and adds
   the Artefact lane 2 rows, `pr.yml` is main's with the two lane 2 jobs appended. `p3-af-smoke` is byte-identical to main's.
+
+## Counted attempt 3 (run 47642927636, head `3ec4dfb`): green
+
+All lane 2 case tests green: RACE-002 (4), MASVS-001 (4), MASVS-002 (with the toolbar wait), NET-001 (with the sampler control), A11Y-001 (4, the two BUG-003 unnamed entries reproduced), A11Y-002 targets (4) and font
+scale 2.0 (4); LOCK-001 skipped by name. The PR is mergeable (`clean`) after the merge of main. This is the head the owner re-runs apply to (the docs push after it changes no code).
+
+## Margins (rule 11)
+
+| Check                              | Value                                                                                                                                             |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Worst measured lane 2 job          | 3m43s (`af-l2-a11y-targets`, attempt 2); against the 22 min emulator step cap: far under                                                          |
+| Job: timeout 48 minus step caps 37 | 11 min, at least 10                                                                                                                               |
+| Suite wait-limit sums (worst case) | MASVS-001 318, MASVS-002 150 + 112, NET-001 150 + 96, RACE-002 430, A11Y-001 308, A11Y-002 616: all at or below 720 s; per test at or below 120 s |
 
 ## Owner ruling at stop S1 (6 Dec 2026)
 
