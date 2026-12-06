@@ -18,7 +18,7 @@ import {
   type LinkPolicy,
 } from "../../../src/mobile/artefact/link-policy.js";
 import { openThroughPicker } from "../../../src/mobile/artefact/open.js";
-import { expectedPageHeight, findPageRect, linkTapPoint } from "../../../src/mobile/artefact/link-geometry.js";
+import { expectedPageHeight, linkTapPoint } from "../../../src/mobile/artefact/link-geometry.js";
 import { clickableParentOfText, describeParent } from "../../../src/mobile/artefact/name-pick.js";
 import { sentinelName, sentinelPrefix } from "../../../src/mobile/artefact/sentinel.js";
 import { deviceSh } from "../../../src/mobile/artefact/sh.js";
@@ -26,14 +26,14 @@ import { VIEWER_PAGE_COUNT } from "../../../src/mobile/artefact/screens.js";
 import { viewerMarkerShown } from "../../../src/mobile/artefact/viewer.js";
 import { dumpLogcat, shell, tap } from "../../../src/oracles/adb.js";
 import { CaseRun } from "../lane1/support.js";
-import { captureShot, noter, pause, runDir, saveShot, saveText, tapBox } from "./support.js";
+import { noter, pause, runDir, saveShot, saveText, settlePageShot, tapBox } from "./support.js";
 
 /**
  * P3-AF-PDFACT-001: the link policy of the PDF viewer. One eight-link PDF (src/fixtures/artefact-links.ts), one row per
  * link. Each row opens the file through the picker from a clean home screen, measures the page region in the screenshot
- * (findPageRect), taps the link's rect (linkTapPoint) and records: the confirm dialog, the START lines of the link's scheme,
- * the crash lines. A dialog is answered with Cancel (the https control) or Open (every defect row, decision 6 of the plan),
- * by the clickable parent of its exact-text TextView (clickableParentOfText). Every tap is a DEVIATION in the notes.
+ * (findPageRect, polled by settlePageShot until the transient title chip has faded), taps the link's rect (linkTapPoint)
+ * and records: the confirm dialog, the START lines of the link's scheme, the crash lines. A dialog is answered with Cancel
+ * (the https control) or Open (every defect row, decision 6 of the plan), by the clickable parent of its exact-text TextView (clickableParentOfText). Every tap is a DEVIATION in the notes.
  *
  * Oracle: the engine's policy (src/mobile/artefact/link-policy.ts): only https, http and mailto may be offered or started,
  * and a URI longer than 2048 characters is refused. Controls assert directly. The rows with a proven defect (rounds 2 and 3,
@@ -150,7 +150,9 @@ interface RowResult {
 
 describe(`${caseId} link taps: only https, http and mailto may be offered or started`, () => {
   const c = new CaseRun();
-  const prefix = sentinelPrefix(c.runId, caseId);
+  // A short prefix (p3af-<run>-pdfact-<slug>) keeps the viewer's title chip narrow. The chip is only a transient
+  // overlay; the page measurement waits for it to fade (settlePageShot), so this is a second line of defence.
+  const prefix = sentinelPrefix(c.runId, "P3-AF-PDFACT");
   const { pdf, links } = buildLinkPdf();
 
   before(async () => {
@@ -179,7 +181,7 @@ describe(`${caseId} link taps: only https, http and mailto may be offered or sta
     if (policy.allowed !== (row.kind === "control"))
       throw new Error(`${row.slug}: the row's kind disagrees with the engine's policy (harness)`);
 
-    const name = sentinelName(prefix, `${row.slug}.pdf`);
+    const name = sentinelName(prefix, `${row.slug.replace(/-control$/, "")}.pdf`);
     const title = name.replace(/\.[^.]+$/, "");
     try {
       await c.clearLogs();
@@ -196,16 +198,12 @@ describe(`${caseId} link taps: only https, http and mailto may be offered or sta
         `${row.slug}: viewer header matched ${String(viewerMarkerShown(viewer, title, VIEWER_PAGE_COUNT))} (recorded only)`,
       );
 
-      const shot = await captureShot(dir, "before-tap.png", note);
-      if (shot === undefined) throw new Error("no screenshot before the tap, so the page cannot be measured (harness)");
-      const page = findPageRect(shot);
-      if (page === undefined) throw new Error("the page region is not found in the screenshot (harness)");
+      // Waits (no tap) until the title chip has faded and the page measures at its full-width height (page-settle.ts).
+      const { page, attempts } = await settlePageShot(dir, "before-tap.png", note);
       const expected = expectedPageHeight(page.width);
       note(
-        `${row.slug}: page rect left ${String(page.left)} top ${String(page.top)} width ${String(page.width)} height ${String(page.height)}; width*792/612 = ${expected.toFixed(1)}`,
+        `${row.slug}: page settled after ${String(attempts)} attempt(s): left ${String(page.left)} top ${String(page.top)} width ${String(page.width)} height ${String(page.height)}; width*792/612 = ${expected.toFixed(1)}`,
       );
-      if (Math.abs(page.height - expected) > 2)
-        throw new Error("the measured page height disagrees with the full-width layout by more than 2 px (harness)");
       const point = linkTapPoint(page, link.rect);
       if (!point.inside) throw new Error("the link's tap point is outside the measured page (harness)");
       note(

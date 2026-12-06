@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { browser } from "@wdio/globals";
+import { PageUnsettledError, type SettledPage, waitForSettledPage } from "../../../src/mobile/artefact/page-settle.js";
 import { type Box, centreOfBox } from "../../../src/mobile/artefact/name-pick.js";
 import { screenshot } from "../../../src/oracles/adb.js";
 
@@ -50,6 +51,31 @@ export async function captureShot(
   } catch {
     note(`${file}: screenshot not available`);
     return undefined;
+  }
+}
+
+export function saveBytes(dir: string, file: string, bytes: Uint8Array): void {
+  writeFileSync(join(dir, file), bytes);
+}
+
+/**
+ * Screenshots the viewer until the page measures validly (page-settle.ts): the transient title chip can cover the page
+ * edges for a few seconds after the viewer opens. Each attempt overwrites `file`, so it holds the last screenshot. No tap.
+ * On timeout the last screenshot is also kept as `<file>-unsettled.png` and the error is rethrown.
+ */
+export async function settlePageShot(dir: string, file: string, note: (line: string) => void): Promise<SettledPage> {
+  try {
+    return await waitForSettledPage(() => captureShot(dir, file, note), {
+      onAttempt: (attempt, page) => {
+        note(
+          `${file}: attempt ${String(attempt)} ${page === undefined ? "no page region" : `top ${String(page.top)} height ${String(page.height)} width ${String(page.width)}`}`,
+        );
+      },
+    });
+  } catch (error) {
+    if (error instanceof PageUnsettledError && error.lastPng !== undefined)
+      saveBytes(dir, file.replace(/\.png$/, "-unsettled.png"), error.lastPng);
+    throw error;
   }
 }
 

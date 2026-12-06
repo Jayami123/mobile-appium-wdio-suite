@@ -3,7 +3,8 @@ import { browser } from "@wdio/globals";
 import { buildLinkPdf } from "../../../../src/fixtures/artefact-links.js";
 import { placeBytes } from "../../../../src/mobile/artefact/files.js";
 import { openThroughPicker, relaunchWithoutClearing } from "../../../../src/mobile/artefact/open.js";
-import { expectedPageHeight, findPageRect, linkTapPoint } from "../../../../src/mobile/artefact/link-geometry.js";
+import { expectedPageHeight, linkTapPoint } from "../../../../src/mobile/artefact/link-geometry.js";
+import type { SettledPage } from "../../../../src/mobile/artefact/page-settle.js";
 import { clickableParentOfText, describeParent } from "../../../../src/mobile/artefact/name-pick.js";
 import { nodeName, parseNodes, visibleNames } from "../../../../src/mobile/artefact/nodes.js";
 import { parseBounds } from "../../../../src/mobile/artefact/probe-nodes.js";
@@ -14,7 +15,8 @@ import { VIEWER_PAGE_COUNT } from "../../../../src/mobile/artefact/screens.js";
 import { viewerMarkerShown } from "../../../../src/mobile/artefact/viewer.js";
 import { dumpLogcat, tap } from "../../../../src/oracles/adb.js";
 import { CaseRun } from "../../lane1/support.js";
-import { captureShot, noter, pause, probeDir, saveShot, saveText, tapBox } from "./support.js";
+import { settlePageShot } from "../support.js";
+import { noter, pause, probeDir, saveShot, saveText, tapBox } from "./support.js";
 
 /**
  * TEMPORARY discovery (P3-AF-PDFACT-001, phase A): the link-annotation PDF is opened through the picker, and each link is
@@ -161,23 +163,21 @@ describe(`${caseId} discovery: link taps (records only)`, () => {
         note(`${slug}: chrome before the tap: ${chromeBefore ? "shown" : "hidden"}`);
         saveText(dir, `${slug}-before-tap.xml`, before);
 
-        const shot = await captureShot(dir, `${slug}-before-tap.png`, note);
-        const page = shot === undefined ? undefined : findPageRect(shot);
-        if (page === undefined) {
-          note(`${slug}: the page region is not found in the screenshot; not tapped`);
+        let settled: SettledPage;
+        try {
+          settled = await settlePageShot(dir, `${slug}-before-tap.png`, note);
+        } catch (error) {
+          note(`${slug}: ${error instanceof Error ? error.message : String(error)}; not tapped`);
           continue;
         }
+        const page = settled.page;
         const expected = expectedPageHeight(page.width);
         note(
-          `${slug}: DEVIATION: tap anchored to the page region measured in ${slug}-before-tap.png (method ${page.method}), not to an element`,
+          `${slug}: DEVIATION: tap anchored to the page region measured in ${slug}-before-tap.png (method ${page.method}, ${String(settled.attempts)} attempt(s)), not to an element`,
         );
         note(
           `${slug}: page rect left ${String(page.left)} top ${String(page.top)} width ${String(page.width)} height ${String(page.height)}; width*792/612 = ${expected.toFixed(1)}`,
         );
-        if (Math.abs(page.height - expected) > 2) {
-          note(`${slug}: the measured height disagrees with the full-width layout by more than 2 px; not tapped`);
-          continue;
-        }
 
         const point = linkTapPoint(page, link.rect);
         note(
