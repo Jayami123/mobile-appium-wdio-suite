@@ -7,3 +7,6 @@ artifacts/
 .cache/
 *.apk
 probe-output/
+*.jks
+*.keystore
+fixture-out/
