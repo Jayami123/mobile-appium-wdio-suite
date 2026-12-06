@@ -7,6 +7,9 @@ import { laneFromArgv, parseLane } from "../lane.js";
 /** D1: the lane-1 and lane-2 suite names are not in lane.ts, so `P3_LANE=artefact` decides the lane. */
 void describe("artefact case suites resolve their lane from P3_LANE", () => {
   const suites = [
+    "af-l1-e1",
+    "af-l1-e2",
+    "af-l1-e3",
     "af-l1-file-pdf",
     "af-l1-file-docx",
     "af-l1-file-xlsx",
