@@ -17,17 +17,35 @@ export interface Env {
   readonly flows: Flows;
   readonly runId: string;
   readonly launch: () => Promise<void>;
+  /** The runner's session for a user, logged in once. Vaultwarden limits password grants per IP (burst 10, one more per 60 s). */
+  readonly session: (email: string, password: string) => Promise<VwSession>;
+  /** Drops a cached session (after a security-stamp reset the token is dead). */
+  readonly forgetSession: (email: string) => void;
 }
 
 export function makeEnv(): Env {
   const run = new SmokeRun("bitwarden");
   const seed = readRunnerSeed(process.cwd());
   const app = readAppIdentity(process.cwd(), "bitwarden");
+  const client = new VwClient(httpsTransport(seed.runnerUrl, readCa(seed)));
+  const cache = new Map<string, Promise<VwSession>>();
   return {
     run,
     seed,
     app,
-    client: new VwClient(httpsTransport(seed.runnerUrl, readCa(seed))),
+    client,
+    session: (email, password) => {
+      let cached = cache.get(email);
+      if (cached === undefined) {
+        cached = client.login(email, password);
+        cache.set(email, cached);
+        cached.catch(() => cache.delete(email));
+      }
+      return cached;
+    },
+    forgetSession: (email) => {
+      cache.delete(email);
+    },
     flows: makeFlows(browser, run, seed),
     runId: process.env["GITHUB_RUN_ID"] ?? "local",
     launch: () => launchFresh(browser, app, run.log),
@@ -51,7 +69,7 @@ export function cipherStore(env: Env, session: VwSession): Store {
 
 /** Sweeps this run's ciphers of the seeded user under the case's label. Throws a labelled error when a delete fails. */
 export async function sweepSeeded(env: Env, caseId: string): Promise<void> {
-  const session = await env.client.login(env.seed.email, env.seed.masterPassword);
+  const session = await env.session(env.seed.email, env.seed.masterPassword);
   await sweep(cipherStore(env, session), env.runId, caseId);
 }
 

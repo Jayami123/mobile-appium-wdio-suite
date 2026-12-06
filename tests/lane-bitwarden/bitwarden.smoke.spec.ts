@@ -101,7 +101,7 @@ void describe("P3-BW-SMOKE-001 Bitwarden: login, create an item, lock, unlock", 
     writeFileSync(join(runDir, "vaultwarden-window.log"), window, "utf8");
     const created = findRoute(window, { method: "POST", path: /^\/api\/ciphers$/, status: 200 });
     assert.ok(created.length >= 1, "SERVER-SIDE: no POST /api/ciphers => 200 in the window");
-    const session = await env.client.login(seed.email, seed.masterPassword);
+    const session = await env.session(seed.email, seed.masterPassword);
     const owned = await pollUntil(
       "the item on the server",
       async () => {

@@ -5,7 +5,7 @@ import { sentinel } from "../../src/mobile/bitwarden/sentinel.js";
 import {
   forceStop,
   isAlive,
-  killBackground,
+  killUntilDead,
   pressHome,
   relaunch,
   waitBackground,
@@ -51,8 +51,7 @@ void describe("P3-BW-LOCK-001 the lock survives process death", () => {
     // am kill only ends a cached (background) process, so the app goes to the background first.
     await pressHome();
     await waitBackground(browser, app);
-    await killBackground(app);
-    assert.equal(await isAlive(app), false, "ENVIRONMENT: am kill did not end the background process");
+    assert.equal(await killUntilDead(app), true, "ENVIRONMENT: am kill did not end the background process within 20 s");
     await relaunch(browser, app, run.log);
     await assertLockedWithout(name);
     await unlockAndSee(name);
@@ -88,6 +87,9 @@ void describe("P3-BW-LOCK-002 the session timeout locks on background", () => {
     await flows.waitItemListed(name);
     await pressHome();
     await waitBackground(browser, app);
+    // androidx ProcessLifecycleOwner reports the background 700 ms after the last activity stops (TIMEOUT_MS), and the lock
+    // job starts then (VaultLockManagerImpl.kt lines 640 to 655, delay 0 for Immediately): a documented time passage.
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
     await relaunch(browser, app, run.log);
     await assertLockedWithout(name);
   });
@@ -119,8 +121,7 @@ void describe("P3-BW-LOCK-003 the wrong-unlock counter survives process death", 
     }
     await pressHome();
     await waitBackground(browser, app);
-    await killBackground(app);
-    assert.equal(await isAlive(app), false, "ENVIRONMENT: am kill did not end the background process");
+    assert.equal(await killUntilDead(app), true, "ENVIRONMENT: am kill did not end the background process within 20 s");
     await relaunch(browser, app, run.log);
     await flows.waitUnlockScreen(45_000);
     await wrongAttempt();
@@ -154,7 +155,7 @@ void describe("P3-BW-RACE-002 double Save and Save then kill", () => {
   });
 
   const countOwned = async (): Promise<number> => {
-    const session = await env.client.login(seed.email, seed.masterPassword);
+    const session = await env.session(seed.email, seed.masterPassword);
     return (await env.client.listCiphers(session)).filter((c) => c.name === name).length;
   };
 
@@ -186,7 +187,7 @@ void describe("P3-BW-RACE-002 double Save and Save then kill", () => {
     await relaunch(browser, app, run.log);
     await flows.waitUnlockScreen(45_000);
     await new Promise((resolve) => setTimeout(resolve, 5_000)); // the server settles a request that was already sent
-    const session = await env.client.login(seed.email, seed.masterPassword);
+    const session = await env.session(seed.email, seed.masterPassword);
     const count = (await env.client.listCiphers(session)).filter((c) => c.name === killed).length;
     run.log(`after Save and force-stop: ${String(count)} cipher(s) with the sentinel`);
     assert.ok(count <= 1, "a force-stop after Save must leave zero or one cipher, never two");

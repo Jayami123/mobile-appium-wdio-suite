@@ -44,7 +44,7 @@ void describe("P3-BW-IDOR-001 another user's cipher never reaches the seeded use
   void it("refuses GET, PUT and DELETE, shows nothing of B in the app or its data, and leaves B unchanged", async () => {
     const bName = sentinel(env.runId, "idor001", "bname");
     await client.register(emailB, seed.masterPassword);
-    userB = await client.login(emailB, seed.masterPassword);
+    userB = await env.session(emailB, seed.masterPassword);
     idB = await client.createLogin(
       userB,
       bName,
@@ -69,7 +69,7 @@ void describe("P3-BW-IDOR-001 another user's cipher never reaches the seeded use
     assert.equal(source.includes(idB), false, "B's cipher id is in A's page source");
 
     // As A, through REST: every call is refused, and nothing of B comes back.
-    const a = await client.login(seed.email, seed.masterPassword);
+    const a = await env.session(seed.email, seed.masterPassword);
     const get = await client.rawCipher(a, "GET", idB);
     const putEmpty = await client.rawCipher(a, "PUT", idB, {});
     const putFull = await client.updateLogin(a, idB, sentinel(env.runId, "idor001", "hijack"), "u", "p");
@@ -119,7 +119,7 @@ void describe("P3-BW-RACE-001 a stale edit is refused and the server keeps the A
     const original = sentinel(env.runId, "race001", "orig");
     const apiName = sentinel(env.runId, "race001", "api");
     const appName = sentinel(env.runId, "race001", "app");
-    const a = await client.login(seed.email, seed.masterPassword);
+    const a = await env.session(seed.email, seed.masterPassword);
     const id = await client.createLogin(a, original, "u", "p");
 
     await flows.signIn(seed.email, env.launch);
@@ -144,7 +144,7 @@ void describe("P3-BW-RACE-001 a stale edit is refused and the server keeps the A
       "SERVER-SIDE: no refused PUT (400) from the app; the app may have re-synced first (record)",
     );
 
-    const fresh = await client.login(seed.email, seed.masterPassword);
+    const fresh = await env.session(seed.email, seed.masterPassword);
     const list = await client.listCiphers(fresh);
     assert.equal(list.length, 1, "the vault must hold exactly one cipher");
     assert.equal(list[0]?.name, apiName, "the server must keep the API's name");
@@ -160,7 +160,7 @@ void describe("P3-BW-SESS-002 TOTP two-step login", () => {
 
   void it("refuses a wrong code, accepts the right one, and refuses its replay", async () => {
     await client.register(emailC, seed.masterPassword);
-    userC = await client.login(emailC, seed.masterPassword);
+    userC = await env.session(emailC, seed.masterPassword);
     const { key, verificationToken } = await client.authenticatorKey(userC, seed.masterPassword);
     assert.equal(
       await client.enableAuthenticator(userC, key, await freshCode(key), verificationToken),
@@ -178,9 +178,11 @@ void describe("P3-BW-SESS-002 TOTP two-step login", () => {
     run.log(`two-step code field locator: ${BW.twoStepCode}`);
 
     await flows.type("two-step wrong code", BW.twoStepCode, "000000", false);
+    // Observed in run 47614461719: the alert reads "An error has occurred: Invalid TOTP code! Server time: ... UTC IP: ...".
     await flows.tap("continue", BW.twoStepContinue);
     await pause(3_000); // the error draws; its text is recorded
     run.log(`wrong code alert: ${(await flows.alertText()) ?? "none"}`);
+    assert.match((await flows.alertText()) ?? "", /Invalid TOTP code/, "the wrong-code alert text changed");
     assert.equal(await flows.dismissErrorAlert(), true, "no error alert after a wrong code");
     const afterWrong = await logSince(since);
     assert.equal(
@@ -223,7 +225,7 @@ void describe("P3-BW-SESS-001 a server-side deauthorization signs the app out", 
 
   void it("signs the app out after a security-stamp reset and refuses the old token", async () => {
     const name = sentinel(env.runId, "sess001", "name");
-    const old = await client.login(seed.email, seed.masterPassword);
+    const old = await env.session(seed.email, seed.masterPassword);
     await client.createLogin(old, name, "u", "p");
     await flows.signIn(seed.email, env.launch);
     await flows.waitVaultList();
@@ -231,6 +233,7 @@ void describe("P3-BW-SESS-001 a server-side deauthorization signs the app out", 
 
     const since = new Date().toISOString();
     assert.equal(await client.securityStamp(old, seed.masterPassword), 200, "the security-stamp reset failed");
+    env.forgetSession(seed.email);
     await assert.rejects(client.listCiphers(old), /status 401/, "the pre-revoke token must be refused (401)");
 
     await flows.syncNowFromSettings();
