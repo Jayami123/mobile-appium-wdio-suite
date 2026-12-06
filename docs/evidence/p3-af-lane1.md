@@ -13,11 +13,12 @@ excerpts here are what stays. No secret appears in this file.
 | 47579279909 | `698f4c2` | counted attempt 2                                                 | file group: 6 of 7 suites green again (same 44 picker and route cases); `af-l1-file-big`: pages passed, 16 MiB red, 64 MiB red                                                                          | 16 MiB: TEST BUG (limit); 64 MiB: PRODUCT BUG (proposed, S1) | Job times 2m19s to 3m18s. The events buffer gave the cause of the 64 MiB death.                                                                                     |
 | 47612285793 | `9f512ab` | second discovery (uncounted, owner ruling) + known-bug run 1 of 3 | all 14 jobs green; `af-l1-file-big` 4 passing (the known-bug test passed as an expected failure: the app died at 8.2 s, lmkd `killinfo` for pid 3265 in the events buffer)                              | none                                                         | The push also ran the file group; its results are recorded, not counted against the lane. Discovery e1, e2, e3 in the plan note.                                    |
 | 47613169141 | `a931b6e` | counted attempt 3                                                 | file group: 6 of 7 suites green, `af-l1-file-big` red on one case only (the known-bug test passed as an expected failure); edit group: `af-l1-state` green, `af-l1-race` red (2 of 2), `af-l1-kill` red | RACE-001 and KILL-002: TEST BUG; 16 MiB: see below           | Job times 2m10s to 4m28s.                                                                                                                                           |
+| 47613760281 | `f42a939` | counted attempt 4                                                 | file group 7 of 7 suites green (16 MiB green at 27.0 s; known-bug run 3 of 3); edit group: `af-l1-state` green, `af-l1-kill` green (2 of 2), `af-l1-race` red (2 of 2)                                  | RACE-001: PRODUCT BUG (proposed, S1)                         | Job times 1m52s to 3m14s.                                                                                                                                           |
 
 ## Budget
 
 Discovery 1 of 1 used (a second only if the first died of an ENVIRONMENT or CI cause before it probed anything: it did not).
-Counted 3 of 5 used (runs 47578704451, 47579279909, 47613169141); the push after this note is attempt 4. Second discovery (owner ruling, uncounted, edit flows
+Counted 4 of 5 used (runs 47578704451, 47579279909, 47613169141, 47613760281); one left. Second discovery (owner ruling, uncounted, edit flows
 only): run 47612285793, done. Voids 0 (two is S5). Extra docs pushes 0 of 2.
 
 ## Checks
@@ -147,6 +148,16 @@ Any run in which the test does not reproduce stops the work and is escalated.
   4,016,524K; `run/fail-bomb16.png` shows the home screen with a loading indicator. So the 16 MiB open is memory-heavy and CPU-bound, and its time has a heavy tail: 24 to 29 s in
   four runs, more than 59 s in this one. The 55 s bound was derived from four measurements and is already contradicted: no bound can be justified from these data. Not changed;
   escalated in the stop report. No product claim is made for it (it did not die).
+
+## Counted attempt 4 (run 47613760281, head `f42a939`)
+
+- **P3-AF-KILL-002: green** (both cases: killed right after `Done`, the picked PDF unchanged and every kept PDF valid; the same PDF opens again). The name prompt appeared on first use
+  and was handled.
+- **P3-AF-STATE-001: green** (second run).
+- **P3-AF-FILE-002:** all four tests green. `docx-bomb-16MiB` opened at 27.0 s: so across five runs it opened four times (24 to 29 s) and was still loading at 59.2 s once, which is
+  flaky, not red by a fixed bound. The known-bug test passed as an expected failure for the third time (died at 6.2 s).
+- **P3-AF-RACE-001: red in both variants, PRODUCT BUG (proposed).** Two PDFs in each (`<title>.pdf`, `<title> (1).pdf`):
+  [docs/findings/P3-AF-BUG-002-double-export-two-files.md](../findings/P3-AF-BUG-002-double-export-two-files.md). The known-bug test and its guard test are written and committed, not pushed.
 
 ## 16 MiB open time (bound of `docx-bomb-16MiB`)
 

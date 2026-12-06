@@ -1,0 +1,41 @@
+# P3-AF-BUG-002: a double tap on "Export as PDF" writes two files
+
+- **Label:** PRODUCT BUG (proposed by the build session; awaits the owner's ruling at stop S1). Not reported upstream.
+- **Case:** `P3-AF-RACE-001` (double-tap Save or Export). Plan oracle: "one output file, valid". The labelled assertion is "exactly one exported file".
+- **Version:** Artefact v3.0.0-beta.11, the official release APK pinned in `apps/pins.json`, unmodified. Android emulator API 34 x86_64 (the CI image).
+- **Runs:** one run with the case able to reach the oracle, 47613760281 (counted attempt 4), in **both** variants. The earlier run 47613169141 failed before the export
+  (a test bug: the control was searched by text and the label is a description). Plan v2 wants two separate runs for `expectedDefect()`: the second is the next push,
+  which is why the known-bug test is written but not yet pushed.
+
+## What happens
+
+A DOCX is opened through the picker. In the viewer, `Export as PDF` writes `<title>.pdf` to `/sdcard/Download` at once and shows `Saved as <name> in Downloads (7.8 KB)`
+(discovery run 47612285793, e1a, a single tap). Two taps in quick succession write **two** files; the system makes the second name unique:
+
+| Variant (run 47613760281)                                                 | MediaStore rows added                                                              | Files in Downloads |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------ |
+| two element `click()` calls back to back, no wait                         | `p3af-47613760281-race-001-clicks.pdf`, `p3af-47613760281-race-001-clicks (1).pdf` | the same two       |
+| one W3C double tap anchored to the element (`mobile: doubleClickGesture`) | `p3af-47613760281-race-001-double.pdf`, `p3af-47613760281-race-001-double (1).pdf` | the same two       |
+
+(`run/actions.log`, artifact `p3-af-l1-af-l1-race-47613760281`: `MediaStore rows [...]` and `Downloads files [...]` lines; the app's own confirmation shows once, for the first
+name.) The count was stable for 3 s before it was read, so it is not a late write. The validity of the second file was not checked (the case stopped at the count); the guard test
+now checks every file the app wrote.
+
+## Source (tag v3.0.0-beta.11, read-only)
+
+`android/app/src/main/java/com/chethan616/clearpdf/ui/AppViewModel.kt`, `exportOffice` (lines 2845 to 2854): every call does `viewModelScope.launch`, makes a new temp file, runs the
+export and calls `deliver(...)`, which calls `DocumentFiles.saveToDownloads` (`engine/DocumentFiles.kt` line 188, "made unique by the system if taken") and shows the confirmation. There is
+no in-flight flag, no `busy` check and no de-duplication in that path (the `job()` helper, line 2344, has none either, and `exportOffice` does not use it). Two calls therefore make two
+files. The viewer's menu rows call it directly (`ui/viewer/PageMenu.kt` line 96, `ViewerSheets.kt` line 121, `QuickTools.kt` line 97).
+
+## What is and is not claimed
+
+- Claimed: on this build, two quick taps on `Export as PDF` leave two output files, in two of two variants of one run.
+- Not claimed: that the duplicate is invalid or that any data is lost (the source file's hash is unchanged by the case), or that a person can tap fast enough on a phone. A person's double tap
+  on a slower screen may land after the busy state; this is a race the plan names, and the test drives it as fast as the element API and the W3C gesture allow.
+
+## Known-bug test (written, not pushed)
+
+`P3-AF-RACE-001` is split per variant: a guard test (the app confirms, every file written is a valid PDF, no crash or ANR) and a known-bug test whose only assertion, `exportCountFailure`
+(`src/mobile/artefact/exports.ts`), sits inside `expectDefect("P3-AF-BUG-002", ...)`. The unit tests in `src/mobile/artefact/exports.test.ts` run it with the two names above: **it passes
+with two files and fails with `DefectGone` with one.** Closeout lists three CI runs in which it passed as an expected failure; a run that does not reproduce stops the work.
