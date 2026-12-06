@@ -17,6 +17,9 @@ import { CaseRun } from "./support.js";
  *
  * Observed (first, then pinned): a 5,000-page PDF (788,255 bytes) opens to "Page 1 of 5000" in about 5 s (runs 47577404859,
  * 47578704451, 47579279909).
+ * An 8 MiB inflation control opened in 11.4, 11.3 and 11.1 s on the case
+ * clock (8.9, 8.4 and 8.4 s after the picker returned; run 47614760435, discovery g3a; RES 1.1 to 1.2 GB): max over median 1.007, no heavy tail,
+ * so its bound is 30 s (worst 11.4 s plus 18.6 s of margin). A test assertion bound, not a CI timeout.
  * A 16 MiB inflation control was REMOVED by the owner (option 2): it is heavy and its open time has a heavy tail (run 47613169141: still
  * loading at 59.2 s, 1.7 GB RES, 94 % CPU; 24 to 29 s in four other runs). See docs/findings/P3-AF-BUG-001-docx-inflation-memory-kill.md.
  * A DOCX of 228,783 bytes that inflates to 64 MiB (the
@@ -26,7 +29,7 @@ import { CaseRun } from "./support.js";
  * keeps the setup and every other assertion and passes; the known-bug test holds only the labelled assertion (process alive,
  * no out-of-memory kill) and is wrapped in `expectDefect` (an `expectedDefect` marker, src/mobile/artefact/known-bug.ts).
  *
- * Wait limits per case (seconds): placing 10, picker route 34 (limits below), outcome 25, reset 20 (10 + 10) = 89 each. Per suite: the boot hook 150, plus 3 x 89 = 267, total 417.
+ * Wait limits per case (seconds): placing 10, picker route 34 (limits below), outcome 25 (pages, guard, known bug) or 30 (8 MiB), reset 20 (10 + 10) = 89 and 94. Per suite: the boot hook 150, plus 3 x 89 + 94 = 361, total 511.
  */
 const LIMITS: PickerLimits = { create: 6_000, openFile: 6_000, picker: 8_000, recent: 6_000, back: 8_000 };
 const caseId = "P3-AF-FILE-002";
@@ -99,6 +102,25 @@ describe(`${caseId} big files: a huge page count and compressed OOXML`, () => {
         assert.equal(outcome.kind, "viewer", `no viewer within 25 s (${seconds} s so far)`);
         assert.equal(await deviceSha256(path), before, "the source file changed");
         await c.assertHealthy("pdf-5000-pages");
+      },
+    );
+  });
+
+  it(`${caseId} docx-bomb-8MiB: opens within a bounded time (30 s), process alive, no out-of-memory kill`, async () => {
+    await open(
+      "bomb8.docx",
+      () => buildDocxBomb(8 * 1024 * 1024),
+      30_000,
+      async (outcome, seconds, path, before) => {
+        if (outcome.kind === "died")
+          throw new Error(`the app process died while opening the 8 MiB inflation (${seconds} s)`);
+        assert.equal(
+          outcome.kind,
+          "viewer",
+          `neither the viewer nor a known refusal within 30 s (${seconds} s so far)`,
+        );
+        assert.equal(await deviceSha256(path), before, "the source file changed");
+        await c.assertHealthy("docx-bomb-8MiB");
       },
     );
   });
