@@ -99,6 +99,7 @@ export const config: WebdriverIO.Config = {
     "ot-l1-sess": ["./tests/lane-opentodo/lane1/sess.spec.ts"],
     "ot-l1-account": ["./tests/lane-opentodo/lane1/account.spec.ts"],
     "ot-l1-member": ["./tests/lane-opentodo/lane1/member.spec.ts"],
+    "ot-l2-discovery": ["./tests/lane-opentodo/discovery/lane2.discovery.spec.ts"],
   },
   maxInstances: 1,
   capabilities: capabilities(),
