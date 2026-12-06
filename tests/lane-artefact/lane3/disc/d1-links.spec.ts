@@ -4,7 +4,8 @@ import { buildLinkPdf } from "../../../../src/fixtures/artefact-links.js";
 import { placeBytes } from "../../../../src/mobile/artefact/files.js";
 import { openThroughPicker, relaunchWithoutClearing } from "../../../../src/mobile/artefact/open.js";
 import { expectedPageHeight, findPageRect, linkTapPoint } from "../../../../src/mobile/artefact/link-geometry.js";
-import { nodeName, parseNodes, selectorFor, visibleNames } from "../../../../src/mobile/artefact/nodes.js";
+import { clickableParentOfText, describeParent } from "../../../../src/mobile/artefact/name-pick.js";
+import { nodeName, parseNodes, visibleNames } from "../../../../src/mobile/artefact/nodes.js";
 import { parseBounds } from "../../../../src/mobile/artefact/probe-nodes.js";
 import { pidOf } from "../../../../src/mobile/artefact/process-death.js";
 import { sentinelName, sentinelPrefix } from "../../../../src/mobile/artefact/sentinel.js";
@@ -13,7 +14,7 @@ import { VIEWER_PAGE_COUNT } from "../../../../src/mobile/artefact/screens.js";
 import { viewerMarkerShown } from "../../../../src/mobile/artefact/viewer.js";
 import { dumpLogcat, tap } from "../../../../src/oracles/adb.js";
 import { CaseRun } from "../../lane1/support.js";
-import { captureShot, noter, pause, probeDir, saveShot, saveText } from "./support.js";
+import { captureShot, noter, pause, probeDir, saveShot, saveText, tapBox } from "./support.js";
 
 /**
  * TEMPORARY discovery (P3-AF-PDFACT-001, phase A): the link-annotation PDF is opened through the picker, and each link is
@@ -21,15 +22,38 @@ import { captureShot, noter, pause, probeDir, saveShot, saveText } from "./suppo
  * (linkTapPoint). The viewer exposes no accessibility node for the page, so the gesture is anchored to a measured region,
  * not to an element: a DEVIATION, logged on every round. The chrome (header with the overflow button) is checked before
  * and after each tap; a round that starts with the chrome hidden reopens the viewer through the picker, so every round
- * starts from the same state. Each step keeps the page source, a screenshot and a logcat slice; a confirm dialog's labels
- * are recorded and its Open button is tapped only when this step's own dump shows exactly one matching node. Nothing here
- * asserts product behaviour.
+ * starts from the same state. Each step keeps the page source, a screenshot and a logcat slice.
+ *
+ * Round 3: after a link tap whose dump shows the confirm dialog, the button is found as the clickable parent of its TextView
+ * (clickableParentOfText, the smallest clickable node containing the exact-text TextView). Open is tapped for every dialog
+ * link except https://example.test/a, which gets Cancel. tel: and mailto: have no dialog and are only recorded. Each tap is
+ * a DEVIATION: anchored to the picked node's bounds. Nothing here asserts product behaviour.
  */
 
 const caseId = "P3-AF-PDFACT-DISC";
 const SCHEME = /^(https?|mailto|tel|file|content|javascript|smb):/i;
 /** The header band ends at this y in screen pixels (the viewer's overflow button sits at 8 to 56). */
 const HEADER_BOTTOM = 56;
+/** The one dialog link dismissed with Cancel. Every other dialog link is confirmed with Open. */
+const CANCEL_URI = "https://example.test/a";
+/** Logcat lines recorded per step: every activity start, and any launch failure, crash or ANR. */
+const EVENT_LINE = /ActivityTaskManager.*START|ActivityNotFoundException|No app|FATAL EXCEPTION|ANR in/;
+
+type Action = "cancel" | "open" | "record-only";
+
+/** What this round does after the link's tap, by the link's own URI. */
+function actionFor(uri: string): Action {
+  if (uri === CANCEL_URI) return "cancel";
+  if (/^(mailto|tel):/i.test(uri)) return "record-only";
+  return "open";
+}
+
+/** True when the dump shows the confirm dialog: its title and both buttons' TextViews, each exactly once. */
+function dialogShown(xml: string): boolean {
+  const count = (text: string): number =>
+    parseNodes(xml).filter((n) => /TextView$/.test(n.cls) && n.text === text).length;
+  return count("Open web page") === 1 && count("Cancel") === 1 && count("Open") === 1;
+}
 
 /**
  * True when the viewer's own chrome is drawn: a clickable "More options" in the header band. The home screen's copy of
@@ -112,8 +136,22 @@ describe(`${caseId} discovery: link taps (records only)`, () => {
       await saveShot(dir, "viewer.png", note);
       note(`d1: link-like nodes in the viewer source: ${JSON.stringify(linkNames(first))}`);
 
+      /** Foreground, process liveness, every START and launch-failure line, and the logcat slice, for one step. */
+      const recordStep = async (stem: string, label: string): Promise<void> => {
+        const pkg = await browser.getCurrentPackage();
+        const alive = (await pidOf(deviceSh, c.app.appPackage)) !== undefined;
+        note(`${label}: foreground ${pkg}; app process alive ${String(alive)}`);
+        const log = (await dumpLogcat()).toString("utf8");
+        saveText(dir, `${stem}-logcat.txt`, log.split("\n").slice(-400).join("\n"));
+        const events = log.split("\n").filter((l) => EVENT_LINE.test(l));
+        note(`${label}: logcat event lines ${String(events.length)}`);
+        for (const line of events) note(`${label}: EVENT ${line.trim()}`);
+      };
+
       for (const [index, link] of links.entries()) {
         const slug = `link-${String(index + 1).padStart(2, "0")}`;
+        const action = actionFor(link.uri);
+        note(`${slug}: ${link.uri} round action ${action}`);
         let before = await reachViewer();
         if (!viewerChromeShown(before)) {
           note(`${slug}: the chrome is hidden at the start of the round (an earlier tap toggled it); reopening fresh`);
@@ -158,51 +196,37 @@ describe(`${caseId} discovery: link taps (records only)`, () => {
         note(
           `${slug}: chrome after the tap: ${chromeAfter ? "shown" : "hidden"}; toggled by the tap: ${String(chromeBefore !== chromeAfter)}`,
         );
-        const pkg = await browser.getCurrentPackage();
-        const alive = (await pidOf(deviceSh, c.app.appPackage)) !== undefined;
         saveText(dir, `${slug}-after-tap.xml`, after);
         await saveShot(dir, `${slug}-after-tap.png`, note);
-        const log = (await dumpLogcat()).toString("utf8");
-        saveText(dir, `${slug}-logcat.txt`, log.split("\n").slice(-400).join("\n"));
-        const starts = log.split("\n").filter((l) => /ActivityTaskManager.*START/.test(l));
-        note(`${slug}: foreground ${pkg}; app process alive ${String(alive)}; START lines ${String(starts.length)}`);
-        for (const line of starts.filter((l) => /act=android\.intent\.action\.VIEW/.test(l)))
-          note(`${slug}: START ${line.trim()}`);
+        await recordStep(`${slug}-after-tap`, `${slug} after the tap`);
 
         const known = new Set(visibleNames(before));
         const added = visibleNames(after).filter((n) => !known.has(n));
         note(`${slug}: labels new after the tap: ${JSON.stringify(added)}`);
-        const buttons = parseNodes(after).filter(
-          (n) => (n.clickable || /Button/.test(n.cls)) && added.includes(nodeName(n)),
-        );
-        note(`${slug}: button-like labels among them: ${JSON.stringify(buttons.map((n) => nodeName(n)))}`);
 
-        if (added.length === 0) continue;
-        // The confirm button: matched in THIS step's dump by exact name and clickable or Button class, and only if unique.
-        const open = parseNodes(after).filter(
-          (n) => n.pkg === c.app.appPackage && nodeName(n) === "Open" && (n.clickable || /Button/.test(n.cls)),
-        );
-        if (open.length !== 1) {
-          note(`${slug}: confirm button: ${String(open.length)} matches in this step's dump, not tapped`);
+        if (action === "record-only") {
+          note(`${slug}: ${link.uri} is record-only (no dialog step in this round)`);
           continue;
         }
-        const node = open[0];
-        const selector = node === undefined ? undefined : selectorFor(node);
-        if (selector === undefined) throw new Error(`d1 ${slug}: no selector for the matched confirm node (harness)`);
-        note(`${slug}: confirm button matched in this step's dump, selector ${selector}`);
-        const target = (await browser.$$(selector))[0];
-        if (target === undefined) throw new Error(`d1 ${slug}: the confirm node vanished before the click (harness)`);
-        await target.click();
+        if (!dialogShown(after)) {
+          note(`${slug}: no confirm dialog in the after-tap dump; nothing to press`);
+          continue;
+        }
+        const label = action === "cancel" ? "Cancel" : "Open";
+        const pick = clickableParentOfText(after, label);
+        note(`${slug}: ${label} (exact TextView, then smallest clickable parent): ${describeParent(pick)}`);
+        if (pick.kind !== "one") {
+          note(`${slug}: ${label} not tapped`);
+          continue;
+        }
+        const lower = label.toLowerCase();
+        await c.clearLogs();
+        await tapBox(pick.box, `${slug} ${label}`, note);
         await pause(3000);
-        const confirmLog = (await dumpLogcat()).toString("utf8");
-        saveText(dir, `${slug}-after-confirm-logcat.txt`, confirmLog.split("\n").slice(-400).join("\n"));
-        for (const line of confirmLog
-          .split("\n")
-          .filter((l) => /ActivityTaskManager.*START.*act=android\.intent\.action\.VIEW/.test(l)))
-          note(`${slug}: after confirm START ${line.trim()}`);
-        saveText(dir, `${slug}-after-confirm.xml`, await browser.getPageSource());
-        await saveShot(dir, `${slug}-after-confirm.png`, note);
-        note(`${slug}: foreground after confirm ${await browser.getCurrentPackage()}`);
+        saveText(dir, `${slug}-after-${lower}.xml`, await browser.getPageSource());
+        await saveShot(dir, `${slug}-after-${lower}.png`, note);
+        await recordStep(`${slug}-after-${lower}`, `${slug} after ${label}`);
+        note(`${slug} after ${label}: dialog still shown ${String(dialogShown(await browser.getPageSource()))}`);
       }
 
       note("d1: in-app link list: not run, no UI route to openLink is proven by any lane file (separate code path)");

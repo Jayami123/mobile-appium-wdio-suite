@@ -1,6 +1,15 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { type Box, centreOfBox, describePick, type NamePick, pickNamedNode } from "./name-pick.js";
+import {
+  type Box,
+  centreOfBox,
+  clickableParentOfText,
+  describeParent,
+  describePick,
+  type NamePick,
+  type ParentPick,
+  pickNamedNode,
+} from "./name-pick.js";
 
 function oneBox(pick: NamePick): Box {
   if (pick.kind !== "one") throw new Error(`expected one match, got ${describePick(pick)}`);
@@ -47,5 +56,66 @@ void describe("pickNamedNode", () => {
   void it("never matches a node with no bounds", () => {
     const xml = '<android.widget.Button text="Print" clickable="true" />';
     assert.deepEqual(pickNamedNode(xml, "Print"), { kind: "none" });
+  });
+});
+
+/**
+ * The confirm dialog of the link prompt, as the run 47686809379 dump gives it (bounds exact). The Open and Cancel TextViews are
+ * not clickable; their clickable Views are the containers. The full-screen clickable root must lose to the smaller View.
+ */
+function asOne(pick: ParentPick): Extract<ParentPick, { kind: "one" }> {
+  if (pick.kind !== "one") throw new Error(`expected one parent, got ${describeParent(pick)}`);
+  return pick;
+}
+
+const dialog = [
+  '<android.view.View index="0" class="android.view.View" text="" clickable="true" bounds="[0,0][320,640]" />',
+  '<android.widget.TextView index="0" class="android.widget.TextView" text="Open web page" clickable="false" bounds="[46,277][224,310]" />',
+  '<android.view.View index="2" class="android.view.View" text="" clickable="true" bounds="[107,380][195,428]" />',
+  '<android.widget.TextView index="0" class="android.widget.TextView" text="Cancel" clickable="false" bounds="[133,395][179,414]" />',
+  '<android.view.View index="3" class="android.view.View" text="" clickable="true" bounds="[195,380][274,428]" />',
+  '<android.widget.TextView index="0" class="android.widget.TextView" text="Open" clickable="false" bounds="[221,395][258,414]" />',
+].join("\n");
+
+void describe("clickableParentOfText", () => {
+  void it("picks the smallest clickable View that contains the Open TextView, not the full-screen root", () => {
+    const pick = asOne(clickableParentOfText(dialog, "Open"));
+    assert.deepEqual(pick.box, { left: 195, top: 380, right: 274, bottom: 428 });
+    assert.deepEqual(centreOfBox(pick.box), { x: 235, y: 404 });
+    assert.equal(describeParent(pick), "clickable parent at [195,380][274,428]");
+  });
+
+  void it("picks the Cancel View the same way", () => {
+    const pick = asOne(clickableParentOfText(dialog, "Cancel"));
+    assert.deepEqual(pick.box, { left: 107, top: 380, right: 195, bottom: 428 });
+    assert.deepEqual(centreOfBox(pick.box), { x: 151, y: 404 });
+  });
+
+  void it("matches the exact text only, so Open does not match Open web page", () => {
+    const pick = asOne(clickableParentOfText(dialog, "Open web page"));
+    assert.equal(pick.parent.text, "");
+    assert.equal(pick.parent.clickable, true);
+    assert.deepEqual(clickableParentOfText(dialog, "Ope"), { kind: "none" });
+  });
+
+  void it("is none when the text is absent, and when no clickable node contains it", () => {
+    assert.deepEqual(clickableParentOfText(dialog, "Save"), { kind: "none" });
+    const bare = '<android.widget.TextView text="Open" clickable="false" bounds="[221,395][258,414]" />';
+    assert.deepEqual(clickableParentOfText(bare, "Open"), { kind: "none" });
+    assert.equal(describeParent({ kind: "none" }), "no clickable parent, not tapped");
+  });
+
+  void it("is ambiguous when the text occurs twice, and never picks one of them", () => {
+    const twice = `${dialog}\n<android.widget.TextView text="Open" bounds="[10,10][40,30]" />`;
+    assert.deepEqual(clickableParentOfText(twice, "Open"), { kind: "ambiguous", count: 2 });
+  });
+
+  void it("is ambiguous when two clickable containers tie for the smallest area", () => {
+    const tie = [
+      '<android.view.View clickable="true" bounds="[195,380][274,428]" />',
+      '<android.view.View clickable="true" bounds="[195,380][274,428]" />',
+      '<android.widget.TextView text="Open" clickable="false" bounds="[221,395][258,414]" />',
+    ].join("\n");
+    assert.deepEqual(clickableParentOfText(tie, "Open"), { kind: "ambiguous", count: 2 });
   });
 });

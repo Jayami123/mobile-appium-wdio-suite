@@ -68,6 +68,58 @@ export function pickNamedNode(xml: string, name: string, options: PickOptions = 
   return { kind: "one", node: only.node, box: only.box };
 }
 
+export type ParentPick =
+  | { readonly kind: "one"; readonly text: UiNode; readonly parent: UiNode; readonly box: Box }
+  | { readonly kind: "none" }
+  | { readonly kind: "ambiguous"; readonly count: number };
+
+function contains(outer: Box, inner: Box): boolean {
+  return (
+    outer.left <= inner.left && outer.top <= inner.top && outer.right >= inner.right && outer.bottom >= inner.bottom
+  );
+}
+
+function area(box: Box): number {
+  return (box.right - box.left) * (box.bottom - box.top);
+}
+
+/**
+ * The clickable parent of a text (lane 3 discovery, P3-AF-PDFACT-001). The dialog's "Open" and "Cancel" are TextViews that
+ * are not clickable; each sits inside a clickable View whose bounds contain it. This finds the single TextView whose exact
+ * text is `text`, then the SMALLEST clickable node whose bounds contain that TextView (by area), so a full-screen clickable
+ * root does not win. Geometry-free for the caller: it needs only the dump. Ambiguous when the text occurs more than once,
+ * or when two containers tie for the smallest area. None when the text is absent or has no clickable container.
+ */
+export function clickableParentOfText(xml: string, text: string): ParentPick {
+  const nodes = parseNodes(xml);
+  const matches = nodes.filter((n) => /TextView$/.test(n.cls) && n.text === text);
+  if (matches.length === 0) return { kind: "none" };
+  if (matches.length > 1) return { kind: "ambiguous", count: matches.length };
+  const textNode = matches[0];
+  const textBox = textNode === undefined ? undefined : boxOf(textNode.bounds);
+  if (textNode === undefined || textBox === undefined) return { kind: "none" };
+  const containers: { node: UiNode; box: Box }[] = [];
+  for (const node of nodes) {
+    if (!node.clickable) continue;
+    const box = boxOf(node.bounds);
+    if (box !== undefined && contains(box, textBox)) containers.push({ node, box });
+  }
+  if (containers.length === 0) return { kind: "none" };
+  containers.sort((a, b) => area(a.box) - area(b.box));
+  const smallest = containers[0];
+  if (smallest === undefined) return { kind: "none" };
+  const ties = containers.filter((c) => area(c.box) === area(smallest.box));
+  if (ties.length > 1) return { kind: "ambiguous", count: ties.length };
+  return { kind: "one", text: textNode, parent: smallest.node, box: smallest.box };
+}
+
+/** One line for the notes: the clickable parent that was picked, or why none was. */
+export function describeParent(pick: ParentPick): string {
+  if (pick.kind === "none") return "no clickable parent, not tapped";
+  if (pick.kind === "ambiguous") return `${String(pick.count)} candidates, not tapped`;
+  return `clickable parent at [${String(pick.box.left)},${String(pick.box.top)}][${String(pick.box.right)},${String(pick.box.bottom)}]`;
+}
+
 /** The centre of a box, rounded to whole pixels: where a tap on the node lands. */
 export function centreOfBox(box: Box): { x: number; y: number } {
   return { x: Math.round((box.left + box.right) / 2), y: Math.round((box.top + box.bottom) / 2) };
