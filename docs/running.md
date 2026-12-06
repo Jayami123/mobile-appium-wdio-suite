@@ -47,6 +47,6 @@ Parked cases live in `tests/lane-opentodo/lane1/partial/` and run in no suite. E
 ## OpenTodo lane 2
 
 Three jobs: `p3-ot-l2-masvs`, `p3-ot-l2-net`, `p3-ot-l2-ui`, run like lane 1 through `scripts/ci/ot-root.sh <suite> opentodo`. The parked
-P3-OT-MASVS-002 is in `tests/lane-opentodo/lane2/partial/` and runs in no suite. `P3-OT-BUG-1` and `P3-OT-BUG-2` run under `expectDefect`
+P3-OT-MASVS-002 is in `tests/lane-opentodo/lane2/partial/` and runs in no suite. `P3-OT-BUG-2` runs under `expectDefect`
 (`src/mobile/opentodo/expected-defect.ts`): the case stays green while the defect shows and fails with `NO LONGER FAILS` once it is fixed.
 Evidence: `docs/evidence/p3-ot-lane2.md`.

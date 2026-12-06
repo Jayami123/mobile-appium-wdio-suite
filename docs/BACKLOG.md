@@ -34,6 +34,5 @@ Open items that were deferred. Each line says where it came from and what "done"
   47616476964, 47617296948, 47618080559; no root cause). Open question: product or test. Spec: `tests/lane-opentodo/lane2/partial/enc.spec.ts`.
   Proposed PR title: `test(opentodo): finish the encryption setup case`. **Done when** the acknowledgement step is reached in two runs.
 - **FILE-001, 100-image share.** `am` sends one URI extra only, so only a single URI is covered. A multi-URI share needs another route.
-- **A11Y-002 pointer type.** Check whether the emulator reports a coarse pointer (log `input devices:`); if not, the 44 px CSS minimums do
-  not apply here and the under-24 dp finding may be environmental. Check the WCAG 2.5.8 spacing exception for "Open Upcoming" (98x18) before reporting upstream.
-- **P3-OT-BUG-1 and P3-OT-BUG-2** are not reported upstream; the maintainer decides.
+- **A11Y-002 pointer type.** Check whether the emulator's WebView matches `pointer: coarse` (log `input devices:` shows touch devices only); if not, the 44 px CSS minimums do not apply here and the 24 to 48 dp observations may differ on a phone.
+- **P3-OT-BUG-2** is not reported upstream; the maintainer decides. P3-OT-BUG-1 is withdrawn (observation file P3-OT-OBS-1).

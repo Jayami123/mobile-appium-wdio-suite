@@ -87,3 +87,10 @@ Counted runs used: 3 of 5. Extra docs pushes: 0 of 2.
 - MASVS-002: PARTIAL, parked in `tests/lane-opentodo/lane2/partial/`; last screen is the passphrase form after "Next"; the `ot-l2-enc` job was removed in its own commit.
 - FILE-001: green (single URI only). Reason: `am` can send only one URI extra, so the 100-image part cannot be driven. It is an environment limit, not a cut (same as IDOR-003).
 - Neither bug is reported upstream.
+
+## Ruling 2 applied (counted run 5)
+
+- P3-OT-BUG-1 is withdrawn: the only control under 24 dp, Today "Open Upcoming" 98x18, passes the WCAG 2.5.8 spacing exception (run 47620862443 log). The ID is not reused.
+- A11Y-002 now asserts, with no wrapper, that no control is under 24 dp without the exception; the font-scale 2.0 assertion is unchanged; 24 to 48 dp stay `OBSERVATION` lines. The finding file is now `docs/findings/P3-OT-OBS-1-opentodo-touch-targets.md` (measurements, exception result, pointer caveat).
+- The `expectDefect` entry for BUG-1 and its inversion-test reference are removed; the BUG-2 entries stay.
+- Expected failure shown in 5 runs: P3-OT-BUG-2 (47615556303, 47616476964, 47617296948, 47618080559, 47620862443).
