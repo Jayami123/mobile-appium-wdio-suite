@@ -37,7 +37,10 @@ void describe("P3-BW-SESS-003 the login rate limit", () => {
     assert.equal(await browser.$(BW.vaultTitle).isDisplayed(), false, "the vault shows while the IP is limited");
     assert.equal(await flows.dismissErrorAlert(), true, "the alert could not be dismissed");
     assert.equal(await browser.$(BW.masterPassword).isDisplayed(), true, "the app left the login screen");
-    const limited = findRoute(await logSince(since), { method: "POST", path: /^\/identity\/connect\/token$/ });
+    const limited = findRoute(await logSince(since), {
+      method: "POST",
+      path: /^\/identity\/connect\/token$/,
+    });
     assert.equal(limited.length, 1, "the app must send exactly one token request for one tap (no retry loop)");
     assert.equal(limited[0]?.status, 429, "the app's attempt must be answered 429");
 

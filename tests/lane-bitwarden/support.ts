@@ -3,6 +3,7 @@ import { type Flows, makeFlows } from "../../src/mobile/bitwarden/flows.js";
 import { readCa, readRunnerSeed, type VaultwardenRunnerSeed } from "../../src/mobile/bitwarden/seed.js";
 import { sweep, type Store } from "../../src/mobile/bitwarden/sentinel.js";
 import { DOCKER } from "../../src/mobile/bitwarden/server-log.js";
+import { linesSince } from "../../src/mobile/bitwarden/server-window.js";
 import { httpsTransport, VwClient, type VwSession } from "../../src/mobile/bitwarden/vw-api.js";
 import { launchFresh } from "../../src/mobile/device.js";
 import { readAppIdentity, type AppIdentity } from "../../src/mobile/pins.js";
@@ -56,7 +57,8 @@ export function makeEnv(): Env {
 export async function logSince(sinceIso: string): Promise<string> {
   const name = await DOCKER.containerName();
   if (name === undefined) throw new Error("SERVER-SIDE: no harness Vaultwarden container found");
-  return DOCKER.logsSince(name, sinceIso);
+  // docker's --since is not exact to the millisecond: keep only the lines at or after the start (run 47618099111).
+  return linesSince(await DOCKER.logsSince(name, sinceIso), sinceIso);
 }
 
 /** The seeded user's ciphers as a cleanup store (decrypted names, run-unique prefix decides what goes). */

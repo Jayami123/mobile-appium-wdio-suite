@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { findRoute, loginIps, routeLines } from "./server-window.js";
+import { findRoute, linesSince, loginIps, routeLines } from "./server-window.js";
 
 const LOG = [
   "2026-12-06T04:00:00Z [request][INFO] GET /api/config => 200 OK",
@@ -22,5 +22,16 @@ void describe("server-window", () => {
   });
   void it("lists login IPs", () => {
     assert.deepEqual(loginIps(LOG), ["172.18.0.1"]);
+  });
+
+  void it("keeps only the lines at or after the start, by their own timestamp, and drops lines without one", () => {
+    const log = [
+      "2026-12-06T06:32:35.466299452Z (login) POST /identity/connect/token => 429 Too Many Requests",
+      "2026-12-06T06:32:35.600000000Z (login) POST /identity/connect/token => 429 Too Many Requests",
+      "no timestamp POST /identity/connect/token => 429",
+    ].join("\n");
+    const kept = linesSince(log, "2026-12-06T06:32:35.500Z");
+    assert.equal(routeLines(kept).length, 1);
+    assert.throws(() => linesSince(log, "not a date"), /not a timestamp/);
   });
 });
