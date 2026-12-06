@@ -63,4 +63,4 @@ Filing P3-AF-BUG-001, -002 and -003 upstream; re-checking the known-bug tests on
 
 ## Budget
 
-Lane 1: 3 discovery runs, 5 of 5 counted attempts, one owner-approved extra push. Lane 2: 1 discovery run, 3 of 5 counted attempts, 2 of 2 extra docs pushes, and one owner-approved test fix after the merge-head run (47658894454).
+Lane 1: 1 discovery run plus 2 owner-approved uncounted ones (47612285793, 47614760435), 5 of 5 counted attempts, one owner-approved extra push. Lane 2: 1 discovery run, 3 of 5 counted attempts, 2 of 2 extra docs pushes, and one owner-approved test fix after the merge-head run (47658894454).
