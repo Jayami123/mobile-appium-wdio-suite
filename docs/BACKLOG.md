@@ -29,3 +29,17 @@ Open items that were deferred. Each line says where it came from and what "done"
   **Done when** the smoke and `src/mobile/artefact/open.ts` use one route.
 - **Read the crash and events log buffers in the artefact smoke.** The Appium page-source polling floods the main buffer (run 47578704451). Proposed PR title:
   `test: read the crash and events log buffers in the artefact smoke`. **Done when** the smoke's crash classifier reads those buffers.
+- **OpenTodo lane 1 partial cases.** `P3-OT-SESS-003` and `P3-OT-IDOR-002` are PARTIAL (specs in
+  `tests/lane-opentodo/lane1/partial/`, outside every suite; evidence runs in `docs/evidence/p3-ot-lane1.md`). SESS-003
+  needs an oracle that tells a wipe from a kept copy (the revoked notice on the sign-in page, or a leveldb flush) and a
+  way to ask the status route without a cold start. IDOR-002 needs a Today-view selector that the accessibility tree
+  exposes (or a Search-based route). Proposed PR title: `test(opentodo): finish the partial lane 1 cases`.
+  **Done when** both are green in two runs.
+- **IndexedDB log residue after the revoked-device wipe.** After sign out everywhere or a deactivation the sign-in form
+  shows, yet the sentinel stays in `IndexedDB/http_10.0.2.2_18082.indexeddb.leveldb/000003.log` for over 60 s (runs
+  47574727281, 47575841888). The app clears with Dexie `clear()`; whether the log is later compacted is not known. Proposed
+  PR title: `test(opentodo): check the leveldb log after a compaction`. **Done when** a run shows the log after a
+  compaction, and the finding is either closed or filed as a product bug.
+- **IDOR-003 app-side link list.** No path to the app's public-link list was found; only the REST half is asserted.
+- **Smoke oracle gap.** Proposed PR title: `test(opentodo): assert the rest session oracle in the smoke`.
+- **Widgets were not placed (decision D14).** The widget oracle in SESS-001 only logs appwidget lines.

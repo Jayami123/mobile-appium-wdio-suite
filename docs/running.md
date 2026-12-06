@@ -41,3 +41,10 @@ hypervisor). There is no verified local command output in this repo yet; add it 
 
 The owner and database passwords stay in the harness state file. They are read in-process and masked in CI. Never print
 or upload them.
+
+## OpenTodo lane 1
+
+Four jobs: `p3-ot-l1-core`, `p3-ot-l1-sess`, `p3-ot-l1-account`, `p3-ot-l1-member`. Each runs `scripts/ci/ot-root.sh <suite> opentodo`,
+which turns on adb root (a failed root is a void attempt, exit 3) and starts Appium and WebdriverIO. The jobs set
+`OPENTODO_PUBLIC_URL=http://10.0.2.2:18082`; the app talks to the fault proxy the spec starts on 127.0.0.1:18082.
+Parked cases live in `tests/lane-opentodo/lane1/partial/` and run in no suite. Evidence: `docs/evidence/p3-ot-lane1.md`.

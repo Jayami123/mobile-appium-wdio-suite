@@ -5,6 +5,7 @@ const TOKENS: readonly [RegExp, string][] = [
   [/\bsy[tr]_[A-Za-z0-9_=-]{10,}/g, "<REDACTED:ACCESS_TOKEN>"],
   [/(\bBearer )[A-Za-z0-9._~+/=-]{16,}/g, "$1<REDACTED:BEARER>"],
   [/((?:access|refresh)_token(?:=|":\s?"))(?!<)[^&"\s]{8,}/g, "$1<REDACTED:TOKEN>"],
+  [/(\bopentodo_session=)(?!<)[A-Za-z0-9._~+/%=-]{8,}/g, "$1<REDACTED:SESSION>"],
 ];
 
 /** Replaces token-shaped strings in a text file and counts them. */

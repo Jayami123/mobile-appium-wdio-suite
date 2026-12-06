@@ -42,7 +42,12 @@ void describe("adb root ordering (before any Appium session)", () => {
     const using = (pattern: RegExp): string[] => files.filter((path) => pattern.test(readFileSync(path, "utf8")));
     assert.deepEqual(using(/\binstallUserCa\b/).sort(), ["src/mobile/device.ts", "src/mobile/prepare.ts"]);
     assert.deepEqual(using(/\[\s*"root"\s*\]/), ["src/mobile/device.ts"]);
-    assert.deepEqual(using(/\benableAdbRoot\b/).sort(), ["src/mobile/device.ts", "src/mobile/prepare.ts"]);
+    // The OpenTodo lane jobs root the emulator in scripts/ci/ot-root.sh, which runs this entry before run-wdio.sh starts Appium.
+    assert.deepEqual(using(/\benableAdbRoot\b/).sort(), [
+      "src/mobile/device.ts",
+      "src/mobile/opentodo/root-cli.ts",
+      "src/mobile/prepare.ts",
+    ]);
     assert.deepEqual(using(/\bprepareDevice\(/), ["src/mobile/prepare.ts"]);
   });
 
