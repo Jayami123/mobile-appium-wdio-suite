@@ -3,7 +3,7 @@
 - **Label:** PRODUCT BUG, accepted by the owner (6 Dec 2026) with two conditions, both recorded below. Not reported upstream.
 - **Case:** `P3-AF-RACE-001` (double-tap Save or Export). Plan oracle: "one output file, valid". The labelled assertion is "exactly one exported file".
 - **Version:** Artefact v3.0.0-beta.11, the official release APK pinned in `apps/pins.json`, unmodified. Android emulator API 34 x86_64 (the CI image).
-- **Runs:** one run with the case able to reach the oracle, 47613760281 (counted attempt 4), in **both** variants. The earlier run 47613169141 failed before the export
+- **Runs:** 47613760281 (counted attempt 4) and 47614760435 (third discovery push, uncounted; BUG-002 observation 2), in **both** variants each (four reproductions). The earlier run 47613169141 failed before the export
   (a test bug: the control was searched by text and the label is a description). Plan v2 wants two separate runs for `expectedDefect()`: the second is the next push,
   which is why the known-bug test is written but not yet pushed.
 
@@ -40,8 +40,8 @@ two internal callers at lines 803 and 2931). `DocumentFiles.saveToDownloads` sti
 The race must be reachable by a person, so the spec records the state of `Export as PDF` between the two taps and asserts it. Variant 1 (two element clicks): after the first click the spec
 re-finds the control by name and reads its `enabled` and `displayed` attributes from the page source and from the element, logs them (`fairness: ...`), and the guard test asserts that
 the control is present, enabled and displayed, then lands the second click on it. Variant 2 (the W3C double tap) is one atomic gesture with no moment between taps, so the state is read
-immediately before it and the log says so. A control that was disabled or gone at the second tap would fail the guard test: the test cannot bypass a disabled control unnoticed. (The result
-is recorded in the evidence file after the run.)
+immediately before it and the log says so. A control that was disabled or gone at the second tap would fail the guard test: the test cannot bypass a disabled control unnoticed. (Result, run 47614760435: variant 1 logged `fairness: between the two taps Export as PDF is page source enabled=true displayed=true; usable=true`; variant 2 logged the same before the
+gesture. The guard tests passed, so the control was enabled and displayed when the second tap landed; the race is reachable.)
 
 ## What is and is not claimed
 
@@ -54,3 +54,9 @@ is recorded in the evidence file after the run.)
 `P3-AF-RACE-001` is split per variant: a guard test (the app confirms, every file written is a valid PDF, no crash or ANR) and a known-bug test whose only assertion, `exportCountFailure`
 (`src/mobile/artefact/exports.ts`), sits inside `expectDefect("P3-AF-BUG-002", ...)`. The unit tests in `src/mobile/artefact/exports.test.ts` run it with the two names above: **it passes
 with two files and fails with `DefectGone` with one.** Closeout lists three CI runs in which it passed as an expected failure; a run that does not reproduce stops the work.
+
+## Observation 2 (run 47614760435, uncounted)
+
+Both variants again made two files: `...-clicks-bug.pdf` and `...-clicks-bug (1).pdf`; `...-double-bug.pdf` and `...-double-bug (1).pdf` (MediaStore rows and Downloads files agree). The
+guard tests passed (every file the app wrote is a valid PDF, no crash or ANR) and the known-bug tests passed as expected failures. Known-bug runs so far: 47613760281 (not as a wrapped test: the
+labelled assertion failed in the unwrapped test), 47614760435 (wrapped, 2 of 2). The next push (counted attempt 5) is the third.

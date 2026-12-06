@@ -127,4 +127,4 @@ process died, is not alive, was named in an lmkd `killinfo` line, or the log sho
 unit tests in `src/mobile/artefact/survival.test.ts` run `expectDefect` around it with the real lines of run 47579279909: **it passes
 when the bug is observed, and fails with `DefectGone` when the process is alive with no lmkd kill.** The guard test is outside the wrapper.
 Closeout must list three CI runs in which this test passed as an expected failure; any run in which it does not reproduce stops the work
-and is escalated. Runs so far with the known-bug test in place: 0 of 3.
+and is escalated. Runs with the known-bug test in place and passing as an expected failure: 47612285793, 47613169141, 47613760281, 47614760435 (4 of 3 needed).

@@ -14,11 +14,13 @@ excerpts here are what stays. No secret appears in this file.
 | 47612285793 | `9f512ab` | second discovery (uncounted, owner ruling) + known-bug run 1 of 3 | all 14 jobs green; `af-l1-file-big` 4 passing (the known-bug test passed as an expected failure: the app died at 8.2 s, lmkd `killinfo` for pid 3265 in the events buffer)                              | none                                                         | The push also ran the file group; its results are recorded, not counted against the lane. Discovery e1, e2, e3 in the plan note.                                    |
 | 47613169141 | `a931b6e` | counted attempt 3                                                 | file group: 6 of 7 suites green, `af-l1-file-big` red on one case only (the known-bug test passed as an expected failure); edit group: `af-l1-state` green, `af-l1-race` red (2 of 2), `af-l1-kill` red | RACE-001 and KILL-002: TEST BUG; 16 MiB: see below           | Job times 2m10s to 4m28s.                                                                                                                                           |
 | 47613760281 | `f42a939` | counted attempt 4                                                 | file group 7 of 7 suites green (16 MiB green at 27.0 s; known-bug run 3 of 3); edit group: `af-l1-state` green, `af-l1-kill` green (2 of 2), `af-l1-race` red (2 of 2)                                  | RACE-001: PRODUCT BUG (proposed, S1)                         | Job times 1m52s to 3m14s.                                                                                                                                           |
+| 47614760435 | `6ae445e` | third discovery (uncounted, owner ruling) + BUG-002 observation 2 | all 17 jobs green (known-bug tests for BUG-001 and BUG-002 passed as expected failures; fairness `usable=true`)                                                                                         | none                                                         | Findings in the plan note ("Third discovery"). Job times 1m56s to 5m14s.                                                                                            |
 
 ## Budget
 
 Discovery 1 of 1 used (a second only if the first died of an ENVIRONMENT or CI cause before it probed anything: it did not).
-Counted 4 of 5 used (runs 47578704451, 47579279909, 47613169141, 47613760281); one left. Second discovery (owner ruling, uncounted, edit flows
+Counted 4 of 5 used (runs 47578704451, 47579279909, 47613169141, 47613760281); the push that carries this text is counted attempt 5, the last: a TEST BUG red there means stop and escalate, and nothing is
+pushed after it. Third discovery (uncounted, owner ruling): run 47614760435, done. Second discovery (owner ruling, uncounted, edit flows
 only): run 47612285793, done. Voids 0 (two is S5). Extra docs pushes 0 of 2.
 
 ## Checks
@@ -159,7 +161,20 @@ Any run in which the test does not reproduce stops the work and is escalated.
 - **P3-AF-RACE-001: red in both variants, PRODUCT BUG (proposed).** Two PDFs in each (`<title>.pdf`, `<title> (1).pdf`):
   [docs/findings/P3-AF-BUG-002-double-export-two-files.md](../findings/P3-AF-BUG-002-double-export-two-files.md). The known-bug test and its guard test are written and committed, not pushed.
 
-## 16 MiB open time (bound of `docx-bomb-16MiB`)
+## BUG-002 known-bug runs
+
+| #   | Run               | Result                                                                                                              |
+| --- | ----------------- | ------------------------------------------------------------------------------------------------------------------- |
+| 1   | 47613760281       | two files in both variants (unwrapped assertion failed; the finding's first observation)                            |
+| 2   | 47614760435       | two files in both variants, known-bug tests passed as expected failures; guard tests passed; fairness `usable=true` |
+| 3   | counted attempt 5 | to come                                                                                                             |
+
+## 8 MiB control (replaces the 16 MiB one)
+
+Three opens in run 47614760435 (g3a), case clock: 11.421, 11.343, 11.131 s; after the picker returned 8.908, 8.407, 8.357 s; RES 1.1 to 1.2 GB; max over median 1.007 (below 2): no heavy
+tail. Bound 30 s = worst 11.4 s plus 18.6 s of margin; a test assertion bound, no CI timeout changed.
+
+## 16 MiB open time (bound of `docx-bomb-16MiB`, removed)
 
 Case clock (starts before the picker route): viewer at 27.9 s (47612285793); not yet at 28.4 s (47579279909); up in the capture taken about 2 s after 28.9 s
 (47578704451). After the picker returned: 25.9, 24.8, 24.0 s (three opens, 47612285793 e3a). Worst measured about 31 s; bound 55 s, margin 24 s. **Contradicted by run 47613169141: not up at 59.2 s (see above).**
@@ -173,6 +188,11 @@ Case clock (starts before the picker route): viewer at 27.9 s (47612285793); not
   `doc.writable`; `canWrite` is false for media documents, which is what the picker's Recent lists. So the picked file may
   never be written back. Unverified on the device; discovery d3 and d4 settle it.
 - No app lock and no recents-screenshot code found at the tag (lane 2, LOCK-001).
+
+## Closeout notes
+
+- Commit `6014ea3` ("test: add the artefact outcome and death classifiers") also deleted the first discovery specs (`git rm` was staged when it was made); its message does not say so. Not amended.
+- The push of the first known-bug test (`9f512ab`) also ran the file group while serving as the second discovery run; counted as known-bug run 1, not against the lane.
 
 ## Found, not fixed
 
