@@ -9,6 +9,11 @@ CI is the primary path. The emulator needs KVM, which the GitHub Actions `ubuntu
   `artifacts/opentodo/`.
 - `p3-af-smoke` job: pinned Artefact APK, no backend, emulator smoke, scan, upload. Artifacts are under
   `artifacts/artefact/`. It opens a generated PDF through the system picker and checks the viewer.
+- `p3-af-l1-file` job (a matrix of seven suites) and `p3-af-l1-edit` job (a matrix of four suites): the Artefact lane 1 cases
+  (`P3-AF-FILE-001`, `P3-AF-FILE-002`, then `P3-AF-SMOKE-002`, `P3-AF-STATE-001` and `-002`, `P3-AF-RACE-001`, `P3-AF-KILL-001` and
+  `-002`). Pinned Artefact APK, no backend, `P3_LANE: artefact`, `scripts/ci/run-wdio.sh <suite> artefact`. Artifacts are
+  `p3-af-l1-<suite>-<run id>`. Suites: `af-l1-file-pdf`, `-docx`, `-xlsx`, `-pptx`, `-routes-a`, `-routes-b`, `-big`, `af-l1-state`,
+  `af-l1-race`, `af-l1-kill`, `af-l1-smoke`. A test wrapped in `expectDefect` (a known-bug test) passes while its bug exists.
 - Element X has no CI job: it is blocked by PRODUCT BUG P3-EX-BUG-001
   ([finding](findings/P3-EX-BUG-001-element-x-main-thread-hang-after-login.md)). Its spec and helpers stay in the repo.
 - `p3-foundation-spike` job: pinned APKs, harness Nextcloud up, emulator smoke, scan, upload. The artifacts are under
@@ -50,3 +55,13 @@ Three jobs: `p3-ot-l2-masvs`, `p3-ot-l2-net`, `p3-ot-l2-ui`, run like lane 1 thr
 P3-OT-MASVS-002 is in `tests/lane-opentodo/lane2/partial/` and runs in no suite. `P3-OT-BUG-2` runs under `expectDefect`
 (`src/mobile/opentodo/expected-defect.ts`): the case stays green while the defect shows and fails with `NO LONGER FAILS` once it is fixed.
 Evidence: `docs/evidence/p3-ot-lane2.md`.
+
+## Bitwarden lane 1
+
+Four jobs: `p3-bw-smoke` (suite `bw`, `P3-BW-SMOKE-001`), `p3-bw-l1-lock`, `p3-bw-l1-server`, `p3-bw-l1-rate` (suites `bw-l1-lock`,
+`bw-l1-server`, `bw-l1-rate`). Each starts the harness Vaultwarden (`npm run harness:up:vaultwarden`), runs
+`bash scripts/ci/run-wdio.sh <suite> bitwarden` in the emulator step (the new suites set `P3_LANE: bitwarden`, because
+`src/mobile/lane.ts` only knows `bw`), then redacts and scans the artifacts before upload. The app is FLAG_SECURE, so its
+screenshots are blank: the page source, the Vaultwarden log and the REST oracle are the evidence. Runner logins share the
+per-IP login limit with the app (burst 10, then one per 60 s). Evidence: `docs/evidence/p3-bw-lane1.md`; plan:
+`docs/plans/2026-12-06-p3-bw-lane1.md`.

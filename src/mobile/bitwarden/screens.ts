@@ -47,6 +47,56 @@ export const BW = {
   vaultTitle: 'android=new UiSelector().resourceId("PageTitleLabel").text("My vault")',
   vaultAddItem: byId("AddItemButton"),
   vaultTab: byId("VaultTab"),
+  /**
+   * Added for lane 1. Seen in dumps of run 47577930959 (discovery 1): the type chooser rows (011-after-add-item-tap.xml,
+   * `AlertSelectionOption` Buttons, text Login), the settings entries (023), Account security (024), the Session timeout
+   * dialog rows (025), Other (033), the vault list header controls (010), the two-step screen (048, 049) and the signed-out
+   * landing (061); run 47612133565 (discovery 2): the two-step code field as the only EditText.
+   */
+  addItemTypeLogin: '//android.widget.Button[@resource-id="AlertSelectionOption"][@text="Login"]',
+  settingsTab: byId("SettingsTab"),
+  accountSecurity: byId("AccountSecuritySettingsButton"),
+  sessionTimeoutChooser: byId("VaultTimeoutChooser"),
+  sessionTimeoutImmediately:
+    '//android.view.View[@resource-id="AlertRadioButtonOption"][.//android.widget.TextView[@text="Immediately"]]',
+  sessionTimeoutFifteen:
+    '//android.view.View[@resource-id="AlertRadioButtonOption"][.//android.widget.TextView[@text="15 minutes"]]',
+  otherSettings: byId("OtherSettingsButton"),
+  syncNow: byId("SyncNowButton"),
+  vaultOptions: byId("HeaderBarOptionsButton"),
+  twoStepCode: 'android=new UiSelector().className("android.widget.EditText").instance(0)',
+  twoStepContinue: 'android=new UiSelector().description("Continue")',
+  /**
+   * NOT from a dump yet (source, Bitwarden Android v2026.11.1-bwpm): SaveButton (VaultAddEditScreen.kt line 372),
+   * LoginUsernameEntry (VaultAddEditLoginItems.kt line 232), LoginPasswordEntry (line 283), EditItemButton (VaultItemScreen.kt
+   * line 274), UnlockVaultButton (VaultUnlockScreen.kt line 334), the overflow menu item "Lock" (VaultScreen.kt lines 245 to
+   * 253) and the unlock input MasterPasswordEntry (VaultUnlockTypeExtensions.kt line 34). The item name field has no tag in
+   * the files read: it is the first EditText of the add-item screen. The first counted run settles each.
+   */
+  itemSave: byId("SaveButton"),
+  itemName: 'android=new UiSelector().className("android.widget.EditText").instance(0)',
+  itemUsername: byId("LoginUsernameEntry"),
+  itemPassword: byId("LoginPasswordEntry"),
+  itemEdit: byId("EditItemButton"),
+  unlockButton: byId("UnlockVaultButton"),
+  /**
+   * From counted run 47613435246 (artifact p3-bw-l1-lock-47613435246, failure-logs-out-on-the-5th-wrong-attempt-*, page-source.xml):
+   * the vault overflow menu is `FloatingOptionsContent` with `FloatingOptionsItem` rows whose content description is "Sync" and
+   * "Lock" (no text). After Save the app shows "View login" (`PageTitleLabel`) with `CloseButton`
+   * (artifact p3-bw-smoke-47613435246, failure-logs-in-*, page-source.xml). With items, the vault list shows a TYPES
+   * list (`LoginFilter` with a count) and an "Introducing archive" card, not the items (p3-bw-l1-server-47613435246,
+   * failure-keeps-*). A wrong rate-limit answer opens `AlertPopup` with `AlertTitleText` "An error has occurred".
+   */
+  overflowLock: '//android.view.View[@resource-id="FloatingOptionsItem"][.//android.view.View[@content-desc="Lock"]]',
+  /** Item rows of the Logins list (p3-bw-l1-lock-47614461719, failure-stays-*, page-source.xml). */
+  itemRow: byId("VaultItemCell"),
+  itemRowName: byId("CipherNameLabel"),
+  itemViewTitle: 'android=new UiSelector().resourceId("PageTitleLabel").text("View login")',
+  closeButton: byId("CloseButton"),
+  loginFilter: byId("LoginFilter"),
+  alertTitle: byId("AlertTitleText"),
+  alertContent: byId("AlertContentText"),
+  alertOkay: byId("AcceptAlertButton"),
 } as const;
 
 /** Overlays that can open over the expected screen. None has been seen yet; the table holds the system dialog only. */

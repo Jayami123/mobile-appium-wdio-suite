@@ -16,6 +16,19 @@ Open items that were deferred. Each line says where it came from and what "done"
   and fails with "fixture not in DocumentsUI Recent" when it is not there; the Downloads route was never observed.
   Proposed PR title: `test: add a downloads fallback to the artefact picker route`. **Done when** a discovery run has
   shown the picker's Downloads navigation on this image, with dumps, and the spec uses it only after that evidence.
+- **Report P3-AF-BUG-001 and P3-AF-BUG-002 upstream** (`Chethan616/Artefact`). Neither is reported; both findings carry the evidence and the code path
+  ([P3-AF-BUG-001](findings/P3-AF-BUG-001-docx-inflation-memory-kill.md), [P3-AF-BUG-002](findings/P3-AF-BUG-002-double-export-two-files.md)).
+  **Done when** the owner has filed them, or closed the lane.
+- **Re-check the known-bug tests on a newer Artefact release.** `P3-AF-FILE-002` (64 MiB) and `P3-AF-RACE-001` fail with `DefectGone` the day the bug is
+  fixed. **Done when** a new pin shows them failing that way and the markers are removed.
+- **A 16 MiB inflation control was removed** (owner ruling): its open time has a heavy tail (24 to 29 s, once more than 59 s, 1.7 GB RES). The 8 MiB control
+  stays (11.1 to 11.4 s). **Done when** a decision is made whether a mid-size control between 8 and 64 MiB is wanted.
+- **`Save as` HTML writes `<title>.html.pdf` with HTML content** (observed in discovery run 47614760435, g1b: 533 bytes starting `<!DO`). Not a case; an observation to
+  look at. **Done when** it is reported or ruled a non-issue.
+- **Share the artefact open route between the smoke and the case specs.** Proposed PR title: `refactor: share the artefact open route between the smoke and the case specs`.
+  **Done when** the smoke and `src/mobile/artefact/open.ts` use one route.
+- **Read the crash and events log buffers in the artefact smoke.** The Appium page-source polling floods the main buffer (run 47578704451). Proposed PR title:
+  `test: read the crash and events log buffers in the artefact smoke`. **Done when** the smoke's crash classifier reads those buffers.
 - **OpenTodo lane 1 partial cases.** `P3-OT-SESS-003` and `P3-OT-IDOR-002` are PARTIAL (specs in
   `tests/lane-opentodo/lane1/partial/`, outside every suite; evidence runs in `docs/evidence/p3-ot-lane1.md`). SESS-003
   needs an oracle that tells a wipe from a kept copy (the revoked notice on the sign-in page, or a leveldb flush) and a
@@ -37,3 +50,12 @@ Open items that were deferred. Each line says where it came from and what "done"
 - **A11Y-002 pointer type.** Check whether the emulator's WebView matches `pointer: coarse` (log `input devices:` shows touch devices only); if not, the 44 px CSS minimums do not apply here and the 24 to 48 dp observations may differ on a phone.
 - **P3-OT-BUG-2** is not reported upstream; the maintainer decides. P3-OT-BUG-1 is withdrawn (observation file P3-OT-OBS-1).
 - **Readiness preflight for every OpenTodo job.** Before the first case, probe `10.0.2.2:18082` from the emulator (bounded, labelled error) and keep the fault proxy's request log (method, path, status, timing only) in the artifacts. Re-run 2 of run 47622089882 showed the setup screen "No connection" in all 7 cases of one job, and the artifacts could not say whether the emulator route or the proxy upstream failed. Proposed PR title: `test(opentodo): add an emulator-to-proxy readiness preflight`. Its own small PR after lane 2 merges. **Done when** a failed route is a labelled void attempt with the proxy log attached.
+- **Bitwarden 429 message.** While the login rate limit answers 429, the app shows "This is not a recognized Bitwarden
+  server" (run 47617228417). It is pinned in `P3-BW-SESS-003`. **Done when** the owner decides whether it is a product
+  finding to file, or accepts it.
+- **Bitwarden lane 2.** The seven lane 2 cases (`MASVS`, `NET`, `A11Y`) start after lane 1 is merged. **Done when** they
+  are green or PARTIAL with evidence.
+- **Intermittent crash while typing into the Artefact `Add text` box (P3-AF-STATE-001, 1 of 4 runs).** `IllegalStateException: Underflow in restore - more restores than saves` at
+  `Canvas.restore` on the main thread, in a Compose draw pass (run 47615716393, `run/events-crash-state-001.txt`). Flaky, so no `expectedDefect()`. **Done when** the owner rules it a finding and
+  files it, or a repeat run shows a cause (a root cause in the app, or the emulator's swiftshader GPU path).
+- **P3-AF-STATE-002's kill step** was a TEST BUG in counted run 5 and is fixed in the owner-approved extra push (a polled `am kill` then `pidof`, up to 15 s). **Done when** it is green in the owner's re-runs.
