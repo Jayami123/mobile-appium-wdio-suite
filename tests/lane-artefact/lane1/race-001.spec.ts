@@ -5,12 +5,11 @@ import { buildDocx } from "../../../src/fixtures/artefact-ooxml.js";
 import { DOWNLOAD_DIR, placeBytes, pullBytes } from "../../../src/mobile/artefact/files.js";
 import { diffSnapshots, snapshot } from "../../../src/mobile/artefact/mediastore.js";
 import { exportedPdfRows, savedAsName } from "../../../src/mobile/artefact/exports.js";
-import { byText } from "../../../src/mobile/artefact/nodes.js";
 import { openThroughPicker, type PickerLimits } from "../../../src/mobile/artefact/open.js";
 import { listQaOwned, sentinelName, sentinelPrefix } from "../../../src/mobile/artefact/sentinel.js";
 import { deviceSh } from "../../../src/mobile/artefact/sh.js";
 import { waitReady } from "../../../src/mobile/ready.js";
-import { namesNow } from "./edit-support.js";
+import { namesNow, waitForName } from "./edit-support.js";
 import { CaseRun } from "./support.js";
 
 /**
@@ -49,11 +48,8 @@ describe(`${caseId} double-tap Export as PDF makes one valid file`, () => {
         await c.clearLogs();
         await placeBytes(name, buildDocx(["ARTEFACT LANE ONE"]), deviceSh, 10_000);
         await openThroughPicker(browser, c.app, c.common, name, LIMITS);
-        const selector = byText("Export as PDF");
-        await waitReady(browser, async () => (await browser.$$(selector)).length > 0 || undefined, {
-          what: "Export as PDF on screen",
-          timeoutMs: 8_000,
-        });
+        // The label is a text or a content description depending on the build of the screen: find it by name, either way.
+        const selector = await waitForName("Export as PDF", 8_000);
         const before = await snapshot(deviceSh);
         const control = (await browser.$$(selector))[0];
         assert.notEqual(control, undefined, "Export as PDF vanished before the tap");
