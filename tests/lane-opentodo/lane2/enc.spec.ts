@@ -32,7 +32,7 @@ const text = (t: string): string => OTX.textContains(t);
 const clickText = async (t: string, what: string): Promise<void> => {
   // A button below the viewport (keyboard up) is not in the page source: scroll a bounded number of times, then wait.
   for (let i = 0; i < 3 && !(await browser.$(text(t)).isDisplayed()); i += 1) {
-    await shell("input swipe 160 380 160 200 300");
+    await shell("input swipe 160 320 160 170 300");
     await sleep(1000);
   }
   await waitReady(browser, async () => (await browser.$(text(t)).isDisplayed()) || undefined, {
@@ -65,7 +65,7 @@ describe("P3-OT-MASVS-002 a locked encrypted account leaves no plaintext in the 
       ];
       await (await passwordFields())[0]?.setValue(passphrase);
       for (let i = 0; i < 4 && (await passwordFields()).length < 2; i += 1) {
-        await shell("input swipe 160 380 160 200 300");
+        await shell("input swipe 160 320 160 170 300");
         await sleep(1200);
       }
       const fields = await passwordFields();
