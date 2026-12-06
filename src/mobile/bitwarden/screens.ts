@@ -47,6 +47,39 @@ export const BW = {
   vaultTitle: 'android=new UiSelector().resourceId("PageTitleLabel").text("My vault")',
   vaultAddItem: byId("AddItemButton"),
   vaultTab: byId("VaultTab"),
+  /**
+   * Added for lane 1. Seen in dumps of run 47577930959 (discovery 1): the type chooser rows (011-after-add-item-tap.xml,
+   * `AlertSelectionOption` Buttons, text Login), the settings entries (023), Account security (024), the Session timeout
+   * dialog rows (025), Other (033), the vault list header controls (010), the two-step screen (048, 049) and the signed-out
+   * landing (061); run 47612133565 (discovery 2): the two-step code field as the only EditText.
+   */
+  addItemTypeLogin: '//android.widget.Button[@resource-id="AlertSelectionOption"][@text="Login"]',
+  settingsTab: byId("SettingsTab"),
+  accountSecurity: byId("AccountSecuritySettingsButton"),
+  sessionTimeoutChooser: byId("VaultTimeoutChooser"),
+  sessionTimeoutImmediately:
+    '//android.view.View[@resource-id="AlertRadioButtonOption"][.//android.widget.TextView[@text="Immediately"]]',
+  sessionTimeoutFifteen:
+    '//android.view.View[@resource-id="AlertRadioButtonOption"][.//android.widget.TextView[@text="15 minutes"]]',
+  otherSettings: byId("OtherSettingsButton"),
+  syncNow: byId("SyncNowButton"),
+  vaultOptions: byId("HeaderBarOptionsButton"),
+  twoStepCode: 'android=new UiSelector().className("android.widget.EditText").instance(0)',
+  twoStepContinue: 'android=new UiSelector().description("Continue")',
+  /**
+   * NOT from a dump yet (source, Bitwarden Android v2026.11.1-bwpm): SaveButton (VaultAddEditScreen.kt line 372),
+   * LoginUsernameEntry (VaultAddEditLoginItems.kt line 232), LoginPasswordEntry (line 283), EditItemButton (VaultItemScreen.kt
+   * line 274), UnlockVaultButton (VaultUnlockScreen.kt line 334), the overflow menu item "Lock" (VaultScreen.kt lines 245 to
+   * 253) and the unlock input MasterPasswordEntry (VaultUnlockTypeExtensions.kt line 34). The item name field has no tag in
+   * the files read: it is the first EditText of the add-item screen. The first counted run settles each.
+   */
+  itemSave: byId("SaveButton"),
+  itemName: 'android=new UiSelector().className("android.widget.EditText").instance(0)',
+  itemUsername: byId("LoginUsernameEntry"),
+  itemPassword: byId("LoginPasswordEntry"),
+  itemEdit: byId("EditItemButton"),
+  unlockButton: byId("UnlockVaultButton"),
+  overflowLock: 'android=new UiSelector().text("Lock")',
 } as const;
 
 /** Overlays that can open over the expected screen. None has been seen yet; the table holds the system dialog only. */

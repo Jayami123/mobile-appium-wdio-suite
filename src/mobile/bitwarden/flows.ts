@@ -1,0 +1,147 @@
+import { tapOn } from "../typing.js";
+import { waitReady } from "../ready.js";
+import type { InterruptHandler } from "../settle.js";
+import { BW, BW_HANDLERS, signInSteps } from "./screens.js";
+import type { SmokeRun } from "../smoke-run.js";
+import { typeValue } from "./typing.js";
+import type { VaultwardenRunnerSeed } from "./seed.js";
+
+/**
+ * The UI flows of the Bitwarden lane, one function per user-visible step, built on the element API. Every wait has a limit.
+ * Assertions are the callers'. A locator that is not from a dump yet is marked in screens.ts. Nothing here prints a value.
+ */
+export interface Flows {
+  /** Fresh sign-in as `email` with the seeded master password, up to the vault list. */
+  signIn(email: string, launch: () => Promise<void>): Promise<void>;
+  waitVaultList(timeoutMs?: number): Promise<void>;
+  /** Add a login item through the add-item flow. The autofill prompt is dismissed with Back, never enabled. */
+  createLogin(name: string, username: string, password: string): Promise<void>;
+  /** Opens the add-item form for a login and fills it, without saving (the Save tap is the caller's, for the race cases). */
+  fillNewLogin(name: string, username: string, password: string): Promise<void>;
+  /** Taps Unlock-screen alerts away: the "Okay" of an error dialog. Returns true when one was shown. */
+  dismissErrorAlert(): Promise<boolean>;
+  waitItemListed(name: string, timeoutMs?: number): Promise<void>;
+  lockFromOverflow(): Promise<void>;
+  unlockScreenShown(): Promise<boolean>;
+  waitUnlockScreen(timeoutMs?: number): Promise<void>;
+  /** Types the password into the unlock field (never read back) and taps Unlock. */
+  typeUnlock(password: string): Promise<void>;
+  waitLoginScreen(timeoutMs?: number): Promise<void>;
+  loginScreenShown(): Promise<boolean>;
+  setSessionTimeout(which: "immediately" | "fifteen"): Promise<void>;
+  syncNowFromSettings(): Promise<void>;
+  /** The whole page source as text, for presence and absence checks (never logged). */
+  pageSource(): Promise<string>;
+  /** The visible TextView texts, for the evidence file (first 20, never a secret). */
+  screenTexts(): Promise<string>;
+  tap(name: string, selector: string, timeoutMs?: number): Promise<void>;
+  type(name: string, selector: string, value: string, secret: boolean): Promise<void>;
+}
+
+export function makeFlows(browser: WebdriverIO.Browser, run: SmokeRun, seed: VaultwardenRunnerSeed): Flows {
+  const handlers: readonly InterruptHandler[] = run.watch(BW_HANDLERS);
+  const common = { handlers, log: run.log };
+  const tap: Flows["tap"] = async (name, selector, timeoutMs) => {
+    await tapOn(browser, selector, { ...common, name, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
+  };
+  const type: Flows["type"] = async (name, selector, value, secret) => {
+    await typeValue(
+      {
+        execute: (script, args) => browser.execute(script, args),
+        isKeyboardShown: () => browser.isKeyboardShown(),
+        hideKeyboard: () => browser.hideKeyboard(),
+      },
+      { focus: () => tap(`focus ${name}`, selector), text: () => browser.$(selector).getText() },
+      value,
+      { name, secret, log: run.log },
+    );
+  };
+  const shown = async (selector: string): Promise<boolean> => {
+    try {
+      return await browser.$(selector).isDisplayed();
+    } catch {
+      return false;
+    }
+  };
+  const wait = async (what: string, selector: string, timeoutMs: number): Promise<void> => {
+    await waitReady(browser, async () => browser.$(selector).isDisplayed(), { what, timeoutMs });
+  };
+  const flows: Flows = {
+    tap,
+    type,
+    pageSource: () => browser.getPageSource(),
+    screenTexts: async () => {
+      const views = await browser.$$('android=new UiSelector().className("android.widget.TextView")');
+      const out: string[] = [];
+      for (const view of views.slice(0, 20)) out.push(await view.getText());
+      return out.filter((t) => t !== "").join(" | ");
+    },
+    signIn: async (email, launch) => {
+      await launch();
+      for (const step of signInSteps(browser, { ...seed, email }, common)) await run.step(browser, step);
+    },
+    waitVaultList: (timeoutMs = 90_000) => wait("vault title", BW.vaultTitle, timeoutMs),
+    fillNewLogin: async (name, username, password) => {
+      await tap("add item", BW.vaultAddItem);
+      await tap("item type Login", BW.addItemTypeLogin);
+      // Source: VaultAddEditScreen.kt lines 546 to 550 and 277 to 278: the prompt's dismiss request is Back. Never "Okay".
+      if (await shown(acceptAlertSelector())) {
+        await browser.back();
+        run.log("autofill prompt dismissed with Back");
+      }
+      await type("item name", BW.itemName, name, false);
+      await type("item username", BW.itemUsername, username, false);
+      await type("item password", BW.itemPassword, password, true);
+    },
+    createLogin: async (name, username, password) => {
+      await flows.fillNewLogin(name, username, password);
+      await tap("item save", BW.itemSave);
+      await flows.waitVaultList(60_000);
+    },
+    dismissErrorAlert: async () => {
+      const selector = acceptAlertSelector();
+      if (!(await shown(selector))) return false;
+      await tap("alert okay", selector, 10_000);
+      return true;
+    },
+    waitItemListed: (name, timeoutMs = 30_000) => wait("item listed", textContains(name), timeoutMs),
+    lockFromOverflow: async () => {
+      await tap("vault options", BW.vaultOptions);
+      await tap("lock", BW.overflowLock);
+    },
+    unlockScreenShown: async () => (await shown(BW.masterPassword)) && (await shown(BW.unlockButton)),
+    waitUnlockScreen: async (timeoutMs = 30_000) => {
+      await waitReady(browser, async () => flows.unlockScreenShown(), { what: "unlock screen", timeoutMs });
+    },
+    typeUnlock: async (password) => {
+      await type("unlock password", BW.masterPassword, password, true);
+      await tap("unlock", BW.unlockButton);
+    },
+    loginScreenShown: async () => (await shown(BW.email)) && (await shown(BW.continue)),
+    waitLoginScreen: async (timeoutMs = 60_000) => {
+      await waitReady(browser, async () => flows.loginScreenShown(), { what: "login screen", timeoutMs });
+    },
+    setSessionTimeout: async (which) => {
+      await tap("settings tab", BW.settingsTab);
+      await tap("account security", BW.accountSecurity);
+      await tap("session timeout", BW.sessionTimeoutChooser);
+      await tap(which, which === "immediately" ? BW.sessionTimeoutImmediately : BW.sessionTimeoutFifteen);
+      await browser.back();
+      await tap("vault tab", BW.vaultTab);
+    },
+    syncNowFromSettings: async () => {
+      await tap("settings tab", BW.settingsTab);
+      await tap("other settings", BW.otherSettings);
+      await tap("sync now", BW.syncNow);
+    },
+  };
+  return flows;
+}
+
+function acceptAlertSelector(): string {
+  return 'android=new UiSelector().resourceId("AcceptAlertButton")';
+}
+
+export function textContains(text: string): string {
+  return `android=new UiSelector().textContains(${JSON.stringify(text)})`;
+}
