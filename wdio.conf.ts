@@ -122,6 +122,7 @@ export const config: WebdriverIO.Config = {
     // TEMPORARY discovery, removed before the PR is marked ready (lane 3, phase A).
     "af-l3-disc": [
       "./tests/lane-artefact/lane3/disc/d3-backup.spec.ts",
+      "./tests/lane-artefact/lane3/disc/d4-protect.spec.ts",
       "./tests/lane-artefact/lane3/disc/d2-print.spec.ts",
       "./tests/lane-artefact/lane3/disc/d1-links.spec.ts",
     ],

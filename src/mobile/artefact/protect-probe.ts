@@ -104,8 +104,8 @@ export function ownedByPrefix(names: readonly string[], prefix: string): { owned
 
 /** A window on the bounds top: `minTop` inclusive, `maxTop` exclusive. Either side may be open. */
 export interface TopWindow {
-  readonly minTop?: number;
-  readonly maxTop?: number;
+  readonly minTop?: number | undefined;
+  readonly maxTop?: number | undefined;
 }
 
 function topOf(node: UiNode): number | undefined {
