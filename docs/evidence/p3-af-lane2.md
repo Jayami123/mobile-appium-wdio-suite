@@ -5,13 +5,14 @@ Artifacts expire 14 days after their run; the excerpts here are what stays. No s
 
 ## Runs
 
-| Run         | Head      | Kind                          | Result                                                                                                                                          | Label                     | Note                                                                                                                                                                              |
-| ----------- | --------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 47637318033 | `264b0e3` | discovery (uncounted, 1 of 1) | all lane 1, OpenTodo, Bitwarden jobs green; discovery h1 and h3 green, h2 red (`RESTORE FAILED: font_scale is 1.0, was unset`); **`check` red** | TEST BUG (two, both mine) | `check`: `findAapt2` unit test ignored a hard-coded SDK path that exists on the runner. h2: `settings get` answers 1.0 after a delete of an unset value. Both fixed in `9fa3ff6`. |
+| Run         | Head      | Kind                          | Result                                                                                                                                                                                                                         | Label                             | Note                                                                                                                                                                              |
+| ----------- | --------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 47637318033 | `264b0e3` | discovery (uncounted, 1 of 1) | all lane 1, OpenTodo, Bitwarden jobs green; discovery h1 and h3 green, h2 red (`RESTORE FAILED: font_scale is 1.0, was unset`); **`check` red**                                                                                | TEST BUG (two, both mine)         | `check`: `findAapt2` unit test ignored a hard-coded SDK path that exists on the runner. h2: `settings get` answers 1.0 after a delete of an unset value. Both fixed in `9fa3ff6`. |
+| 47640904941 | `69db7cf` | counted attempt 1             | all other jobs green; 12 of 13 case tests green on their first run (RACE-002 4, MASVS-001 4, MASVS-002, NET-001, A11Y-001 4, A11Y-002 targets 4; LOCK-001 skipped by name); `af-l2-a11y-targets` red: font scale 2.0, Settings | A11Y-002 font, Settings: TEST BUG | Job times 2m9s to 3m32s.                                                                                                                                                          |
 
 ## Budget
 
-Discovery 1 of 1 used. Counted 0 of 5. Voids 0 (two is S5). Extra docs pushes 0 of 2.
+Discovery 1 of 1 used. Counted 1 of 5 (47640904941). Voids 0 (two is S5). Extra docs pushes 0 of 2.
 
 ## Discovery findings (run 47637318033; artifacts `p3-af-l1-af-l2-h1`, `h2`, `h3` `-47637318033`)
 
@@ -37,6 +38,18 @@ nothing outside the display. Settings, how reached: `More options` menu `Today |
 `QuickPreviewActivity` Hist #1 in the SAME task as `FilesActivity` (task 11); `Open` resumes `MainActivity` of the app's own task (10); Back returns to `FilesActivity`. Recents lists `Artefact`, `Files`.
 
 **Recents with no lock (h3a).** The card region is not blank (non-background fraction 0.2850); no `FLAG_SECURE`/`setRecentsScreenshotEnabled` at the tag (P3-AF-OBS-001).
+
+## Counted attempt 1 (run 47640904941, head `69db7cf`, main `3835316` merged)
+
+- **RACE-002: green (4 of 4).** Observation: after Home and Recents the resumed activity is `QuickPreviewActivity` in task 14.
+- **MASVS-001: green (4 of 4).** The exported set equals the 4-entry allowlist; the three activities took plain, 100,000-byte, and mistyped extras (and `appWidgetId`) with no crash, ANR or death in the log.
+- **MASVS-002: green.** Flags `HAS_CODE ALLOW_CLEAR_USER_DATA`; after close 7 files, no working copy, no plaintext of the typed or the PDF text; leftovers: `cache/thumbs/<sha>.png` (2,824 bytes) and `files/notes/notes.json`.
+- **LOCK-001: skipped by name** (`namedSkip`), reported by the runner as pending.
+- **NET-001: green, but 0 socket rows of the app's uid 10141 in any sample** (uid from `/proc/<pid>/status`, groups `9997 20141 50141`). An empty answer needs a positive control, so the next push adds one:
+  the sampler must see sockets of some uid, or the case fails.
+- **A11Y-001: green (4 of 4)** with the two unnamed entries of P3-AF-BUG-003 reproduced. **A11Y-002 targets: green (4 of 4)**, the six small-target entries reproduced (All 63x46, Notes 86x46, To-Do 90x46, PDFs 31x46, Back 42x48, Draw 35x60).
+- **A11Y-002 font scale 2.0, Settings: red, TEST BUG.** `Settings: not ready within 6 s`: the screen WAS reached (the failure page source shows `Settings`, `LOOK & FEEL`, ..., `Haptic feedback`), but my readiness marker
+  `PERSONALIZATION` is below the fold at font scale 2.0. Fix: the marker is `LOOK & FEEL`, present at both scales. The other three screens passed at scale 2.0 (nothing outside the display).
 
 ## Owner ruling at stop S1 (6 Dec 2026)
 
