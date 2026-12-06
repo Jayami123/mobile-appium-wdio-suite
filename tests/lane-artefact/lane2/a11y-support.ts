@@ -63,7 +63,7 @@ export async function reach(c: CaseRun, screen: ScreenName, tag: string): Promis
   } else if (screen === "settings") {
     await tapByName("More options", 6_000);
     await tapByName("Settings", 6_000);
-    await waitReady(browser, async () => (await namesNow()).includes("PERSONALIZATION") || undefined, {
+    await waitReady(browser, async () => (await namesNow()).includes("LOOK & FEEL") || undefined, {
       what: "Settings",
       timeoutMs: 6_000,
     });

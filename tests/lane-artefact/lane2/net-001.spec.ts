@@ -49,10 +49,14 @@ describe(`${caseId} the app opens no network socket and asks for no INTERNET`, (
   it(`${caseId} no INTERNET in the APK or the install, no inet group, no off-device socket in a session`, async () => {
     const name = sentinelName(prefix, "net.pdf");
     const rows: SocketRow[] = [];
+    let everyUidRows = 0;
     let uid = -1;
     const sample = async (): Promise<void> => {
-      for (const f of ["tcp", "tcp6", "udp", "udp6"])
-        rows.push(...parseProcNet(f, await shell(`cat /proc/net/${f}`)).filter((r) => r.uid === uid));
+      for (const f of ["tcp", "tcp6", "udp", "udp6"]) {
+        const all = parseProcNet(f, await shell(`cat /proc/net/${f}`));
+        everyUidRows += all.length;
+        rows.push(...all.filter((r) => r.uid === uid));
+      }
     };
     try {
       await c.clearLogs();
@@ -98,6 +102,12 @@ describe(`${caseId} the app opens no network socket and asks for no INTERNET`, (
           return n >= 6 ? true : false;
         },
         { what: "six one-second socket samples", timeoutMs: 8_000, intervalMs: 1_000 },
+      );
+      // Positive control (run 47640904941 saw 0 rows of the app's uid): the sampler must see sockets of SOME uid, or an empty answer proves nothing.
+      c.log(`${caseId}: sampler control: ${String(everyUidRows)} socket rows of all uids over the samples`);
+      assert.ok(
+        everyUidRows > 0,
+        "the sampler saw no sockets of any uid: /proc/net could not be read, so an empty answer proves nothing",
       );
       const distinct = new Set(rows.map((r) => `${r.file} ${r.local} ${r.remote} ${r.state}`));
       c.log(
