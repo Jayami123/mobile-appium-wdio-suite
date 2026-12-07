@@ -30,10 +30,10 @@ const dir = runDir("d7-sync-002");
 const note = noter(dir);
 const email = `p3bw-${env.runId}-disc7@p3.test`;
 const pw = seed.masterPassword;
-const xaOrig = sentinel(env.runId, "sync002", "xa-orig");
-const xaApp = sentinel(env.runId, "sync002", "xa-app");
-const xbOrig = sentinel(env.runId, "sync002", "xb-orig");
-const xbApp = sentinel(env.runId, "sync002", "xb-app");
+const xaOrig = sentinel(env.runId, "sync002", "xaorig");
+const xaApp = sentinel(env.runId, "sync002", "xaapp");
+const xbOrig = sentinel(env.runId, "sync002", "xborig");
+const xbApp = sentinel(env.runId, "sync002", "xbapp");
 
 /** The server's view: the ids and names of ciphers with one name (decrypted by the REST client). */
 async function byName(session: VwSession, name: string): Promise<string[]> {
@@ -63,12 +63,9 @@ void describe(`${caseId} discovery d7: edit after trash and after permanent dele
 
   after(async () => {
     if (session === undefined) return;
-    try {
-      await client.deleteAccount(session, pw);
-      note("cleanup: the disposable account was deleted");
-    } catch {
-      note("cleanup: deleting the disposable account failed (labelled, the run id keeps it apart)");
-    }
+    // A failed cleanup throws, so the probe fails instead of leaving the disposable account behind.
+    await client.deleteAccount(session, pw);
+    note("cleanup: the disposable account was deleted");
   });
 
   void it("registers the disposable account with two items, and device A signs in", async () => {

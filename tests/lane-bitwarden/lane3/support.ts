@@ -12,6 +12,8 @@ import { randomTotpSeed } from "../../../src/mobile/bitwarden/base32.js";
 import { dumpManifest } from "../../../src/mobile/bitwarden/manifest.js";
 import { type NodeReport, nodeReports } from "../../../src/mobile/bitwarden/mask-audit.js";
 import { sentinel } from "../../../src/mobile/bitwarden/sentinel.js";
+import type { Flows } from "../../../src/mobile/bitwarden/flows.js";
+import { BW } from "../../../src/mobile/bitwarden/screens.js";
 import type { VwClient, VwSession } from "../../../src/mobile/bitwarden/vw-api.js";
 import { readAppIdentity } from "../../../src/mobile/pins.js";
 import { adb, shell } from "../../../src/oracles/adb.js";
@@ -105,7 +107,7 @@ export function leakSecrets(runId: string, caseId: string): LeakSecrets {
     name: sentinel(runId, caseId, "name"),
     user: sentinel(runId, caseId, "user"),
     pw: sentinel(runId, caseId, "pw"),
-    hiddenName: sentinel(runId, caseId, "hidden-name"),
+    hiddenName: sentinel(runId, caseId, "hiddenname"),
     hidden: sentinel(runId, caseId, "hidden"),
     note: sentinel(runId, caseId, "note"),
     totp: randomTotpSeed(20),
@@ -151,4 +153,40 @@ export async function readClipFromFixture(): Promise<{ verdict: ClipVerdict; len
   await shell(`am start -n ${FIXTURE_PACKAGES.sender}/com.p3fixture.ClipReaderActivity`);
   await pause(2_000);
   return clipNow();
+}
+
+/**
+ * Deletes a disposable account with its CURRENT password and KDF iteration count. A failure throws: the `after` hook that
+ * calls this fails the case, so a leftover account is never reported as a pass (lane 3 rule, round 2).
+ */
+export async function deleteDisposable(
+  client: VwClient,
+  email: string,
+  password: string,
+  iterations?: number,
+): Promise<void> {
+  const session = await client.login(email, password, iterations);
+  await client.deleteAccount(session, password, iterations);
+}
+
+/**
+ * Signs the app in through its own screens with the given password (proven selectors, screens.ts): the email step when it is
+ * shown, then the master password. Returns true when the vault title shows. The password is typed by the shared secret step.
+ */
+export async function loginWithPassword(
+  flows: Flows,
+  email: string,
+  password: string,
+  isShown: (selector: string) => Promise<boolean>,
+): Promise<boolean> {
+  if (await isShown(BW.email)) {
+    await flows.type("email", BW.email, email, false);
+    await flows.tap("email continue", BW.continue);
+  }
+  await flows.waitLoginScreen(60_000).catch(() => undefined);
+  if (!(await isShown(BW.masterPassword))) return false;
+  await flows.type("password", BW.masterPassword, password, true);
+  await flows.tap("log in", BW.loginWithMasterPassword);
+  await pause(4_000);
+  return isShown(BW.vaultTitle);
 }

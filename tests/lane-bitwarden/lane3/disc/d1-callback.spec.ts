@@ -45,12 +45,9 @@ void describe(`${caseId} discovery d1: early callbacks and the TOTP two-step scr
 
   after(async () => {
     if (userC === undefined) return;
-    try {
-      await client.deleteAccount(userC, seed.masterPassword);
-      note("cleanup: the TOTP user was deleted");
-    } catch {
-      note("cleanup: deleting the TOTP user failed (labelled, the run id keeps it apart)");
-    }
+    // A failed cleanup throws, so the probe fails instead of leaving the disposable account behind.
+    await client.deleteAccount(userC, seed.masterPassword);
+    note("cleanup: the TOTP user was deleted");
   });
 
   /** Two-step screen: the page source (scrubbed), the token requests in the window, and the code field's emptiness. */
