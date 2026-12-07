@@ -1,4 +1,4 @@
-// TEMPORARY discovery, removed before the PR is marked ready.
+// Lane 4 shared helpers (permanent). Used by the case specs and by the discovery specs under disc/.
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,12 +8,12 @@ import {
   fixtureApkPath,
   installFixtureApk,
   parseFixtureManifest,
-} from "../../../../src/fixtures/fixture-app.js";
-import { largestInnerNode, parseBounds } from "../../../../src/mobile/artefact/probe-nodes.js";
-import { pidOf } from "../../../../src/mobile/artefact/process-death.js";
-import { deviceSh } from "../../../../src/mobile/artefact/sh.js";
-import { adb, dumpLogcat, shell } from "../../../../src/oracles/adb.js";
-import { noter, runDir, saveBytes, saveShot, saveText } from "../../lane3/support.js";
+} from "../../../src/fixtures/fixture-app.js";
+import { largestInnerNode, parseBounds } from "../../../src/mobile/artefact/probe-nodes.js";
+import { pidOf } from "../../../src/mobile/artefact/process-death.js";
+import { deviceSh } from "../../../src/mobile/artefact/sh.js";
+import { adb, dumpLogcat, shell } from "../../../src/oracles/adb.js";
+import { noter, runDir, saveBytes, saveShot, saveText } from "../lane3/support.js";
 
 /**
  * Shared pieces of the lane 4 discovery probes (docs/plans/2026-12-07-p3-af-lane4.md). The probes only RECORD: page
@@ -22,6 +22,9 @@ import { noter, runDir, saveBytes, saveShot, saveText } from "../../lane3/suppor
  */
 
 export { noter, saveBytes, saveShot, saveText };
+
+/** One evidence folder under the artefact run folder (permanent specs use this name). */
+export const runDirOf = (name: string): string => runDir(name);
 
 /** One evidence folder for a probe, under the artefact run folder. */
 export const discDir = (name: string): string => runDir(name);

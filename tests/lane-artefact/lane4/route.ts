@@ -1,19 +1,19 @@
-// TEMPORARY discovery, removed before the PR is marked ready.
+// Lane 4 shared helpers (permanent). Used by the case specs and by the discovery specs under disc/.
 import { browser } from "@wdio/globals";
 import {
   clickableParentOfText,
   describeParent,
   pickNamedNode,
   describePick,
-} from "../../../../src/mobile/artefact/name-pick.js";
-import { pidOf } from "../../../../src/mobile/artefact/process-death.js";
-import { deviceSh } from "../../../../src/mobile/artefact/sh.js";
-import { shell } from "../../../../src/oracles/adb.js";
+} from "../../../src/mobile/artefact/name-pick.js";
+import { pidOf } from "../../../src/mobile/artefact/process-death.js";
+import { deviceSh } from "../../../src/mobile/artefact/sh.js";
+import { shell } from "../../../src/oracles/adb.js";
 import { ARTEFACT, shq } from "./support.js";
-import { tapBox } from "../../lane3/support.js";
+import { tapBox } from "../lane3/support.js";
 
 /**
- * TEMPORARY discovery route helpers (round 1, second pass). Every selector here is a label read from the app's own strings
+ * Discovery route helpers (round 1, second pass). Every selector here is a label read from the app's own strings
  * (android/app/src/main/res/values/strings.xml) or from a same-step page dump. A label that is not in the dump is a stop
  * with a labelled note: nothing is tapped by guess. Taps are DEVIATIONS (the centre of a picked node's bounds, the same
  * rule as lane 3's tapBox). Waits are bounded and never tap.

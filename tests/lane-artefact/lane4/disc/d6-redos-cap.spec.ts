@@ -1,8 +1,8 @@
 // TEMPORARY discovery, removed before the PR is marked ready.
 import { OPML_SIZES } from "../../../../src/fixtures/artefact-opml.js";
 import { CaseRun } from "../../lane1/support.js";
-import { discDir, installControl, noter, requireRoot, saveText } from "./support.js";
-import { runTimeline, startCaller } from "./timeline.js";
+import { discDir, installControl, noter, requireRoot, saveText } from "../support.js";
+import { runTimeline, startCaller } from "../timeline.js";
 
 /**
  * TEMPORARY discovery (P3-AF-REDOS-001, round 2, the 8 MiB cap run ONCE, on the same Open with route as d4). The file is

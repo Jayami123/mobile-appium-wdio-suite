@@ -1,8 +1,8 @@
-// TEMPORARY discovery, removed before the PR is marked ready.
+// Lane 4 shared helpers (permanent). Used by the case specs and by the discovery specs under disc/.
 import { inflateSync } from "node:zlib";
 
 /**
- * TEMPORARY discovery helper: does a needle occur in a PDF's text? The raw bytes are searched first; then every stream
+ * Discovery helper: does a needle occur in a PDF's text? The raw bytes are searched first; then every stream
  * between `stream` and `endstream` is inflated (FlateDecode, the usual case) and searched too. A stream that does not
  * inflate is skipped and counted. The answer is "found" or "not found", with the counts, never the document text.
  */
