@@ -2,14 +2,19 @@ import { browser } from "@wdio/globals";
 import { textContains } from "../../../../src/mobile/bitwarden/flows.js";
 import { copyControls } from "../../../../src/mobile/bitwarden/mask-audit.js";
 import { BW } from "../../../../src/mobile/bitwarden/screens.js";
+import { FIXTURE_PACKAGES } from "../../../../src/fixtures/fixture-app.js";
+import type { VwSession } from "../../../../src/mobile/bitwarden/vw-api.js";
 import { shell } from "../../../../src/oracles/adb.js";
 import { makeEnv, sweepSeeded } from "../../support.js";
+import { installFixtures } from "../autofill-common.js";
 import {
   clearLogcat,
   leakSecrets,
   noter,
   pause,
+  preflightSender,
   readClipFromFixture,
+  recordFixtureBuildCheck,
   runDir,
   saveDump,
   seedLeakLogin,
@@ -67,7 +72,31 @@ async function backToItem(): Promise<void> {
   await flows.waitItemView();
 }
 
+/**
+ * Waits for the seeded item in the app's list. On failure it first records what the server holds (the item count and whether a
+ * cipher with the item's name decrypts to it, REST side) and the scrubbed page, then rethrows, so the failure names its cause.
+ */
+async function listedOrDiagnose(session: VwSession): Promise<void> {
+  try {
+    await flows.waitItemListed(s.name);
+  } catch (error) {
+    const ciphers = await client.listCiphers(session);
+    note(
+      `diagnostic: server holds ${String(ciphers.length)} cipher(s); ${String(ciphers.filter((c) => c.name === s.name).length)} decrypts to the item name`,
+    );
+    saveDump(dir, "failure-item-not-listed.xml", await flows.pageSource(), scrub);
+    throw error;
+  }
+}
+
 void describe(`${caseId} discovery d8: clipboard flag and the clear, per field (record only)`, () => {
+  before(async () => {
+    // The clip reader lives in the sender package, so the sender must be installed (round 2 never installed it).
+    await installFixtures([FIXTURE_PACKAGES.sender]);
+    recordFixtureBuildCheck(dir);
+    saveDump(dir, "sender-preflight.txt", `${(await preflightSender()).join("\n")}\n`, []);
+  });
+
   after(async () => {
     await sweepSeeded(env, caseId);
   });
@@ -81,8 +110,10 @@ void describe(`${caseId} discovery d8: clipboard flag and the clear, per field (
     await flows.openOtherSettings();
     await flows.tap("clear clipboard chooser", BW.clearClipboardChooser);
     await flows.tap("ten seconds", BW.clipboardTenSeconds);
+    // leaveToTabs stops on the tab bar, which here is still the Settings tab: the vault tab must be opened before the list.
     await flows.leaveToTabs();
-    await flows.waitItemListed(s.name);
+    await flows.backToVaultRoot();
+    await listedOrDiagnose(session);
     await flows.tap("open item", textContains(s.name));
     await flows.waitItemView();
     const xml = await flows.pageSource();
