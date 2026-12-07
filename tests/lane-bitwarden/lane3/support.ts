@@ -1,11 +1,13 @@
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FIXTURE_PACKAGES } from "../../../src/fixtures/fixture-app.js";
 import {
   buildSenderCommand,
+  parseSenderLog,
+  SENDER_ACTIVITY,
   type SenderReport,
   type SenderSpec,
-  parseSenderLog,
+  startFailure,
 } from "../../../src/fixtures/intent-sender.js";
 import { type ComponentKind, parseManifestComponents } from "../../../src/mobile/artefact/aapt.js";
 import { randomTotpSeed } from "../../../src/mobile/bitwarden/base32.js";
@@ -73,9 +75,53 @@ export async function componentOf(kind: ComponentKind, endsWith: string): Promis
   return `${pkg}/${hit.name}`;
 }
 
-/** Starts the fixture sender with one intent. The command is built and validated by intent-sender.ts. */
+/**
+ * Starts the fixture sender with one intent. The command is built and validated by intent-sender.ts. A start that does not
+ * report "Status: ok" (a missing package or class, see startFailure) throws a labelled HARNESS error: the sender did not run,
+ * so there is no probe result to record. This is the guard that turned the earlier -92 into a silent empty result.
+ */
 export async function sendFromFixture(spec: SenderSpec): Promise<string> {
-  return shell(buildSenderCommand(FIXTURE_PACKAGES.sender, spec));
+  const out = await shell(buildSenderCommand(FIXTURE_PACKAGES.sender, spec));
+  const reason = startFailure(out);
+  if (reason !== undefined) throw new Error(`harness: the fixture sender did not start (${reason})`);
+  return out;
+}
+
+/**
+ * Copies the build-time check of the fixture APKs (scripts/ci/build-fixture.sh writes .cache/fixture-apks/dex-check.txt: the
+ * APK sizes and, for each compiled class, whether its descriptor is in classes.dex) into the probe's folder. A missing file is a
+ * labelled harness error, so the artifacts always carry the build's proof.
+ */
+export function recordFixtureBuildCheck(dir: string): void {
+  const file = join(process.cwd(), ".cache", "fixture-apks", "dex-check.txt");
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    throw new Error("harness: the fixture build check (dex-check.txt) is missing; the build did not record its proof");
+  }
+  writeFileSync(join(dir, "fixture-dex-check.txt"), text, "utf8");
+}
+
+/**
+ * Proves the fixture sender is installed and its activity resolves before any probe runs. The package path, the resolver's
+ * answer and the sender's own dumpsys lines are returned for the artifacts. Anything missing throws a labelled harness error.
+ */
+export async function preflightSender(): Promise<string[]> {
+  const path = (await shell(`pm path ${FIXTURE_PACKAGES.sender}`)).trim();
+  if (!path.startsWith("package:"))
+    throw new Error(`harness: the fixture sender is not installed (pm path: ${path.slice(0, 80)})`);
+  const resolved = (
+    await shell(
+      `cmd package resolve-activity --brief -c android.intent.category.DEFAULT -n ${FIXTURE_PACKAGES.sender}/${SENDER_ACTIVITY}`,
+    )
+  ).trim();
+  if (!resolved.includes(SENDER_ACTIVITY))
+    throw new Error("harness: the sender activity does not resolve (resolve-activity)");
+  const dump = (await shell(`dumpsys package ${FIXTURE_PACKAGES.sender}`)).split(/\r?\n/);
+  const lines = dump.filter((l) => /IntentSender/.test(l)).slice(0, 6);
+  if (lines.length === 0) throw new Error("harness: dumpsys package does not list the sender activity");
+  return [path, resolved, ...lines.map((l) => l.trim())];
 }
 
 /** The sender's own log lines since the last clear (P3FIX tag). Key names and lengths only. */
@@ -151,7 +197,9 @@ export async function clipNow(): Promise<{ verdict: ClipVerdict; lengths: readon
 /** Brings the fixture's clipboard reader to the front and reads the clip after it has focus. */
 export async function readClipFromFixture(): Promise<{ verdict: ClipVerdict; lengths: readonly number[] }> {
   await clearLogcat();
-  await shell(`am start -n ${FIXTURE_PACKAGES.sender}/com.p3fixture.ClipReaderActivity`);
+  const started = await shell(`am start -W -n ${FIXTURE_PACKAGES.sender}/com.p3fixture.ClipReaderActivity`);
+  const reason = startFailure(started);
+  if (reason !== undefined) throw new Error(`harness: the clip reader did not start (${reason})`);
   await pause(2_000);
   return clipNow();
 }

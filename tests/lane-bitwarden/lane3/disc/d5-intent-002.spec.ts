@@ -6,11 +6,14 @@ import { findRoute } from "../../../../src/mobile/bitwarden/server-window.js";
 import { sentinel } from "../../../../src/mobile/bitwarden/sentinel.js";
 import type { VwSession } from "../../../../src/mobile/bitwarden/vw-api.js";
 import { logSince, makeEnv } from "../../support.js";
+import { installFixtures } from "../autofill-common.js";
 import {
   clearLogcat,
   componentOf,
   noter,
   pause,
+  preflightSender,
+  recordFixtureBuildCheck,
   runDir,
   saveDump,
   senderReport,
@@ -97,6 +100,14 @@ const SHAPES: ReadonlyArray<{ label: string; shape: (otherId: string) => SenderS
 ];
 
 void describe(`${caseId} discovery d5: typed parcels to MainActivity, locked and unlocked (record only)`, () => {
+  before(async () => {
+    // The sender must be installed before any probe: round 2 dropped this install, so every shape sent to a missing package.
+    await installFixtures([FIXTURE_PACKAGES.sender]);
+    recordFixtureBuildCheck(dir);
+    saveDump(dir, "sender-preflight.txt", `${(await preflightSender()).join("\n")}\n`, []);
+    note("sender installed from its manifest entry; preflight recorded (package path, resolver, dumpsys lines)");
+  });
+
   after(async () => {
     if (other === undefined) return;
     // A failed cleanup throws, so the probe fails instead of leaving the disposable account behind.

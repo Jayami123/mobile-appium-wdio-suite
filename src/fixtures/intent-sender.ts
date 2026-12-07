@@ -77,6 +77,8 @@ export function buildSenderCommand(senderPackage: string, spec: SenderSpec): str
   const parts = [
     "am",
     "start",
+    // -W waits for the start and prints "Status: ok" only when the activity started (assertStarted in lane3/support.ts).
+    "-W",
     "-n",
     shQuote(`${senderPackage}/${SENDER_ACTIVITY}`),
     "--es",
@@ -107,6 +109,19 @@ export function buildSenderCommand(senderPackage: string, spec: SenderSpec): str
     });
   }
   return parts.join(" ");
+}
+
+/**
+ * The start verdict of an `am start -W` output: undefined when the activity started ("Status: ok"), otherwise the first
+ * non-empty line as a short reason. A missing class or package prints an Error line instead, so it is never a probe result.
+ */
+export function startFailure(output: string): string | undefined {
+  if (/^Status: ok\s*$/m.test(output)) return undefined;
+  const first = output
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line !== "");
+  return first === undefined ? "no output" : first.slice(0, 160);
 }
 
 export type SenderOutcome =

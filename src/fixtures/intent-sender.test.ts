@@ -1,6 +1,20 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { buildSenderCommand, parseSenderLog, shQuote, validateShape } from "./intent-sender.js";
+import { buildSenderCommand, parseSenderLog, shQuote, startFailure, validateShape } from "./intent-sender.js";
+
+void describe("startFailure", () => {
+  void it("is undefined when the activity started", () => {
+    assert.equal(startFailure("Starting: Intent { cmp=com.p3probe.sender/.X }\nStatus: ok\nActivity: x\n"), undefined);
+  });
+
+  void it("names the first line of a missing class or package, and says so when there is no output", () => {
+    assert.equal(
+      startFailure("Error type 3\nError: Activity class {com.p3probe.sender/com.p3fixture.X} does not exist.\n"),
+      "Error type 3",
+    );
+    assert.equal(startFailure("   \n"), "no output");
+  });
+});
 
 const SENDER = "com.p3probe.sender";
 const TARGET = "com.x8bit.bitwarden/.MainActivity";
@@ -23,7 +37,7 @@ void describe("buildSenderCommand", () => {
     });
     assert.equal(
       command,
-      "am start -n 'com.p3probe.sender/com.p3fixture.IntentSenderActivity' --es p3.component '" +
+      "am start -W -n 'com.p3probe.sender/com.p3fixture.IntentSenderActivity' --es p3.component '" +
         TARGET +
         "' --es p3.action 'android.intent.action.VIEW' --es p3.data 'bitwarden://sso-callback?code=p3bw-forged&state=p3bw'",
     );
