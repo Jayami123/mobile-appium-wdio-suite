@@ -1,4 +1,5 @@
 import { strict as assert } from "node:assert";
+import { expectDefect } from "../../../src/mobile/artefact/known-bug.js";
 import { sentinel } from "../../../src/mobile/bitwarden/sentinel.js";
 import { makeEnv, sweepSeeded } from "../support.js";
 import {
@@ -64,10 +65,20 @@ void describe(`${caseId} an app that is not a browser claims a web domain (plaus
       `claim: dumpsys holds the claimed domain text ${String(claimLogged)} (PROTECTED BY OS would show the domain dropped)`,
     );
     run.log(`claim: datasets ${String(datasetsIn(picker.dumpsys))}`);
-    assert.deepEqual(
-      shown,
-      [],
-      "PRODUCT BUG candidate: a non-browser app (org.other.phish) was offered the p3victim.com login through its claimed web domain",
+    // Known bug, with two observations: discovery run 47751228823 (job p3-bw-l3-disc-b) and this job's run 47753643445.
+    // The labelled assertion must fail while the defect exists; a pass reports the defect gone (DefectGone).
+    await expectDefect(
+      "P3-BW-BUG-001",
+      "runs 47751228823 (discovery, job p3-bw-l3-disc-b) and 47753643445 (job p3-bw-l3-autofill, test 'claim')",
+      () => {
+        assert.deepEqual(
+          shown,
+          [],
+          "PRODUCT BUG P3-BW-BUG-001: a non-browser app (org.other.phish) was offered the p3victim.com login through its claimed web domain",
+        );
+        return Promise.resolve();
+      },
+      note,
     );
   });
 
