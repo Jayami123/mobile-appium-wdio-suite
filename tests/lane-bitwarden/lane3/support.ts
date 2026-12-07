@@ -8,9 +8,14 @@ import {
   parseSenderLog,
 } from "../../../src/fixtures/intent-sender.js";
 import { type ComponentKind, parseManifestComponents } from "../../../src/mobile/artefact/aapt.js";
+import { randomTotpSeed } from "../../../src/mobile/bitwarden/base32.js";
 import { dumpManifest } from "../../../src/mobile/bitwarden/manifest.js";
+import { type NodeReport, nodeReports } from "../../../src/mobile/bitwarden/mask-audit.js";
+import { sentinel } from "../../../src/mobile/bitwarden/sentinel.js";
+import type { VwClient, VwSession } from "../../../src/mobile/bitwarden/vw-api.js";
 import { readAppIdentity } from "../../../src/mobile/pins.js";
 import { adb, shell } from "../../../src/oracles/adb.js";
+import { type ClipVerdict, clipVerdict, parseClipLog } from "../../../src/oracles/clip.js";
 import { apkPath } from "../support.js";
 
 /**
@@ -82,4 +87,68 @@ export async function clearLogcat(): Promise<void> {
 /** The uid and groups of the adb shell, for the record (this is the caller the target sees when it is the shell). */
 export async function shellIdentity(): Promise<string> {
   return (await shell("id")).trim();
+}
+
+/** The sentinel values one LEAK login carries. The TOTP seed is random and never printed; the others are run sentinels. */
+export interface LeakSecrets {
+  readonly name: string;
+  readonly user: string;
+  readonly pw: string;
+  readonly hiddenName: string;
+  readonly hidden: string;
+  readonly note: string;
+  readonly totp: string;
+}
+
+export function leakSecrets(runId: string, caseId: string): LeakSecrets {
+  return {
+    name: sentinel(runId, caseId, "name"),
+    user: sentinel(runId, caseId, "user"),
+    pw: sentinel(runId, caseId, "pw"),
+    hiddenName: sentinel(runId, caseId, "hidden-name"),
+    hidden: sentinel(runId, caseId, "hidden"),
+    note: sentinel(runId, caseId, "note"),
+    totp: randomTotpSeed(20),
+  };
+}
+
+/** Seeds one login with every LEAK part: username, password, TOTP seed, a hidden custom field and a note (through the REST client). */
+export function seedLeakLogin(client: VwClient, session: VwSession, s: LeakSecrets): Promise<string> {
+  return client.createLogin(session, s.name, s.user, s.pw, {
+    totp: s.totp,
+    notes: s.note,
+    fields: [{ name: s.hiddenName, value: s.hidden, hidden: true }],
+  });
+}
+
+/** The node rows of a page for the record: hits by label and attribute, never a value. Written as JSON for the folder. */
+export function rowsOf(xml: string, secrets: Readonly<Record<string, string>>): NodeReport[] {
+  return nodeReports(xml, secrets);
+}
+
+export function rowSummary(rows: readonly NodeReport[]): string {
+  const withHits = rows.filter((r) => r.hits.length > 0);
+  const passwordNodes = rows.filter((r) => r.password).length;
+  const hitWords = [...new Set(withHits.flatMap((r) => r.hits))].sort();
+  return `nodes ${String(rows.length)}, password nodes ${String(passwordNodes)}, nodes with hits ${String(withHits.length)}${hitWords.length > 0 ? ` (${hitWords.join(", ")})` : ""}`;
+}
+
+/** The clip verdict as words for the notes (the flag, or the absence of a clip). */
+export function verdictWords(v: ClipVerdict): string {
+  return v.kind === "sensitive" ? `sensitive=${String(v.value)}` : v.kind;
+}
+
+/** Reads the fixture reader's P3FIX clip lines now (the reader must have focus, see ClipReaderActivity.java). */
+export async function clipNow(): Promise<{ verdict: ClipVerdict; lengths: readonly number[] }> {
+  const lines = parseClipLog((await adb(["logcat", "-d", "-s", "P3FIX:V"])).toString("utf8"));
+  const lengths = lines.flatMap((l) => (l.form === "length" ? [l.length] : []));
+  return { verdict: clipVerdict(lines), lengths };
+}
+
+/** Brings the fixture's clipboard reader to the front and reads the clip after it has focus. */
+export async function readClipFromFixture(): Promise<{ verdict: ClipVerdict; lengths: readonly number[] }> {
+  await clearLogcat();
+  await shell(`am start -n ${FIXTURE_PACKAGES.sender}/com.p3fixture.ClipReaderActivity`);
+  await pause(2_000);
+  return clipNow();
 }

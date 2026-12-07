@@ -81,8 +81,8 @@ void describe(`${caseId} discovery d3: lookalike package and app-declared domain
 
   void it("seeds the two sentinel logins and records the fixture APK manifest entries", async () => {
     const session = await env.session(seed.email, seed.masterPassword);
-    await client.createLogin(session, claimed, user, pw, "https://p3victim.com");
-    await client.createLogin(session, controlName, user, pw, "androidapp://com.p3victim.phish");
+    await client.createLogin(session, claimed, user, pw, { uri: "https://p3victim.com" });
+    await client.createLogin(session, controlName, user, pw, { uri: "androidapp://com.p3victim.phish" });
     const apks = parseFixtureManifest(readFileSync(join(FIXTURE_DIR, "manifest.json"), "utf8"));
     for (const pkg of [victim, other]) {
       const entry = apks.find((e) => e.packageName === pkg);

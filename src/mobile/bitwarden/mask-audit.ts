@@ -79,3 +79,70 @@ export function auditMask(xml: string, secret: string): MaskAudit {
 export function maskHolds(audit: MaskAudit): boolean {
   return audit.textHits === 0 && audit.contentDescHits === 0 && audit.hintHits === 0 && audit.lengthHits === 0;
 }
+
+/**
+ * One line per node for the record: the class, the password flag, the text length and the hits, by label. A hit is the
+ * label of the secret and the attribute it appears in (for example "item-pw:text"). No value is returned, so the result
+ * can be written to the notes as it is. Several secrets are checked at once (for example the master password and the item
+ * password on the same screen).
+ */
+export interface NodeReport {
+  readonly index: number;
+  readonly tag: string;
+  readonly password: boolean;
+  readonly textLength: number;
+  readonly maskOnly: boolean;
+  readonly hits: readonly string[];
+}
+
+export function nodeReports(xml: string, secrets: Readonly<Record<string, string>>): NodeReport[] {
+  const out: NodeReport[] = [];
+  let index = 0;
+  for (const match of xml.matchAll(/<([A-Za-z][\w.]*)([^>]*)>/g)) {
+    const tag = match[1] ?? "";
+    const attrs: Record<string, string> = {};
+    for (const a of (match[2] ?? "").matchAll(/([A-Za-z][\w:-]*)="([^"]*)"/g))
+      attrs[a[1] ?? ""] = unescapeXml(a[2] ?? "");
+    if (Object.keys(attrs).length === 0) continue;
+    index += 1;
+    const text = attrs["text"] ?? "";
+    const hits: string[] = [];
+    for (const [label, secret] of Object.entries(secrets)) {
+      if (secret.length === 0) continue;
+      if (text.includes(secret)) hits.push(`${label}:text`);
+      if ((attrs["content-desc"] ?? "").includes(secret)) hits.push(`${label}:content-desc`);
+      if ((attrs["hint"] ?? "").includes(secret)) hits.push(`${label}:hint`);
+      if (text.length === secret.length && MASK_CHARS.test(text)) hits.push(`${label}:length`);
+    }
+    out.push({
+      index,
+      tag,
+      password: attrs["password"] === "true",
+      textLength: text.length,
+      maskOnly: text.length > 0 && MASK_CHARS.test(text),
+      hits,
+    });
+  }
+  return out;
+}
+
+/** A copy control, as the page source names it: the label is the node's own content-desc (or text). Never a value. */
+export interface CopyControl {
+  readonly label: string;
+  readonly clickable: boolean;
+}
+
+/**
+ * The copy controls of one page source, by their own labels. A label is only ever tapped as it appears in the dump of the
+ * same step (lane 3 LEAK-002): an unlisted field has no control here and the probe stops with a note for it.
+ */
+export function copyControls(xml: string): CopyControl[] {
+  const seen = new Map<string, boolean>();
+  for (const node of nodeAttributes(xml)) {
+    const label = (node["content-desc"] ?? "") !== "" ? (node["content-desc"] ?? "") : (node["text"] ?? "");
+    if (!/\bcopy\b/i.test(label)) continue;
+    const clickable = node["clickable"] === "true";
+    seen.set(label, (seen.get(label) ?? false) || clickable);
+  }
+  return [...seen.entries()].map(([label, clickable]) => ({ label, clickable }));
+}

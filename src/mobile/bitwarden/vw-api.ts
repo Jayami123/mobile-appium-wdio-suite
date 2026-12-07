@@ -63,6 +63,15 @@ export interface VwSession {
   readonly accessToken: string;
 }
 
+/** Optional parts of a login cipher the lane 3 seeds: a URI, a TOTP seed and custom fields (hidden when `hidden` is true). */
+export interface CipherExtras {
+  readonly uri?: string;
+  readonly totp?: string;
+  /** The item's note (the client's `notes` field, encrypted like the others). */
+  readonly notes?: string;
+  readonly fields?: readonly { readonly name: string; readonly value: string; readonly hidden: boolean }[];
+}
+
 export interface CipherSummary {
   readonly id: string;
   readonly name: string;
@@ -187,17 +196,31 @@ export class VwClient {
     name: string,
     username: string,
     password: string,
-    uri?: string,
+    extra: CipherExtras = {},
   ): Promise<string> {
     const crypto = await loadHarnessCrypto(this.repoRoot);
     const enc = (text: string): string => crypto.encryptEncString(Buffer.from(text, "utf8"), session.userKey);
-    const uris = uri === undefined ? [] : [{ uri: enc(uri) }];
-    const res = await this.call("POST", "/api/ciphers", session.accessToken, {
+    const uris = extra.uri === undefined ? [] : [{ uri: enc(extra.uri) }];
+    const login: Record<string, unknown> = { username: enc(username), password: enc(password), uris };
+    if (extra.totp !== undefined) login["totp"] = enc(extra.totp);
+    const body: Record<string, unknown> = {
       type: 1,
       name: enc(name),
       encryptedFor: session.userId,
-      login: { username: enc(username), password: enc(password), uris },
-    });
+      login,
+    };
+    if (extra.notes !== undefined) body["notes"] = enc(extra.notes);
+    // The Bitwarden client stores each custom field as { type, name, value, linkedId } with every part encrypted; the
+    // type is 1 for a hidden field and 0 for a text field (the same enum as the client's FieldType).
+    if (extra.fields !== undefined && extra.fields.length > 0) {
+      body["fields"] = extra.fields.map((f) => ({
+        type: f.hidden ? 1 : 0,
+        name: enc(f.name),
+        value: enc(f.value),
+        linkedId: null,
+      }));
+    }
+    const res = await this.call("POST", "/api/ciphers", session.accessToken, body);
     if (res.status !== 200) throw new Error(`vaultwarden create cipher: status ${String(res.status)}`);
     return str(record(res.text, "vaultwarden cipher"), "id", "vaultwarden cipher");
   }
@@ -241,6 +264,21 @@ export class VwClient {
     json?: unknown,
   ): Promise<HttpResult> {
     return this.call("POST", path, session.accessToken, json);
+  }
+
+  /** Soft delete (to the trash): PUT /api/ciphers/<id>/delete, ciphers.rs 1590 (sets deleted_at). Status only. */
+  async softDeleteCipher(session: VwSession, id: string): Promise<number> {
+    return (await this.call("PUT", `/api/ciphers/${encodeURIComponent(id)}/delete`, session.accessToken)).status;
+  }
+
+  /** Restore from the trash: PUT /api/ciphers/<id>/restore, ciphers.rs 1680 (clears deleted_at, 2007). Status only. */
+  async restoreCipher(session: VwSession, id: string): Promise<number> {
+    return (await this.call("PUT", `/api/ciphers/${encodeURIComponent(id)}/restore`, session.accessToken)).status;
+  }
+
+  /** The master-password hash for an email and password, as the login and the account routes need it. */
+  async masterHash(email: string, password: string): Promise<string> {
+    return this.hash(email, password);
   }
 
   async deleteCipher(session: VwSession, id: string): Promise<void> {

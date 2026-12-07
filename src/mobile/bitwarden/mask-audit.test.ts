@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { auditMask, maskHolds, nodeAttributes } from "./mask-audit.js";
+import { auditMask, copyControls, maskHolds, nodeAttributes, nodeReports } from "./mask-audit.js";
 
 const SECRET = "p3bw-run1-login001-pw";
 
@@ -53,5 +53,39 @@ void describe("auditMask", () => {
 
   void it("refuses an empty secret", () => {
     assert.throws(() => auditMask(PAGE, ""), /secret is empty/);
+  });
+});
+
+void describe("nodeReports", () => {
+  void it("reports each node with its tag, password flag and hits by label, and no value", () => {
+    const xml = `<hierarchy><android.widget.EditText text="${SECRET}" password="false" /><android.widget.EditText text="••••••••" password="true" content-desc="${SECRET}x" /></hierarchy>`;
+    const rows = nodeReports(xml, { "item-pw": SECRET });
+    assert.equal(rows.length, 2);
+    assert.equal(rows.at(0)?.tag, "android.widget.EditText");
+    assert.deepEqual(rows.at(0)?.hits, ["item-pw:text"]);
+    assert.equal(rows.at(1)?.password, true);
+    assert.equal(rows.at(1)?.maskOnly, true);
+    assert.deepEqual(rows.at(1)?.hits, ["item-pw:content-desc"]);
+    assert.equal(JSON.stringify(rows).includes(SECRET), false, "a report must not carry a secret value");
+  });
+
+  void it("reports a masked length match as a hit on the length label", () => {
+    const rows = nodeReports(`<a text="${"•".repeat(SECRET.length)}" password="true" />`, { pw: SECRET });
+    assert.deepEqual(rows[0]?.hits, ["pw:length"]);
+  });
+});
+
+void describe("copyControls", () => {
+  void it("lists the copy controls by their own labels, clickable or not", () => {
+    const xml = `<a content-desc="Copy username" clickable="true" /><b content-desc="Copy password" clickable="true" /><c text="Copy TOTP" clickable="false" /><d content-desc="Show" clickable="true" />`;
+    assert.deepEqual(copyControls(xml), [
+      { label: "Copy username", clickable: true },
+      { label: "Copy password", clickable: true },
+      { label: "Copy TOTP", clickable: false },
+    ]);
+  });
+
+  void it("returns nothing when the page has no copy control", () => {
+    assert.deepEqual(copyControls(PAGE), []);
   });
 });

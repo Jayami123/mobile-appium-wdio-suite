@@ -49,8 +49,9 @@ const MAX_FIELD = 1024;
 
 /** Checks a shape before it reaches the device: a known name, the right field count, enum names, and short values. */
 export function validateShape(shape: SenderShape): void {
+  // A name outside the table is refused before the table is indexed (the check is on the key, not the value).
+  if (!(shape.name in SHAPE_FIELDS)) throw new Error("sender: unknown shape");
   const count = SHAPE_FIELDS[shape.name];
-  if (count === undefined) throw new Error("sender: unknown shape");
   if (shape.fields.length !== count) throw new Error(`sender: ${shape.name} needs ${String(count)} fields`);
   shape.fields.forEach((value, i) => {
     if (value.length > MAX_FIELD) throw new Error(`sender: shape field ${String(i)} is too long`);

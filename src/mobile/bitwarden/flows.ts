@@ -11,7 +11,7 @@ import type { VaultwardenRunnerSeed } from "./seed.js";
  */
 export interface Flows {
   /** Fresh sign-in as `email` with the seeded master password, up to the vault list. */
-  signIn(email: string, launch: () => Promise<void>): Promise<void>;
+  signIn(email: string, launch: () => Promise<void>, password?: string): Promise<void>;
   waitVaultList(timeoutMs?: number): Promise<void>;
   /** Add a login item through the add-item flow. The autofill prompt is dismissed with Back, never enabled. */
   createLogin(name: string, username: string, password: string): Promise<void>;
@@ -81,9 +81,13 @@ export function makeFlows(browser: WebdriverIO.Browser, run: SmokeRun, seed: Vau
       for (const view of views.slice(0, 20)) out.push(await view.getText());
       return out.filter((t) => t !== "").join(" | ");
     },
-    signIn: async (email, launch) => {
+    signIn: async (email, launch, password) => {
       await launch();
-      for (const step of signInSteps(browser, { ...seed, email }, common)) await run.step(browser, step);
+      // The password is optional: the SYNC cases sign in again with a changed password (lane 3). Its value is typed by the
+      // shared secret step and never logged, as for the seeded password.
+      const masterPassword = password ?? seed.masterPassword;
+      for (const step of signInSteps(browser, { ...seed, email, masterPassword }, common))
+        await run.step(browser, step);
     },
     waitVaultList: (timeoutMs = 90_000) => wait("vault title", BW.vaultTitle, timeoutMs),
     fillNewLogin: async (name, username, password) => {

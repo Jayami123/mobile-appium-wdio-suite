@@ -121,21 +121,27 @@ void describe("typed shapes", () => {
   });
 
   void it("refuses a wrong field count, an unknown shape and an unknown enum name", () => {
-    assert.throws(() => validateShape({ name: "passwordless", fields: ["a"] }), /needs 2 fields/);
-    assert.throws(() => validateShape({ name: "other" as "passwordless", fields: ["a", "b"] }), /unknown shape/);
-    assert.throws(
-      () => validateShape({ name: "selection", fields: ["NOPE", "LOGIN", ""] }),
-      /framework is not a Bitwarden name/,
-    );
-    assert.throws(
-      () => validateShape({ name: "selection", fields: ["AUTOFILL", "PASSPORT", ""] }),
-      /type is not a Bitwarden name/,
-    );
+    assert.throws(() => {
+      validateShape({ name: "passwordless", fields: ["a"] });
+    }, /needs 2 fields/);
+    assert.throws(() => {
+      validateShape({ name: "other" as "passwordless", fields: ["a", "b"] });
+    }, /unknown shape/);
+    assert.throws(() => {
+      validateShape({ name: "selection", fields: ["NOPE", "LOGIN", ""] });
+    }, /framework is not a Bitwarden name/);
+    assert.throws(() => {
+      validateShape({ name: "selection", fields: ["AUTOFILL", "PASSPORT", ""] });
+    }, /type is not a Bitwarden name/);
   });
 
   void it("accepts an empty optional field and a valid selection", () => {
-    assert.doesNotThrow(() => validateShape({ name: "save-login", fields: ["u", "p", ""] }));
-    assert.doesNotThrow(() => validateShape({ name: "selection", fields: ["ACCESSIBILITY", "CARD", ""] }));
+    assert.doesNotThrow(() => {
+      validateShape({ name: "save-login", fields: ["u", "p", ""] });
+    });
+    assert.doesNotThrow(() => {
+      validateShape({ name: "selection", fields: ["ACCESSIBILITY", "CARD", ""] });
+    });
   });
 
   void it("reads the shape line and the bad-shape outcome", () => {
