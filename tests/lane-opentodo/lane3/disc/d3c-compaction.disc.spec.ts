@@ -34,10 +34,10 @@ describe("DISC d3c LEAK-001: compaction after a bulk sync", () => {
       const title = sentinel(c.prefix, "compact");
       const owner = await login(kit, "owner");
       c.cleanup.add("remove the sentinel row", async () => {
-        await removeTasksTitled(owner, title);
+        await removeTasksTitled(await login(kit, "owner"), title);
       });
       c.cleanup.add("sweep the bulk rows", async () => {
-        await sweepTasks(owner, kit.runId, "d3c");
+        await sweepTasks(await login(kit, "owner"), kit.runId, "d3c");
       });
       await owner.createTask({ title });
       await openApp(browser, kit, "owner");

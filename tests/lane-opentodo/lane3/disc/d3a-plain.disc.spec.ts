@@ -30,7 +30,7 @@ describe("DISC d3a LEAK-001: plain sign out", () => {
       const title = sentinel(c.prefix, "plain");
       const owner = await login(kit, "owner");
       c.cleanup.add("remove the sentinel row", async () => {
-        await removeTasksTitled(owner, title);
+        await removeTasksTitled(await login(kit, "owner"), title);
       });
       await owner.createTask({ title });
       await openApp(browser, kit, "owner");

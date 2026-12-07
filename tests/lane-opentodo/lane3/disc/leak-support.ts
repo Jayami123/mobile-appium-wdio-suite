@@ -98,7 +98,18 @@ export async function plainSignOut(kit: Kit, name: string): Promise<boolean> {
   if (!exact) return false;
   await browser.$('android=new UiSelector().className("android.view.MenuItem").text("Sign out")').click();
   await sleep(2000);
-  discLine(`${name} after Sign out tap`, "dump saved", kit.run.log);
+  // The menu item opens a confirmation dialog (run 47754081620: "Sign out of this device?", buttons Cancel and Sign out).
+  // The confirm button is the android.widget.Button with the exact text "Sign out", taken from the same-step dump.
+  const dialog = await browser.getPageSource();
+  writeFileSync(join(DISC_DIR, `${name}-after-sign-out-tap.xml`), dialog, "utf8");
+  const confirm =
+    dialog.includes('text="Sign out of this device?"') &&
+    /class="android\.widget\.Button"[^>]*text="Sign out"/.test(dialog);
+  discLine(`${name} confirmation dialog shown with a Sign out button`, String(confirm), kit.run.log);
+  if (!confirm) return false;
+  await browser.$('android=new UiSelector().className("android.widget.Button").text("Sign out")').click();
+  await sleep(2000);
+  discLine(`${name} after the dialog's Sign out tap`, "dump saved", kit.run.log);
   writeFileSync(join(DISC_DIR, `${name}-after-sign-out.xml`), await browser.getPageSource(), "utf8");
   return true;
 }

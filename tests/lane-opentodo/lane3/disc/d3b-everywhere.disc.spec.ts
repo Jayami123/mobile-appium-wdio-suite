@@ -28,7 +28,7 @@ describe("DISC d3b LEAK-001: sign out everywhere", () => {
       const title = sentinel(c.prefix, "everywhere");
       const owner = await login(kit, "owner");
       c.cleanup.add("remove the sentinel row", async () => {
-        await removeTasksTitled(owner, title);
+        await removeTasksTitled(await login(kit, "owner"), title);
       });
       await owner.createTask({ title });
       await openApp(browser, kit, "owner");
