@@ -2325,7 +2325,12 @@ jobs:
           node scripts/ci/export-masks.mjs opentodo
         timeout-minutes: 5
       - name: Build the fixture control and sender APK (our own fixture-app source, never committed)
-        run: bash scripts/ci/build-fixture.sh .cache/fixture-apks com.p3probe.control
+        run: |
+          bash scripts/ci/build-fixture.sh .cache/fixture-apks com.p3probe.control
+          # Packaging evidence for the sender (no verdict): the class name in the dex and the activities in the manifest.
+          mkdir -p artifacts/opentodo/disc/intent
+          APK=.cache/fixture-apks/com.p3probe.control.apk
+          unzip -p "$APK" classes.dex | strings | grep -c IntentSenderActivity > artifacts/opentodo/disc/intent/dex-count.txt || true
         timeout-minutes: 3
       - name: Emulator run (OpenTodo lane 3 discovery, ot-l3-disc-c)
         env:
