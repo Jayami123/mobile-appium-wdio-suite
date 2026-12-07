@@ -2635,9 +2635,8 @@ jobs:
           retention-days: 14
         timeout-minutes: 2
 
-  # TEMPORARY: remove before the PR is marked ready (Bitwarden lane 3 discovery, record only).
-  p3-bw-l3-disc-e:
-    name: p3-bw-l3-disc-e
+  p3-bw-l3-backup:
+    name: p3-bw-l3-backup
     runs-on: ubuntu-latest
     # Step caps: 1 + 1 + 3 + 1 + 5 + 3 + 5 + 22 + 3 + 1 + 2 + 2 = 49; margin 11. Do not raise the job timeout; split the job if caps do not fit.
     timeout-minutes: 60
@@ -2678,11 +2677,11 @@ jobs:
           node node_modules/qa-portfolio-harness/scripts/ready.mjs vaultwarden
           node scripts/ci/export-masks.mjs vaultwarden
         timeout-minutes: 5
-      - name: Emulator discovery group e (BACKUP-001 groundwork)
+      - name: Emulator Bitwarden lane 3 BACKUP-001 (case)
         env:
           P3_LANE: bitwarden
           SCAN_PRODUCTS: vaultwarden
-          ARTIFACT_NAME: p3-bw-l3-disc-e-${{ github.run_id }}
+          ARTIFACT_NAME: p3-bw-l3-backup-${{ github.run_id }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
@@ -2693,7 +2692,7 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 300
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash scripts/ci/run-wdio.sh bw-l3-disc-e bitwarden
+          script: bash scripts/ci/run-wdio.sh bw-l3-backup bitwarden
         timeout-minutes: 22
       - name: Harness down (always)
         if: always()
@@ -2722,7 +2721,7 @@ jobs:
         if: always() && steps.scan.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: p3-bw-l3-disc-e-${{ github.run_id }}
+          name: p3-bw-l3-backup-${{ github.run_id }}
           path: artifacts/
           if-no-files-found: warn
           retention-days: 14
