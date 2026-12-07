@@ -30,6 +30,7 @@ public class HostileNameProvider extends ContentProvider {
     static String displayName(String key) {
         if ("dotdot".equals(key)) return "../../x.pdf";
         if ("long".equals(key)) return longName();
+        if (key != null && key.startsWith("opmlok-") && okSize(key) > 0) return key + ".opml";
         if (key != null && key.startsWith("opml-") && opmlUnit(key) != null) return key + ".opml";
         return null;
     }
@@ -67,8 +68,36 @@ public class HostileNameProvider extends ContentProvider {
         return sb.toString().getBytes(StandardCharsets.US_ASCII);
     }
 
+    /**
+     * Control keys: opmlok-<bytes>, a WELL-FORMED OPML of exactly <bytes> bytes (a header, one outline element per node
+     * with its text, the closing tags, and spaces to pad). Returns the size, or 0 for a bad key.
+     */
+    static int okSize(String key) {
+        try {
+            long size = Long.parseLong(key.substring(6));
+            return size >= 256 && size <= 16L * 1024 * 1024 ? (int) size : 0;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    static byte[] okBytes(String key) {
+        int size = okSize(key);
+        String header = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><opml version=\"2.0\"><head><title>control</title></head><body>";
+        String footer = "</body></opml>";
+        StringBuilder sb = new StringBuilder(size);
+        sb.append(header);
+        for (int n = 0; sb.length() + footer.length() + 40 < size; n++) {
+            sb.append("<outline text=\"node ").append(n).append("\"/>");
+        }
+        while (sb.length() + footer.length() < size) sb.append(' ');
+        sb.append(footer);
+        return sb.toString().getBytes(StandardCharsets.US_ASCII);
+    }
+
     /** The bytes served for a key: a generated PDF, or the mind-map bytes of an opml key. */
     static byte[] bytesFor(String key) {
+        if (key != null && key.startsWith("opmlok-")) return okBytes(key);
         return key != null && key.startsWith("opml-") ? opmlBytes(key) : pdfBytes();
     }
 
@@ -102,7 +131,7 @@ public class HostileNameProvider extends ContentProvider {
 
     @Override
     public String getType(Uri uri) {
-        return keyOf(uri) != null && keyOf(uri).startsWith("opml-") ? "text/x-opml" : "application/pdf";
+        return keyOf(uri) != null && keyOf(uri).startsWith("opml") ? "text/x-opml" : "application/pdf";
     }
 
     @Override
