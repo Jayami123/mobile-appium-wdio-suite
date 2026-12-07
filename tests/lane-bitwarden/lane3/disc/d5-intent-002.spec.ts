@@ -5,7 +5,6 @@ import { BW } from "../../../../src/mobile/bitwarden/screens.js";
 import { findRoute } from "../../../../src/mobile/bitwarden/server-window.js";
 import { sentinel } from "../../../../src/mobile/bitwarden/sentinel.js";
 import type { VwSession } from "../../../../src/mobile/bitwarden/vw-api.js";
-import { readAppIdentity } from "../../../../src/mobile/pins.js";
 import { logSince, makeEnv } from "../../support.js";
 import {
   clearLogcat,
@@ -51,8 +50,7 @@ async function runShape(
   shape: SenderShape,
   forResult: boolean,
 ): Promise<void> {
-  // componentOf returns the fully qualified class only; the sender needs pkg/class (the package comes from pins.json).
-  const main = `${readAppIdentity(process.cwd(), "bitwarden").appPackage}/${await componentOf("activity", "MainActivity")}`;
+  const main = await componentOf("activity", "MainActivity");
   await clearLogcat();
   const since = new Date().toISOString();
   await sendFromFixture({

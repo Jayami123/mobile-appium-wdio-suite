@@ -61,15 +61,16 @@ export function saveDump(dir: string, file: string, text: string, secrets: reado
 export const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * The full class name of the Bitwarden component whose name ends with `endsWith`, read from the pinned APK's own manifest
- * (`aapt2 dump xmltree`). Nothing is guessed: a component that is not in the manifest is an error.
+ * The flattened component (pkg/class, the form the sender and `am` take) of the Bitwarden component whose class name ends with
+ * `endsWith`, read from the pinned APK's own manifest (`aapt2 dump xmltree`). Nothing is guessed: a component that is not in the
+ * manifest is an error. The class name in the manifest may be a short ".Class" form; the full name is joined to the package.
  */
 export async function componentOf(kind: ComponentKind, endsWith: string): Promise<string> {
   const pkg = readAppIdentity(process.cwd(), "bitwarden").appPackage;
   const tree = await dumpManifest(apkPath());
   const hit = parseManifestComponents(tree, pkg).find((c) => c.kind === kind && c.name.endsWith(endsWith));
   if (hit === undefined) throw new Error(`manifest: no ${kind} ending in ${endsWith} (harness)`);
-  return hit.name;
+  return `${pkg}/${hit.name}`;
 }
 
 /** Starts the fixture sender with one intent. The command is built and validated by intent-sender.ts. */
@@ -110,7 +111,7 @@ export function leakSecrets(runId: string, caseId: string): LeakSecrets {
     hiddenName: sentinel(runId, caseId, "hiddenname"),
     hidden: sentinel(runId, caseId, "hidden"),
     note: sentinel(runId, caseId, "note"),
-    totp: randomTotpSeed(20),
+    totp: randomTotpSeed(16),
   };
 }
 

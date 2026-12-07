@@ -7,7 +7,6 @@ import {
   installFixtureApk,
   parseFixtureManifest,
 } from "../../../src/fixtures/fixture-app.js";
-import { readAppIdentity } from "../../../src/mobile/pins.js";
 import { adb, shell } from "../../../src/oracles/adb.js";
 import { resetAutofillService, setAutofillService } from "../../../src/oracles/autofill.js";
 import { componentOf, pause, saveDump } from "./support.js";
@@ -40,8 +39,7 @@ export async function installFixtures(packages: readonly string[]): Promise<void
 
 /** Binds Bitwarden as the autofill service, from the manifest's AutofillService class name. Returns the component. */
 export async function bindBitwardenAutofill(): Promise<string> {
-  const service = await componentOf("service", "AutofillService");
-  const component = `${readAppIdentity(process.cwd(), "bitwarden").appPackage}/${service}`;
+  const component = await componentOf("service", "AutofillService");
   await setAutofillService(component);
   return component;
 }
