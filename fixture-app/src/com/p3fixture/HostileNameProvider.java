@@ -30,7 +30,46 @@ public class HostileNameProvider extends ContentProvider {
     static String displayName(String key) {
         if ("dotdot".equals(key)) return "../../x.pdf";
         if ("long".equals(key)) return longName();
+        if (key != null && key.startsWith("opml-") && opmlUnit(key) != null) return key + ".opml";
         return null;
+    }
+
+    /**
+     * Mind-map keys: opml-<variant>-<bytes>, with variant outline-no-close (repeated "<outline ", no ">") or title-no-close
+     * (repeated "<title>", no close). The bytes are exactly <bytes> long. Returns the repeated unit, or null for a bad key.
+     */
+    static String opmlUnit(String key) {
+        if (key == null || !key.startsWith("opml-")) return null;
+        String rest = key.substring(5);
+        int cut = rest.lastIndexOf('-');
+        if (cut < 0) return null;
+        String variant = rest.substring(0, cut);
+        try {
+            long size = Long.parseLong(rest.substring(cut + 1));
+            if (size < 64 || size > 16L * 1024 * 1024) return null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        if ("outline-no-close".equals(variant)) return "<outline ";
+        if ("title-no-close".equals(variant)) return "<title>";
+        return null;
+    }
+
+    /** The mind-map bytes of an opml key: the header, then the unit repeated and cut at the size. Printable ASCII. */
+    static byte[] opmlBytes(String key) {
+        String unit = opmlUnit(key);
+        int size = Integer.parseInt(key.substring(key.lastIndexOf('-') + 1));
+        String header = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><opml version=\"2.0\"><body>";
+        StringBuilder sb = new StringBuilder(size);
+        sb.append(header);
+        while (sb.length() < size) sb.append(unit);
+        sb.setLength(size);
+        return sb.toString().getBytes(StandardCharsets.US_ASCII);
+    }
+
+    /** The bytes served for a key: a generated PDF, or the mind-map bytes of an opml key. */
+    static byte[] bytesFor(String key) {
+        return key != null && key.startsWith("opml-") ? opmlBytes(key) : pdfBytes();
     }
 
     /** 5,000 characters: printable letters, with a control character (U+0001 to U+001F) every seventh position. */
@@ -57,13 +96,13 @@ public class HostileNameProvider extends ContentProvider {
         String name = displayName(keyOf(uri));
         if (name == null) return null;
         MatrixCursor cursor = new MatrixCursor(new String[] {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE});
-        cursor.addRow(new Object[] {name, (long) pdfBytes().length});
+        cursor.addRow(new Object[] {name, (long) bytesFor(keyOf(uri)).length});
         return cursor;
     }
 
     @Override
     public String getType(Uri uri) {
-        return "application/pdf";
+        return keyOf(uri) != null && keyOf(uri).startsWith("opml-") ? "text/x-opml" : "application/pdf";
     }
 
     @Override
@@ -73,7 +112,7 @@ public class HostileNameProvider extends ContentProvider {
         Log.i(TAG, "provider open key=" + key);
         try {
             ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
-            final byte[] bytes = pdfBytes();
+            final byte[] bytes = bytesFor(key);
             final OutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]);
             new Thread(
                     () -> {

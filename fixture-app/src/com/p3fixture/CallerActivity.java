@@ -20,6 +20,7 @@ public class CallerActivity extends Activity {
     private static final String TAG = "P3FIX";
     private static final String ARTEFACT_PACKAGE = "com.chethan616.clearpdf";
     private static final String PREVIEW_CLASS = "com.chethan616.clearpdf.preview.QuickPreviewActivity";
+    private static final String MAIN_CLASS = "com.chethan616.clearpdf.MainActivity";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -29,13 +30,18 @@ public class CallerActivity extends Activity {
         String text = source.getStringExtra("uri");
         Uri uri = text == null ? null : Uri.parse(text);
         String scheme = uri == null || uri.getScheme() == null ? "none" : uri.getScheme();
+        String mime = source.getStringExtra("mime");
+        if (mime == null) mime = "application/pdf";
+        // component: "preview" (QuickPreviewActivity, the default) or "main" (MainActivity, the Open with entry)
+        String component = source.getStringExtra("component");
         Intent intent;
         if ("send".equals(mode)) {
-            intent = new Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri);
+            intent = new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri);
         } else {
-            intent = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf");
+            intent = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime);
         }
-        intent.setComponent(new ComponentName(ARTEFACT_PACKAGE, PREVIEW_CLASS));
+        String cls = "main".equals(component) ? MAIN_CLASS : PREVIEW_CLASS;
+        intent.setComponent(new ComponentName(ARTEFACT_PACKAGE, cls));
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         String action = "send".equals(mode) ? "SEND" : "VIEW";
         try {
