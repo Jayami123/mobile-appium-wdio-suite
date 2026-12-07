@@ -1,17 +1,13 @@
 // TEMPORARY discovery, removed before the PR is marked ready.
 import { browser } from "@wdio/globals";
-import {
-  buildJsFormPdf,
-  JS_BOMBS,
-  JS_BUTTON_RECT,
-  JS_PAGE,
-  type JsBomb,
-} from "../../../../src/fixtures/artefact-js.js";
+import { buildJsFormPdf, JS_BOMBS, JS_BUTTON_RECT, type JsBomb } from "../../../../src/fixtures/artefact-js.js";
 import { placeBytes, removeFromDownloads } from "../../../../src/mobile/artefact/files.js";
 import { openThroughPicker } from "../../../../src/mobile/artefact/open.js";
 import { sentinelName, sentinelPrefix } from "../../../../src/mobile/artefact/sentinel.js";
 import { clearLogcat, shell, tap } from "../../../../src/oracles/adb.js";
 import { CaseRun } from "../../lane1/support.js";
+import { settlePageShot } from "../../lane3/support.js";
+import { linkTapPoint } from "../../../../src/mobile/artefact/link-geometry.js";
 import {
   ARTEFACT,
   discDir,
@@ -19,7 +15,6 @@ import {
   listing,
   logSlice,
   noter,
-  pageBox,
   pidNow,
   saveShot,
   saveText,
@@ -41,11 +36,6 @@ const ORDER: readonly JsBomb["id"][] = ["e", "d", "b", "c", "a"];
 const CAP_KB = 600 * 1024;
 const PAGE_LIMIT_MS = 20_000;
 const SETTLE_MS = 5_000;
-
-const centre = (): { readonly x: number; readonly y: number } => ({
-  x: (JS_BUTTON_RECT[0] + JS_BUTTON_RECT[2]) / 2,
-  y: (JS_BUTTON_RECT[1] + JS_BUTTON_RECT[3]) / 2,
-});
 
 describe(`${caseId} discovery: document JavaScript bombs (records only)`, () => {
   const c = new CaseRun();
@@ -87,17 +77,18 @@ describe(`${caseId} discovery: document JavaScript bombs (records only)`, () => 
         saveText(dir, "page-before.xml", before);
         await saveShot(dir, "before.png", note);
 
-        const size = await browser.getWindowSize();
-        const box = pageBox(before, size.width * size.height);
-        if (box === undefined) {
-          note("no page element in the viewer source: no tap (labelled stop)");
+        // the page is measured from a screenshot (lane 3's rule), not from the largest node (the home card bug, round 1)
+        const settled = await settlePageShot(dir, "before-page.png", note);
+        const tapAt = linkTapPoint(settled.page, JS_BUTTON_RECT);
+        if (!tapAt.inside) {
+          note("button rect outside the measured page: no tap (labelled stop)");
           return;
         }
-        const scale = (box.right - box.left) / JS_PAGE.width;
-        const at = centre();
-        const x = Math.round(box.left + at.x * scale);
-        const y = Math.round(box.top + (JS_PAGE.height - at.y) * scale);
-        note(`DEVIATION: button tap at ${String(x)},${String(y)} from the page box ${JSON.stringify(box)}`);
+        const x = tapAt.x;
+        const y = tapAt.y;
+        note(
+          `DEVIATION: button tap at ${String(x)},${String(y)} from the screenshot page ${JSON.stringify(settled.page)}`,
+        );
         await tap(x, y);
         await browser.pause(SETTLE_MS);
 

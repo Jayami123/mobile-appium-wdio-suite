@@ -1,32 +1,34 @@
 // TEMPORARY discovery, removed before the PR is marked ready.
 import { browser } from "@wdio/globals";
+import { buildPermsPdf } from "../../../../src/fixtures/artefact-perms.js";
 import { buildPdf } from "../../../../src/fixtures/artefact-pdf.js";
+import { linkTapPoint } from "../../../../src/mobile/artefact/link-geometry.js";
 import { placeBytes, removeFromDownloads } from "../../../../src/mobile/artefact/files.js";
 import { openThroughPicker } from "../../../../src/mobile/artefact/open.js";
 import { sentinelName, sentinelPrefix } from "../../../../src/mobile/artefact/sentinel.js";
 import { clearLogcat, shell } from "../../../../src/oracles/adb.js";
 import { CaseRun } from "../../lane1/support.js";
-import { CONTROL, discDir, installControl, noter, pageBox, saveShot, saveText } from "./support.js";
-import { LABEL_COPY_TEXT, pollNoTaps, tapExactText } from "./route.js";
+import { settlePageShot } from "../../lane3/support.js";
+import { CONTROL, discDir, installControl, noter, saveShot, saveText } from "./support.js";
+import { LABEL_COPY_TEXT, type Note, pollNoTaps, tapExactText } from "./route.js";
 
 /**
- * TEMPORARY discovery (P3-AF-LEAK-002 part a, round 1, second pass). Route found in the source: a long press on a page word
- * selects it (ViewerScreen.kt:281-286, `selectWordAt` then the selection menu), and the selection menu's row "Copy text"
- * (strings.xml viewer_copy_text, ViewerOverlays.kt:257) calls copySelection (AppViewModel.kt:1213-1221, setPrimaryClip).
- * The long press has no element form: it is a DEVIATION, anchored to the page box at the sentinel word's position (the PDF
- * draws it at x 40, baseline 380, 64 pt, buildPdf). Each step stops with a labelled note when its label is not in the dump.
- * After Copy, the fixture's ClipReaderActivity is brought to the foreground (it reads the clip on focus, tag P3FIX) and
- * `clip sensitive=` is recorded. The copy-disallowed control has NO route in this lane: see the note in the second test.
+ * TEMPORARY discovery (P3-AF-LEAK-002 part a, round 2). Two arms through the same route:
+ *  - POSITIVE: the sentinel PDF (copy allowed). Expect the "Copy text" row after a long press on the sentinel word.
+ *  - CONTROL: the same text with the copy bit cleared (src/fixtures/artefact-perms.ts, RC4 128, empty user password).
+ *    The control passes only when the selection menu appears with its other rows and has NO "Copy text" row.
+ * The page is measured from a screenshot (settlePageShot, the lane 3 rule, findPageRect); the word's rect is the PDF rect
+ * [40, 380, 580, 444] (buildPdf: x 40, baseline 380, 64 pt). The long press is a DEVIATION (input swipe in place).
+ * Press 1000 ms first; if no Copy row, ONE separate 1500 ms press is recorded. The page source is dumped after each press.
  */
 
 const caseId = "P3-AF-LEAK-DISC";
 const SENTINEL_TEXT = "P3SENTINEL9004";
-const WORD_X_PT = 100;
-const WORD_Y_PT = 410;
-const PAGE_W = 612;
-const PAGE_H = 792;
+const WORD_RECT: readonly [number, number, number, number] = [40, 380, 580, 444];
+const MENU_LIMIT_MS = 8_000;
+const MENU_STEP_MS = 500;
 
-describe(`${caseId} discovery: copied PDF text and the clip (records only)`, () => {
+describe(`${caseId} discovery: copied PDF text, positive and control (records only)`, () => {
   const c = new CaseRun();
   const prefix = sentinelPrefix(c.runId, caseId);
 
@@ -43,85 +45,94 @@ describe(`${caseId} discovery: copied PDF text and the clip (records only)`, () 
     await c.leakCheck();
   });
 
-  void it("d3 copy: long press the sentinel word, Copy text, then read the clip", async () => {
-    const dir = discDir("disc-d3-copy");
-    const note = noter(dir);
-    const name = sentinelName(prefix, "copy-sentinel.pdf");
+  /** One arm: place, open, measure, press, poll for the menu, and read the clip when a Copy row was tapped. */
+  async function arm(label: string, bytes: Buffer, fileSuffix: string, note: Note, dir: string): Promise<void> {
+    const name = sentinelName(prefix, fileSuffix);
     const title = name.replace(/\.[^.]+$/, "");
     try {
-      const placed = await placeBytes(name, buildPdf(SENTINEL_TEXT), undefined, 15_000);
-      note(`placed ${name}: listed ${String(placed.listed)}`);
+      const placed = await placeBytes(name, bytes, undefined, 15_000);
+      note(`${label}: placed ${name}, listed ${String(placed.listed)}`);
       if (!placed.listed) {
-        note("STOP: not listed by MediaStore (labelled)");
+        note(`${label}: STOP not listed (labelled)`);
         return;
       }
       await openThroughPicker(browser, c.app, c.common, name);
       const outcome = await c.waitOutcome(title, 20_000);
-      note(`open outcome: ${JSON.stringify(outcome)}`);
+      note(`${label}: open outcome ${JSON.stringify(outcome)}`);
       if (outcome.kind !== "viewer") {
-        note("STOP: the sentinel PDF did not open as a viewer");
+        note(`${label}: STOP the PDF did not open as a viewer`);
         return;
       }
-      const viewer = await browser.getPageSource();
-      saveText(dir, "viewer.xml", viewer);
-      await saveShot(dir, "viewer.png", note);
+      const settled = await settlePageShot(dir, `${label}-page.png`, note);
+      const tap = linkTapPoint(settled.page, WORD_RECT);
+      note(
+        `${label}: page ${JSON.stringify(settled.page)} after ${String(settled.attempts)} screenshot(s); word tap ${JSON.stringify(tap)}`,
+      );
+      if (!tap.inside) {
+        note(`${label}: STOP the word is outside the measured page`);
+        return;
+      }
 
-      const size = await browser.getWindowSize();
-      const box = pageBox(viewer, size.width * size.height);
-      note(`page box (largest inner node, DEVIATION anchor): ${JSON.stringify(box ?? null)}`);
-      if (box === undefined) {
-        note("STOP: no page element in the viewer dump");
-        return;
-      }
-      const scale = (box.right - box.left) / PAGE_W;
-      const x = Math.round(box.left + WORD_X_PT * scale);
-      const y = Math.round(box.top + (PAGE_H - WORD_Y_PT) * scale);
-      note(`DEVIATION: long press (1000 ms swipe in place) at ${String(x)},${String(y)} on the sentinel word`);
-      await shell(`input swipe ${String(x)} ${String(y)} ${String(x)} ${String(y)} 1000`);
+      const press = async (ms: number, step: string): Promise<string> => {
+        note(`${label}: ${step} DEVIATION: long press ${String(ms)} ms at ${String(tap.x)},${String(tap.y)}`);
+        await shell(`input swipe ${String(tap.x)} ${String(tap.y)} ${String(tap.x)} ${String(tap.y)} ${String(ms)}`);
+        const poll = await pollNoTaps((xml) => xml.includes(LABEL_COPY_TEXT), MENU_LIMIT_MS, MENU_STEP_MS, note);
+        saveText(dir, `${label}-${step}-menu.xml`, poll.xml);
+        await saveShot(dir, `${label}-${step}-menu.png`, note);
+        note(
+          `${label}: ${step} menu poll matched "${LABEL_COPY_TEXT}": ${String(poll.matched)} after ${String(poll.elapsedMs)} ms`,
+        );
+        return poll.xml;
+      };
 
-      const menu = await pollNoTaps((xml) => xml.includes(LABEL_COPY_TEXT), 8_000, 500, note);
-      saveText(dir, "selection-menu.xml", menu.xml);
-      await saveShot(dir, "selection.png", note);
-      note(`selection menu poll: matched ${String(menu.matched)}, after ${String(menu.elapsedMs)} ms`);
-      if (!menu.matched) {
-        note(`STOP: no "${LABEL_COPY_TEXT}" row after the long press (no proven route past this step)`);
-        return;
+      let xml = await press(1000, "press-1000");
+      if (!xml.includes(LABEL_COPY_TEXT)) {
+        await c.resetToHome(3_000, 3_000).catch(() => undefined);
+        await openThroughPicker(browser, c.app, c.common, name);
+        await c.waitOutcome(title, 20_000);
+        const again = await settlePageShot(dir, `${label}-reopen-page.png`, note);
+        const tap2 = linkTapPoint(again.page, WORD_RECT);
+        note(`${label}: reopened for the second duration, word tap ${JSON.stringify(tap2)}`);
+        note(`${label}: press-1500 DEVIATION: long press 1500 ms at ${String(tap2.x)},${String(tap2.y)}`);
+        await shell(`input swipe ${String(tap2.x)} ${String(tap2.y)} ${String(tap2.x)} ${String(tap2.y)} 1500`);
+        const poll = await pollNoTaps((s) => s.includes(LABEL_COPY_TEXT), MENU_LIMIT_MS, MENU_STEP_MS, note);
+        saveText(dir, `${label}-press-1500-menu.xml`, poll.xml);
+        await saveShot(dir, `${label}-press-1500-menu.png`, note);
+        note(`${label}: press-1500 menu poll matched "${LABEL_COPY_TEXT}": ${String(poll.matched)}`);
+        xml = poll.xml;
       }
-      if (!(await tapExactText(menu.xml, LABEL_COPY_TEXT, note))) {
-        note("STOP: Copy text is not one clickable parent");
-        return;
+      note(
+        `${label}: menu rows in the last dump: ${JSON.stringify(xml.match(/text="[^"]{1,40}"/g)?.slice(0, 20) ?? [])}`,
+      );
+      if (xml.includes(LABEL_COPY_TEXT)) {
+        if (!(await tapExactText(xml, LABEL_COPY_TEXT, note))) {
+          note(`${label}: STOP Copy text is not one clickable parent`);
+          return;
+        }
+        await browser.pause(1500);
+        await clearLogcat();
+        await shell(`am start -n ${CONTROL}/com.p3fixture.ClipReaderActivity`);
+        await browser.pause(4_000);
+        const log = await shell("logcat -d -s P3FIX:I");
+        saveText(dir, `${label}-clip-log.txt`, log);
+        for (const line of log.split(/\r?\n/).filter((l) => /P3FIX/.test(l))) note(`${label}: clip ${line}`);
+      } else {
+        note(`${label}: NO "${LABEL_COPY_TEXT}" row after the presses; no clip read (labelled)`);
       }
-      await browser.pause(1500);
-
-      await clearLogcat();
-      await shell(`am start -n ${CONTROL}/com.p3fixture.ClipReaderActivity`);
-      await browser.pause(4_000);
-      const log = await shell("logcat -d -s P3FIX:I");
-      saveText(dir, "clip-log.txt", log);
-      for (const line of log.split(/\r?\n/).filter((l) => /P3FIX/.test(l))) note(`clip: ${line}`);
-      note(`the clip reader's lines are the record: sensitive flag is "clip sensitive=" (none means no clip extras)`);
+      await saveShot(dir, `${label}-end.png`, note);
     } finally {
       await removeFromDownloads(name).catch(() => undefined);
       await c.resetToHome(10_000, 10_000);
     }
+  }
+
+  void it("d3 positive: the sentinel PDF (copy allowed), long press, Copy text, clip read", async () => {
+    const dir = discDir("disc-d3-positive");
+    await arm("positive", buildPdf(SENTINEL_TEXT), "copy-sentinel.pdf", noter(dir), dir);
   });
 
-  void it("d3 control: copy disallowed, NO route in this lane (recorded, not attempted)", () => {
-    const note = noter(discDir("disc-d3-control"));
-    note("NO ROUTE: the app's Set password tool calls doc_protect with open_password only (AppViewModel.kt:2414);");
-    note("copy restrictions need permissions_password (automation tools.rs:906, lib.rs:1715-1746).");
-    note("src/fixtures has no encryption or permissions builder, so no copy-disallowed PDF can be made here.");
-  });
-
-  void it("d3 clip baseline: the clip reader logs what it can see before any copy", async () => {
-    const dir = discDir("disc-d3-clip-baseline");
-    const note = noter(dir);
-    await clearLogcat();
-    await shell(`am start -n ${CONTROL}/com.p3fixture.ClipReaderActivity`);
-    await browser.pause(4_000);
-    const log = await shell("logcat -d -s P3FIX:I");
-    saveText(dir, "clip-log.txt", log);
-    for (const line of log.split(/\r?\n/).filter((l) => /P3FIX/.test(l))) note(`clip: ${line}`);
-    await c.resetToHome(10_000, 10_000);
+  void it("d3 control: the same text with copy disallowed (RC4 128, empty user password, copy bit cleared)", async () => {
+    const dir = discDir("disc-d3-control");
+    await arm("control", buildPermsPdf(SENTINEL_TEXT), "copy-disallowed.pdf", noter(dir), dir);
   });
 });

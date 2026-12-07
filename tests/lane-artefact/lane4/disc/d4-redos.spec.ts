@@ -1,31 +1,31 @@
 // TEMPORARY discovery, removed before the PR is marked ready.
-import { buildOpml, OPML_VARIANTS } from "../../../../src/fixtures/artefact-opml.js";
-import { sentinelName, sentinelPrefix } from "../../../../src/mobile/artefact/sentinel.js";
+import { OPML_SIZES } from "../../../../src/fixtures/artefact-opml.js";
 import { CaseRun } from "../../lane1/support.js";
-import { discDir, installControl, noter } from "./support.js";
-import { openAndRecord } from "./open-probe.js";
+import { discDir, installControl, noter, requireRoot, saveText } from "./support.js";
+import { runTimeline, startCaller } from "./timeline.js";
 
 /**
- * TEMPORARY discovery (P3-AF-REDOS-001, round 1, sizes 256 KiB, 512 KiB and 1 MiB). Each OPML is opened as a mind map
- * through the picker route. Elapsed time from the tap to the outcome, the pid, meminfo and the top threads are recorded.
- * The ratio per doubling is computed by the closeout from these notes, not here. The 8 MiB run is in its own spec and job.
+ * TEMPORARY discovery (P3-AF-REDOS-001, round 2): the OPML mind map through the "Open with" route, not the picker (the
+ * picker does not list .opml). The fixture caller sends ACTION_VIEW with the content URI of a generated OPML (provider key
+ * opml-<variant>-<bytes>, mime text/x-opml) to QuickPreviewActivity. One extra run sends the same 256 KiB file to
+ * MainActivity, to record which activity takes it. Timelines are in timeline.ts. The 8 MiB run is in its own spec.
  */
 
 const caseId = "P3-AF-REDOS-DISC";
-const LIMIT_MS = 45_000;
 const SIZES: readonly { readonly label: string; readonly bytes: number }[] = [
-  { label: "256k", bytes: 256 * 1024 },
-  { label: "512k", bytes: 512 * 1024 },
-  { label: "1m", bytes: 1024 * 1024 },
+  { label: "256k", bytes: OPML_SIZES["256k"] },
+  { label: "512k", bytes: OPML_SIZES["512k"] },
+  { label: "1m", bytes: OPML_SIZES["1m"] },
 ];
+const VARIANTS = ["outline-no-close", "title-no-close"] as const;
 
-describe(`${caseId} discovery: OPML tokenizer timing (records only)`, () => {
+describe(`${caseId} discovery: OPML mind map timing, Open with (records only)`, () => {
   const c = new CaseRun();
-  const prefix = sentinelPrefix(c.runId, caseId);
 
   before(async () => {
     await c.boot();
     await installControl(noter(discDir("disc-d4-install")));
+    await requireRoot(noter(discDir("disc-d4-root")));
   });
 
   afterEach(async () => {
@@ -36,22 +36,29 @@ describe(`${caseId} discovery: OPML tokenizer timing (records only)`, () => {
     await c.leakCheck();
   });
 
-  for (const variant of OPML_VARIANTS) {
+  for (const variant of VARIANTS) {
     for (const size of SIZES) {
-      void it(`d4 ${variant} ${size.label}: time to outcome, pid and top threads recorded`, async () => {
-        const name = sentinelName(prefix, `${variant}-${size.label}.opml`);
-        const result = await openAndRecord(
-          c,
-          `disc-d4-${variant}-${size.label}`,
-          name,
-          buildOpml(variant, size.bytes),
-          LIMIT_MS,
-          true,
-        );
-        noter(discDir(`disc-d4-${variant}-${size.label}`))(
-          `result: kind ${result.kind}, elapsed ${String(result.elapsedMs)} ms, pid ${String(result.pid)}`,
-        );
+      void it(`d4 ${variant} ${size.label}: Open with, timeline recorded`, async () => {
+        const step = `disc-d4-${variant}-${size.label}`;
+        const dir = discDir(step);
+        const note = noter(dir);
+        const uri = `content://com.p3probe.control.names/doc/opml-${variant}-${String(size.bytes)}`;
+        note(`target ${uri} (${String(size.bytes)} bytes), mime text/x-opml, component preview`);
+        const started = await startCaller({ uri, mime: "text/x-opml", component: "preview" });
+        const timeline = await runTimeline(dir, started, note);
+        saveText(dir, "timeline.json", JSON.stringify(timeline.checkpoints, null, 1));
       });
     }
   }
+
+  void it("d4 route check: the same 256 KiB outline file sent to MainActivity (which activity takes it)", async () => {
+    await c.resetToHome(10_000, 10_000);
+    const step = "disc-d4-main-256k";
+    const dir = discDir(step);
+    const note = noter(dir);
+    const uri = `content://com.p3probe.control.names/doc/opml-outline-no-close-${String(OPML_SIZES["256k"])}`;
+    note("target via MainActivity (Open with entry point); the START lines name the activity that took it");
+    const started = await startCaller({ uri, mime: "text/x-opml", component: "main" });
+    await runTimeline(dir, started, note, [1, 5, 10]);
+  });
 });

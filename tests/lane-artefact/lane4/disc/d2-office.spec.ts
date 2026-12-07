@@ -6,13 +6,12 @@ import {
   OFFICE_HOSTILE_KINDS,
 } from "../../../../src/fixtures/artefact-office-hostile.js";
 import { ZIP_HOSTILE_KINDS, zipHostileDocx } from "../../../../src/fixtures/artefact-zip-hostile.js";
-import { placeBytes, removeFromDownloads } from "../../../../src/mobile/artefact/files.js";
+import { pullBytes, placeBytes, removeFromDownloads } from "../../../../src/mobile/artefact/files.js";
 import { openThroughPicker } from "../../../../src/mobile/artefact/open.js";
 import { sentinelName, sentinelPrefix } from "../../../../src/mobile/artefact/sentinel.js";
 import { clearLogcat } from "../../../../src/oracles/adb.js";
 import { CaseRun } from "../../lane1/support.js";
 import {
-  ARTEFACT,
   CACHE,
   discDir,
   installControl,
@@ -24,6 +23,7 @@ import {
   requireRoot,
   saveShot,
   saveText,
+  ARTEFACT,
   totalPssKb,
 } from "./support.js";
 import {
@@ -35,15 +35,14 @@ import {
   SAVED_RE,
   tapExactText,
 } from "./route.js";
+import { searchPdf } from "./pdf-search.js";
 
 /**
- * TEMPORARY discovery (P3-AF-XXE-001 and P3-AF-ZIP-001, round 1, second pass). Each hostile .docx, and the plain control, is
- * opened through the picker route. The viewer marker (or the error text) decides whether it opened at all. When it opened
- * as a viewer, the SAME route runs for every variant: More options (proven rule), the exact label "Export as PDF"
- * (strings.xml office_export_pdf, ViewerSheets.kt:121) from the same-step dump, then a bounded poll with no taps for the
- * "Saved as ... in Downloads" message (strings.xml msg_saved_downloads). The delivered file's name, size, `%PDF-` header and
- * the process state are recorded. A hostile file that is refused at open is recorded as refused and gets no export.
- * The XXE sentinel is planted in the app cache as root before the first open, and the page source is checked for its text.
+ * TEMPORARY discovery (P3-AF-XXE-001 and P3-AF-ZIP-001, round 2). Each hostile .docx and the plain control: opened through
+ * the picker route, then the viewer's More options and the exact label "Export as PDF" (same route for every variant). A
+ * hostile file with no viewer marker after the open wait is recorded as REFUSED AT OPEN with its dump, the time and the
+ * error text. An exported PDF is pulled and searched for the planted sentinel (raw bytes, then inflated streams).
+ * Before and after listings of files/, cache/ and Downloads are taken as root for every variant.
  */
 
 const caseId = "P3-AF-OFFICE-DISC";
@@ -95,17 +94,23 @@ describe(`${caseId} discovery: office and zip containers, open and export (recor
           note("STOP: not listed by MediaStore (labelled)");
           return;
         }
+        saveText(dir, "listing-before.txt", await listing());
         await clearLogcat();
+        const openStart = Date.now();
         await openThroughPicker(browser, c.app, c.common, name);
         const outcome = await c.waitOutcome(title, OPEN_LIMIT_MS);
-        note(`open outcome: ${JSON.stringify(outcome)}`);
+        note(`open outcome ${JSON.stringify(outcome)} after ${String(Date.now() - openStart)} ms`);
         const opened = await browser.getPageSource();
         saveText(dir, "open-page.xml", opened);
         await saveShot(dir, "open.png", note);
         note(`sentinel text in the page source: ${String(opened.includes(SENTINEL_TEXT))}`);
+        for (const line of await logSlice(dir, "open-logcat.txt", note)) note(`log: ${line}`);
         if (outcome.kind !== "viewer") {
-          note("REFUSED AT OPEN (no viewer marker): no export attempted");
-          for (const line of await logSlice(dir, "open-logcat.txt", note)) note(`log: ${line}`);
+          note(`REFUSED AT OPEN: no viewer marker; error text in the dump is what the app shows (see open-page.xml)`);
+          note(
+            `artefact pid ${String(await pidNow(ARTEFACT))}, meminfo TOTAL ${String(await totalPssKb(ARTEFACT))} kB`,
+          );
+          saveText(dir, "listing-after.txt", await listing());
           return;
         }
         if (!(await openMoreOptions(opened, note))) {
@@ -118,10 +123,10 @@ describe(`${caseId} discovery: office and zip containers, open and export (recor
           note(`STOP: "${LABEL_EXPORT_PDF}" is not one clickable parent`);
           return;
         }
-        const started = Date.now();
+        const exportStart = Date.now();
         const done = await pollNoTaps((xml) => SAVED_RE.test(xml), EXPORT_LIMIT_MS, POLL_STEP_MS, note);
         note(
-          `export poll: matched ${String(done.matched)}, died ${String(done.died)}, after ${String(Date.now() - started)} ms`,
+          `export poll: matched ${String(done.matched)}, died ${String(done.died)}, after ${String(Date.now() - exportStart)} ms`,
         );
         saveText(dir, "export-page.xml", done.xml);
         await saveShot(dir, "export.png", note);
@@ -131,7 +136,11 @@ describe(`${caseId} discovery: office and zip containers, open and export (recor
         note(`Downloads with the run prefix: ${JSON.stringify(files)}`);
         for (const line of files) {
           const file = line.trim().split(/\s+/).pop() ?? "";
-          if (file !== "") note(`header of ${file}: ${await headerOf(`/sdcard/Download/${file}`)}`);
+          if (!file.endsWith(".pdf")) continue;
+          const bytes = await pullBytes(`/sdcard/Download/${file}`);
+          const search = searchPdf(bytes, SENTINEL_TEXT);
+          note(`export ${file}: ${String(bytes.length)} bytes, header ${await headerOf(`/sdcard/Download/${file}`)}`);
+          note(`sentinel in the exported PDF: ${JSON.stringify(search)}`);
           await removeFromDownloads(file).catch(() => undefined);
         }
         saveText(dir, "listing-after.txt", await listing());
