@@ -141,6 +141,10 @@ describe(`${caseId} discovery: office and zip containers, open and export (recor
           const search = searchPdf(bytes, SENTINEL_TEXT);
           note(`export ${file}: ${String(bytes.length)} bytes, header ${await headerOf(`/sdcard/Download/${file}`)}`);
           note(`sentinel in the exported PDF: ${JSON.stringify(search)}`);
+          // the BIG paragraph of the 49 MiB variants and the marker text of the styles and numbering variants
+          note(
+            `markers in the exported PDF: BIG ${JSON.stringify(searchPdf(bytes, "BIG").found)}, ARTEFACT ${JSON.stringify(searchPdf(bytes, "ARTEFACT").found)}`,
+          );
           await removeFromDownloads(file).catch(() => undefined);
         }
         saveText(dir, "listing-after.txt", await listing());
