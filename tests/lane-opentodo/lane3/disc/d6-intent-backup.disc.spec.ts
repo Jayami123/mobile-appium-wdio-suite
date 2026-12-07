@@ -22,24 +22,31 @@ import {
 import {
   parseSenderOutcomes,
   refusalVerdict,
+  denialLines,
+  dispatchLines,
   type SenderOutcome,
 } from "../../../../src/mobile/opentodo/intent-outcome.js";
+import {
+  coversRequiredDomains,
+  manifestLiteral,
+  manifestResourceRef,
+  parseExcludes,
+  resourceFile,
+} from "../../../../src/mobile/opentodo/backup-rules.js";
 import { sleep } from "../../../../src/mobile/opentodo/kit.js";
 import { crashCount, PKG } from "../../lane2/helpers.js";
 import { DISC_DIR, discLine } from "./support.js";
 
 /**
- * TEMPORARY discovery (remove before the PR is marked ready). OpenTodo lane 3, job p3-ot-l3-disc-c, probes d6 (INTENT-001 and
- * BACKUP-001). No backend. The sender is the fixture's exported IntentSenderActivity in the control package
- * (fixture-app/src/com/p3fixture/IntentSenderActivity.java). It runs as its own uid, so the receivers' export checks apply to
- * the calls it makes. `am start` starts the sender (exported), the sender sends one configured intent, and its P3FIX outcome
- * line is read from logcat. Effects are read from dumpsys (alarm, notification, activity) and from the crash count.
- * The shell `id` is recorded first. The positive control (a correct token, read from the app's stored registration) is NOT run
- * here: reading that token needs a root step that is UNVERIFIED on this image.
- *
- * BACKUP: bmgr is read first and turned on only if off; the control writes its sentinel, `bmgr backupnow` runs for the control
- * and for OpenTodo, the dataset is listed and the backup record is read. The manager goes back to its start state in `after`.
- * The static rules are dumped with aapt2 from the pinned OpenTodo APK (the binary manifest and the extraction rules).
+ * TEMPORARY discovery (remove before the PR is marked ready). OpenTodo lane 3, job p3-ot-l3-disc-c, probe d6 (INTENT-001 and
+ * BACKUP-001). No backend.
+ * INTENT: the sender is the control package's exported IntentSenderActivity (installed by the job's fixture build). For each
+ * target: clear logcat, `am start` the sender, then poll `logcat -d -s P3FIX:V` (up to 6 s, 500 ms steps, no taps) for the
+ * outcome line; save the raw logcat slice per probe; record the ActivityTaskManager START and BroadcastQueue lines for the
+ * sender and the target; grade with the export denials and with the effects (dumpsys alarm and notification deltas).
+ * Positive control: left open (it needs the stored token; not read here).
+ * BACKUP: the manifest's backup attributes and both rule files are read by resource id (the release APK has obfuscated paths);
+ * the control is backed up with bmgr after `bmgr enable true` (restored in after) and must be in the dataset; OpenTodo absent.
  */
 
 const FIXTURE_DIR = join(process.cwd(), ".cache", "fixture-apks");
@@ -47,15 +54,10 @@ const CONTROL = FIXTURE_PACKAGES.control;
 const SENDER = `${CONTROL}/com.p3fixture.IntentSenderActivity`;
 const CONTROL_ACTIVITY = `${CONTROL}/com.p3fixture.BackupControlActivity`;
 const MESSAGE = "org.unifiedpush.android.connector.MESSAGE";
+const EVIDENCE = join(DISC_DIR, "intent");
 
 const TARGETS = [
-  {
-    label: "PushReceiver (MESSAGE, wrong token)",
-    kind: "broadcast",
-    cls: `${PKG}.PushReceiver`,
-    action: MESSAGE,
-    token: true,
-  },
+  { label: "PushReceiver-wrong-token", kind: "broadcast", cls: `${PKG}.PushReceiver`, action: MESSAGE, token: true },
   { label: "AlarmReceiver", kind: "broadcast", cls: `${PKG}.AlarmReceiver`, action: "", token: false },
   {
     label: "NotificationActionReceiver",
@@ -70,7 +72,6 @@ const TARGETS = [
 let startState: BmgrEnabled | undefined;
 let controlInstalled = false;
 
-/** Counts of the things an accepted intent would leave behind: alarms, notifications, the activity record. */
 async function effects(): Promise<{ alarms: number; notifications: number; alarmActivity: number }> {
   const num = async (cmd: string): Promise<number> => Number((await shell(`${cmd}; true`)).trim() || "0");
   return {
@@ -80,44 +81,82 @@ async function effects(): Promise<{ alarms: number; notifications: number; alarm
   };
 }
 
-async function sendThroughSender(t: (typeof TARGETS)[number]): Promise<SenderOutcome | undefined> {
-  const args = [
-    `--es p3.kind ${t.kind}`,
-    `--es p3.package ${PKG}`,
-    `--es p3.class ${t.cls}`,
-    ...(t.action === "" ? [] : [`--es p3.action ${t.action}`]),
-    ...(t.token ? ["--es p3.key token", "--es p3.value probe-wrong-token"] : []),
-  ];
-  await clearLogcat();
-  const started = (await shell(`am start -W -n ${SENDER} ${args.join(" ")} 2>&1; true`)).trim().split(/\r?\n/)[0] ?? "";
-  discLine(`d6 ${t.label} am start`, started.slice(0, 160));
-  await sleep(3000);
-  const log = (await dumpLogcat()).toString("utf8");
-  const mine = parseSenderOutcomes(log).filter((o) => o.target === t.cls);
-  return mine[mine.length - 1];
+/** Polls the sender's own tag for its outcome line for this target, up to 6 s in 500 ms steps. No taps. */
+async function pollOutcome(cls: string): Promise<{ outcome: SenderOutcome | undefined; polls: number }> {
+  let polls = 0;
+  while (polls < 12) {
+    polls += 1;
+    const text = await shell("logcat -d -s P3FIX:V 2>/dev/null; true");
+    const mine = parseSenderOutcomes(text).filter((o) => o.target === cls);
+    if (mine.length > 0) return { outcome: mine[mine.length - 1], polls };
+    await sleep(500);
+  }
+  return { outcome: undefined, polls };
 }
 
 async function probeIntents(): Promise<void> {
+  mkdirSync(EVIDENCE, { recursive: true });
   discLine("d6 shell id", (await shell("id; true")).trim());
+  discLine("d6 packages", (await shell(`pm list packages | grep -E "p3probe|opentodo"; true`)).trim());
+  const dumped = await shell(`pm dump ${CONTROL} | grep -i IntentSender; true`);
+  discLine(
+    "d6 control package dump, IntentSender lines",
+    String(
+      dumped
+        .trim()
+        .split(/\r?\n/)
+        .filter((l) => l.length > 0).length,
+    ),
+  );
+  writeFileSync(join(EVIDENCE, "package-dump.txt"), dumped, "utf8");
+
   for (const t of TARGETS) {
     const before = await effects();
-    const outcome = await sendThroughSender(t);
+    await clearLogcat();
+    const extras = [
+      `--es p3.kind ${t.kind}`,
+      `--es p3.package ${PKG}`,
+      `--es p3.class ${t.cls}`,
+      ...(t.action === "" ? [] : [`--es p3.action ${t.action}`]),
+      ...(t.token ? ["--es p3.key token", "--es p3.value probe-wrong-token"] : []),
+    ];
+    const started = (await shell(`am start -W -n ${SENDER} ${extras.join(" ")} 2>&1; true`)).trim();
+    discLine(`d6 ${t.label} am start`, started.split(/\r?\n/).slice(0, 3).join(" | ").slice(0, 300));
+    const { outcome, polls } = await pollOutcome(t.cls);
+    const raw = await dumpLogcat();
+    const rawText = raw.toString("utf8");
+    writeFileSync(join(EVIDENCE, `${t.label}-logcat.txt`), rawText, "utf8");
+    discLine(`d6 ${t.label} outcome polls (500 ms steps)`, String(polls));
+    discLine(`d6 ${t.label} sender outcome`, JSON.stringify(outcome ?? null));
+    discLine(`d6 ${t.label} sender uid recorded`, String(outcome?.uid ?? "none"));
+    const senderStart = rawText
+      .split(/\r?\n/)
+      .filter((l) => l.includes(CONTROL) && /ActivityTaskManager|ActivityManager/.test(l));
+    discLine(`d6 ${t.label} START lines for the sender`, String(senderStart.length));
+    const targetLines = dispatchLines(rawText, t.cls.split(".").pop() ?? t.cls);
+    discLine(`d6 ${t.label} dispatch lines for the target`, JSON.stringify(targetLines.slice(0, 5)).slice(0, 400));
+    const denied = denialLines(rawText, t.cls.split(".").pop() ?? t.cls);
+    discLine(`d6 ${t.label} denial lines for the target`, JSON.stringify(denied.slice(0, 3)).slice(0, 400));
+    const fatalControl = (
+      rawText.match(new RegExp(`FATAL EXCEPTION[^\\n]*\\n[^\\n]*Process: ${CONTROL.replace(/\./g, "\\.")}`, "g")) ?? []
+    ).length;
+    discLine(`d6 ${t.label} fatal in the control package`, String(fatalControl));
     const after = await effects();
-    const crash = await crashCount();
     const delta = {
       alarms: after.alarms - before.alarms,
       notifications: after.notifications - before.notifications,
       alarmActivity: after.alarmActivity - before.alarmActivity,
     };
     const effectSeen = delta.alarms > 0 || delta.notifications > 0 || delta.alarmActivity > 0;
-    discLine(`d6 ${t.label} sender outcome`, JSON.stringify(outcome ?? null));
+    const crash = await crashCount();
     discLine(`d6 ${t.label} effects delta`, JSON.stringify(delta));
-    discLine(`d6 ${t.label} crashes in the window`, JSON.stringify(crash));
-    discLine(`d6 ${t.label} verdict (recorded, not graded)`, refusalVerdict(outcome, effectSeen));
+    discLine(`d6 ${t.label} OpenTodo crashes in the window`, JSON.stringify(crash));
+    discLine(`d6 ${t.label} verdict`, refusalVerdict(outcome, effectSeen, denied.length > 0));
   }
 }
 
 async function probeBackup(): Promise<void> {
+  mkdirSync(EVIDENCE, { recursive: true });
   const manifest = parseFixtureManifest(readFileSync(join(FIXTURE_DIR, "manifest.json"), "utf8"));
   const entry = manifest.find((e) => e.packageName === CONTROL);
   if (entry === undefined) throw new Error("the control package is not in the fixture manifest (harness)");
@@ -136,11 +175,32 @@ async function probeBackup(): Promise<void> {
   ).apps.opentodo.assetName;
   const otApk = join(process.cwd(), ".cache", "apks", otAsset);
   const tree = aapt2(["dump", "xmltree", "--file", "AndroidManifest.xml", otApk]);
-  const rules = aapt2(["dump", "xmltree", "--file", "res/xml/data_extraction_rules.xml", otApk]);
-  mkdirSync(DISC_DIR, { recursive: true });
-  writeFileSync(join(DISC_DIR, "d6-opentodo-manifest.txt"), tree, "utf8");
-  writeFileSync(join(DISC_DIR, "d6-opentodo-data-extraction-rules.txt"), rules, "utf8");
-  discLine("d6 allowBackup line", (tree.match(/allowBackup[^\n]*/)?.[0] ?? "not found").trim().slice(0, 120));
+  writeFileSync(join(EVIDENCE, "opentodo-manifest-xmltree.txt"), tree, "utf8");
+  const resources = aapt2(["dump", "resources", otApk]);
+  discLine("d6 allowBackup", String(manifestLiteral(tree, "allowBackup")));
+  const rulesRef = manifestResourceRef(tree, "dataExtractionRules");
+  const fullRef = manifestResourceRef(tree, "fullBackupContent");
+  discLine("d6 dataExtractionRules resource id", String(rulesRef));
+  discLine("d6 fullBackupContent resource id", String(fullRef));
+  const rulesPath = rulesRef === undefined ? undefined : resourceFile(resources, rulesRef);
+  discLine("d6 dataExtractionRules file", String(rulesPath));
+  if (rulesPath !== undefined) {
+    const rulesTree = aapt2(["dump", "xmltree", "--file", rulesPath, otApk]);
+    writeFileSync(join(EVIDENCE, "opentodo-data-extraction-rules.txt"), rulesTree, "utf8");
+    const excludes = parseExcludes(rulesTree);
+    discLine("d6 dataExtractionRules excludes", JSON.stringify(excludes));
+    discLine(
+      "d6 dataExtractionRules cover root, sharedpref, database, file in both sections",
+      String(coversRequiredDomains(excludes)),
+    );
+  }
+  const fullPath = fullRef === undefined ? undefined : resourceFile(resources, fullRef);
+  discLine("d6 fullBackupContent file", String(fullPath));
+  if (fullPath !== undefined && fullPath !== rulesPath) {
+    const fullTree = aapt2(["dump", "xmltree", "--file", fullPath, otApk]);
+    writeFileSync(join(EVIDENCE, "opentodo-full-backup-content.txt"), fullTree, "utf8");
+    discLine("d6 fullBackupContent excludes", JSON.stringify(parseExcludes(fullTree)));
+  }
 
   startState = await bmgrEnabled();
   discLine("d6 bmgr at start", startState);
@@ -154,7 +214,6 @@ async function probeBackup(): Promise<void> {
   const ot = await bmgrBackupNow(PKG);
   discLine("d6 backupnow control", JSON.stringify(control));
   discLine("d6 backupnow OpenTodo", JSON.stringify(ot));
-
   const listing = await listDataset();
   discLine("d6 dataset presence control", JSON.stringify(parseDatasetListing(listing, CONTROL)));
   discLine("d6 dataset presence OpenTodo", JSON.stringify(parseDatasetListing(listing, PKG)));
@@ -167,7 +226,7 @@ describe("DISC d6 INTENT-001 and BACKUP-001", () => {
     await probeIntents();
   });
 
-  it("BACKUP-001: bmgr local transport with the control, and the OpenTodo manifest rules", async () => {
+  it("BACKUP-001: bmgr local transport with the control, and the OpenTodo rules", async () => {
     await probeBackup();
   });
 
