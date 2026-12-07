@@ -94,6 +94,47 @@ async function pollOutcome(cls: string): Promise<{ outcome: SenderOutcome | unde
   return { outcome: undefined, polls };
 }
 
+/** Installs the control (the sender's package) from its manifest entry. Shared by every probe in this file. */
+async function installControl(): Promise<void> {
+  const manifest = parseFixtureManifest(readFileSync(join(FIXTURE_DIR, "manifest.json"), "utf8"));
+  const entry = manifest.find((e) => e.packageName === CONTROL);
+  if (entry === undefined) throw new Error("the control package is not in the fixture manifest (harness)");
+  const apk = fixtureApkPath(FIXTURE_DIR, entry);
+  if (createHash("sha256").update(readFileSync(apk)).digest("hex") !== entry.sha256) {
+    throw new Error("the control APK does not match its manifest entry (harness)");
+  }
+  await installFixtureApk(apk);
+  controlInstalled = true;
+  discLine("d6 control installed", `${String(entry.size)} bytes from its manifest entry`);
+}
+
+/**
+ * Preflight: the control package and its sender must be installed and the sender must resolve. A missing package logs nothing
+ * and makes START fail with -92 (START_CLASS_NOT_FOUND), so this throws a labelled HARNESS ERROR instead of a probe result.
+ */
+async function preflight(): Promise<void> {
+  mkdirSync(EVIDENCE, { recursive: true });
+  const path = (await shell(`pm path ${CONTROL} 2>&1; true`)).trim();
+  const resolve = (
+    await shell(`cmd package resolve-activity --brief -c android.intent.category.DEFAULT -n ${SENDER} 2>&1; true`)
+  ).trim();
+  const dump = (await shell(`dumpsys package ${CONTROL} | grep -i -A3 IntentSender; true`)).trim();
+  writeFileSync(
+    join(EVIDENCE, "preflight.txt"),
+    `pm path:\n${path}\n\nresolve-activity:\n${resolve}\n\ndumpsys package:\n${dump}\n`,
+    "utf8",
+  );
+  const installed = path.startsWith("package:");
+  const resolved = resolve.includes("IntentSenderActivity");
+  discLine("d6 preflight package installed", String(installed));
+  discLine("d6 preflight sender resolves", String(resolved));
+  if (!installed || !resolved) {
+    throw new Error(
+      "HARNESS ERROR: the control package or its sender activity is missing (see disc/intent/preflight.txt)",
+    );
+  }
+}
+
 async function probeIntents(): Promise<void> {
   mkdirSync(EVIDENCE, { recursive: true });
   discLine("d6 shell id", (await shell("id; true")).trim());
@@ -134,6 +175,10 @@ async function probeIntents(): Promise<void> {
     ];
     const started = (await shell(`am start -W -n ${SENDER} ${extras.join(" ")} 2>&1; true`)).trim();
     discLine(`d6 ${t.label} am start`, started.split(/\r?\n/).slice(0, 3).join(" | ").slice(0, 300));
+    if (!started.includes("Status: ok")) {
+      discLine(`d6 ${t.label} HARNESS ERROR`, "am start did not report Status: ok; no probe result recorded");
+      continue;
+    }
     const { outcome, polls } = await pollOutcome(t.cls);
     const raw = await dumpLogcat();
     const rawText = raw.toString("utf8");
@@ -182,16 +227,6 @@ async function probeIntents(): Promise<void> {
 
 async function probeBackup(): Promise<void> {
   mkdirSync(EVIDENCE, { recursive: true });
-  const manifest = parseFixtureManifest(readFileSync(join(FIXTURE_DIR, "manifest.json"), "utf8"));
-  const entry = manifest.find((e) => e.packageName === CONTROL);
-  if (entry === undefined) throw new Error("the control package is not in the fixture manifest (harness)");
-  const apk = fixtureApkPath(FIXTURE_DIR, entry);
-  if (createHash("sha256").update(readFileSync(apk)).digest("hex") !== entry.sha256) {
-    throw new Error("the control APK does not match its manifest entry (harness)");
-  }
-  await installFixtureApk(apk);
-  controlInstalled = true;
-  discLine("d6 control installed", `${String(entry.size)} bytes from its manifest entry`);
 
   const otAsset = (
     JSON.parse(readFileSync(join(process.cwd(), "apps", "pins.json"), "utf8")) as {
@@ -253,6 +288,11 @@ describe("DISC d6 INTENT-001 and BACKUP-001", () => {
 
   it("BACKUP-001: bmgr local transport with the control, and the OpenTodo rules", async () => {
     await probeBackup();
+  });
+
+  before(async () => {
+    await installControl();
+    await preflight();
   });
 
   after(async () => {
