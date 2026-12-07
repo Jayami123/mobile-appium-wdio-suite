@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { buildSenderCommand, parseSenderLog, shQuote } from "./intent-sender.js";
+import { buildSenderCommand, parseSenderLog, shQuote, validateShape } from "./intent-sender.js";
 
 const SENDER = "com.p3probe.sender";
 const TARGET = "com.x8bit.bitwarden/.MainActivity";
@@ -108,5 +108,41 @@ void describe("parseSenderLog", () => {
     const report = parseSenderLog("I OTHER: sender outcome=started\nI P3FIX: sender outcome=weird\n");
     assert.equal(report.outcome, undefined);
     assert.deepEqual(parseSenderLog(""), { extraKeys: [], extraLengths: [] });
+  });
+});
+
+void describe("typed shapes", () => {
+  void it("builds the passwordless shape with its two fields", () => {
+    const command = buildSenderCommand(SENDER, {
+      component: TARGET,
+      shape: { name: "passwordless", fields: ["p3bw-request", "p3bw-user"] },
+    });
+    assert.ok(command.includes("--es p3.shape 'passwordless' --es p3.f0 'p3bw-request' --es p3.f1 'p3bw-user'"));
+  });
+
+  void it("refuses a wrong field count, an unknown shape and an unknown enum name", () => {
+    assert.throws(() => validateShape({ name: "passwordless", fields: ["a"] }), /needs 2 fields/);
+    assert.throws(() => validateShape({ name: "other" as "passwordless", fields: ["a", "b"] }), /unknown shape/);
+    assert.throws(
+      () => validateShape({ name: "selection", fields: ["NOPE", "LOGIN", ""] }),
+      /framework is not a Bitwarden name/,
+    );
+    assert.throws(
+      () => validateShape({ name: "selection", fields: ["AUTOFILL", "PASSPORT", ""] }),
+      /type is not a Bitwarden name/,
+    );
+  });
+
+  void it("accepts an empty optional field and a valid selection", () => {
+    assert.doesNotThrow(() => validateShape({ name: "save-login", fields: ["u", "p", ""] }));
+    assert.doesNotThrow(() => validateShape({ name: "selection", fields: ["ACCESSIBILITY", "CARD", ""] }));
+  });
+
+  void it("reads the shape line and the bad-shape outcome", () => {
+    const report = parseSenderLog(
+      "I P3FIX: sender shape=save-login lengths=4,8,0\nI P3FIX: sender outcome=bad-shape\n",
+    );
+    assert.deepEqual(report.shape, { name: "save-login", lengths: [4, 8, 0] });
+    assert.equal(report.outcome, "bad-shape");
   });
 });

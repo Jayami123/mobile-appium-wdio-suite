@@ -29,6 +29,36 @@ export interface SenderSpec {
   readonly forResult?: boolean;
   /** String extras, at most eight. Keys are the target's own key names. */
   readonly extras?: readonly SenderExtra[];
+  /** A typed shape: the sender writes the Bitwarden parcel with its fields (round 2). */
+  readonly shape?: SenderShape;
+}
+
+export type SenderShapeName = "passwordless" | "save-login" | "selection";
+
+export interface SenderShape {
+  readonly name: SenderShapeName;
+  /** passwordless: loginRequestId, userId. save-login: username, password, uri. selection: framework, type, uri. */
+  readonly fields: readonly string[];
+}
+
+/** The field count and the enum words each shape accepts (the Bitwarden enum names, AutofillSelectionData.kt). */
+const SHAPE_FIELDS: Record<SenderShapeName, number> = { passwordless: 2, "save-login": 3, selection: 3 };
+const FRAMEWORKS = ["ACCESSIBILITY", "AUTOFILL"];
+const SELECTION_TYPES = ["CARD", "LOGIN", "IDENTITY"];
+const MAX_FIELD = 1024;
+
+/** Checks a shape before it reaches the device: a known name, the right field count, enum names, and short values. */
+export function validateShape(shape: SenderShape): void {
+  const count = SHAPE_FIELDS[shape.name];
+  if (count === undefined) throw new Error("sender: unknown shape");
+  if (shape.fields.length !== count) throw new Error(`sender: ${shape.name} needs ${String(count)} fields`);
+  shape.fields.forEach((value, i) => {
+    if (value.length > MAX_FIELD) throw new Error(`sender: shape field ${String(i)} is too long`);
+  });
+  if (shape.name === "selection") {
+    if (!FRAMEWORKS.includes(shape.fields[0] ?? "")) throw new Error("sender: framework is not a Bitwarden name");
+    if (!SELECTION_TYPES.includes(shape.fields[1] ?? "")) throw new Error("sender: type is not a Bitwarden name");
+  }
 }
 
 /** POSIX single-quote escaping for the device shell (adb shell joins its arguments into one command line). */
@@ -68,11 +98,18 @@ export function buildSenderCommand(senderPackage: string, spec: SenderSpec): str
     if (extra.value.length > MAX_VALUE) throw new Error(`sender: extra ${String(i)} value is too long`);
     parts.push("--es", `p3.k${String(i)}`, shQuote(extra.key), "--es", `p3.v${String(i)}`, shQuote(extra.value));
   });
+  if (spec.shape !== undefined) {
+    validateShape(spec.shape);
+    parts.push("--es", "p3.shape", shQuote(spec.shape.name));
+    spec.shape.fields.forEach((value, i) => {
+      parts.push("--es", `p3.f${String(i)}`, shQuote(value));
+    });
+  }
   return parts.join(" ");
 }
 
 export type SenderOutcome =
-  "started" | "ActivityNotFoundException" | "SecurityException" | "bad-component" | "no-component";
+  "started" | "ActivityNotFoundException" | "SecurityException" | "bad-component" | "no-component" | "bad-shape";
 
 export interface SenderReport {
   readonly uid?: number;
@@ -80,12 +117,15 @@ export interface SenderReport {
   /** Key names in the order sent, for the record. Values are never in the log. */
   readonly extraKeys: readonly string[];
   readonly extraLengths: readonly number[];
+  /** The shape name and its field lengths (never the values). */
+  readonly shape?: { readonly name: string; readonly lengths: readonly number[] };
   readonly outcome?: SenderOutcome;
   readonly result?: { readonly code: number; readonly data: boolean };
 }
 
 const UID =
   /\bP3FIX\s*:\s*sender uid=(\d+) component=(\S+) action=\S+ data_scheme=\S+ data_len=\d+ extras=(\S*) lengths=(\S*)/;
+const SHAPE = /\bP3FIX\s*:\s*sender shape=(\S+) lengths=(\S*)/;
 const OUTCOME = /\bP3FIX\s*:\s*sender outcome=(\S+)/;
 const RESULT = /\bP3FIX\s*:\s*sender result code=(-?\d+) data=(true|false)/;
 
@@ -95,6 +135,7 @@ const OUTCOMES: readonly SenderOutcome[] = [
   "SecurityException",
   "bad-component",
   "no-component",
+  "bad-shape",
 ];
 
 function list(text: string): string[] {
@@ -109,6 +150,7 @@ export function parseSenderLog(logcat: string): SenderReport {
   let extraLengths: number[] = [];
   let outcome: SenderOutcome | undefined;
   let result: { code: number; data: boolean } | undefined;
+  let shape: { name: string; lengths: number[] } | undefined;
   for (const line of logcat.split(/\r?\n/)) {
     const u = UID.exec(line);
     if (u !== null) {
@@ -116,6 +158,11 @@ export function parseSenderLog(logcat: string): SenderReport {
       component = u[2];
       extraKeys = list(u[3] ?? "");
       extraLengths = list(u[4] ?? "").map(Number);
+      continue;
+    }
+    const s = SHAPE.exec(line);
+    if (s !== null) {
+      shape = { name: s[1] ?? "", lengths: list(s[2] ?? "").map(Number) };
       continue;
     }
     const o = OUTCOME.exec(line);
@@ -132,6 +179,7 @@ export function parseSenderLog(logcat: string): SenderReport {
     ...(component === undefined ? {} : { component }),
     extraKeys,
     extraLengths,
+    ...(shape === undefined ? {} : { shape }),
     ...(outcome === undefined ? {} : { outcome }),
     ...(result === undefined ? {} : { result }),
   };

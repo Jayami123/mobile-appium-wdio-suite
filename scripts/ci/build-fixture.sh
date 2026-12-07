@@ -75,8 +75,10 @@ mkdir -p "$WORK/classes" "$WORK/dex" "$OUT"
 
 step "aapt2 compile" 60 "$BT/aapt2" compile --dir "$SRC/res" -o "$WORK/res.zip"
 
-find "$SRC/src" -name '*.java' | sort > "$WORK/sources.txt"
-[ -s "$WORK/sources.txt" ] || fail "no Java sources under $SRC/src"
+# Two source roots: src/ (the fixture activities) and parcel/ (byte-compatible stand-ins for Bitwarden's parcel classes,
+# used only by the Bitwarden lane 3 intent shapes; see the Java headers there). Both are our own source.
+find "$SRC/src" "$SRC/parcel" -name '*.java' | sort > "$WORK/sources.txt"
+[ -s "$WORK/sources.txt" ] || fail "no Java sources under $SRC/src or $SRC/parcel"
 step "javac" 120 javac --release 17 -classpath "$JAR" -d "$WORK/classes" @"$WORK/sources.txt"
 
 CLASSES=()

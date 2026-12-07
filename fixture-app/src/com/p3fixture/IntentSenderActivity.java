@@ -9,6 +9,10 @@ import android.os.Bundle;
 import android.util.Log;
 import android.widget.TextView;
 
+import com.x8bit.bitwarden.data.autofill.model.AutofillSaveItem;
+import com.x8bit.bitwarden.data.autofill.model.AutofillSelectionData;
+import com.x8bit.bitwarden.data.platform.manager.model.PasswordlessRequestData;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -22,10 +26,13 @@ import java.util.List;
 //   p3.data       optional data URI, parsed with Uri.parse
 //   p3.result     "1" to use startActivityForResult and log the result code
 //   p3.k0..p3.k7 and p3.v0..p3.v7  optional string extras, pairs by index
+//   p3.shape      optional typed shape: passwordless | save-login | selection (see addShape)
+//   p3.f0..p3.f2  the shape's string fields (empty means null)
 //
 // Log tag P3FIX. The sender logs key names and value lengths only, never a value and never the data string:
 //   sender uid=<n> component=<c> action=<a|none> data_scheme=<s|none> data_len=<n> extras=<k,...> lengths=<n,...>
-//   sender outcome=started|ActivityNotFoundException|SecurityException|bad-component|no-component
+//   sender shape=<name> lengths=<f0>,<f1>,<f2>
+//   sender outcome=started|ActivityNotFoundException|SecurityException|bad-component|no-component|bad-shape
 //   sender result code=<n> data=<true|false>
 public class IntentSenderActivity extends Activity {
     private static final String TAG = "P3FIX";
@@ -77,6 +84,10 @@ public class IntentSenderActivity extends Activity {
             keys.add(key);
             lengths.add(value.length());
         }
+        String shape = request.getStringExtra("p3.shape");
+        if (shape != null) {
+            addShape(out, shape, request);
+        }
         Uri uri = out.getData();
         Log.i(TAG, "sender uid=" + android.os.Process.myUid()
                 + " component=" + component
@@ -114,6 +125,45 @@ public class IntentSenderActivity extends Activity {
             waitingForResult = false;
             finish();
         }
+    }
+
+    // Typed shapes (round 2). The parcel classes are in fixture-app/parcel with the same fully qualified names and field
+    // order as Bitwarden's, so the app reads them with its own class. Fields come as p3.f0..p3.f2 strings. An empty field
+    // is null. An unknown enum name or an unknown shape is refused and logged as bad-shape, never sent.
+    private void addShape(Intent out, String shape, Intent request) {
+        String f0 = request.getStringExtra("p3.f0");
+        String f1 = request.getStringExtra("p3.f1");
+        String f2 = request.getStringExtra("p3.f2");
+        String f0n = nonEmpty(f0);
+        String f1n = nonEmpty(f1);
+        String f2n = nonEmpty(f2);
+        Log.i(TAG, "sender shape=" + shape + " lengths=" + lengthOf(f0) + "," + lengthOf(f1) + "," + lengthOf(f2));
+        try {
+            if ("passwordless".equals(shape)) {
+                out.putExtra("notificationData", new PasswordlessRequestData(f0n, f1n));
+            } else if ("save-login".equals(shape)) {
+                out.putExtra("autofill-save-item-data", new AutofillSaveItem.Login(f0n, f1n, f2n));
+            } else if ("selection".equals(shape)) {
+                Bundle bundle = new Bundle();
+                bundle.putParcelable("autofill-selection-data", new AutofillSelectionData(
+                        AutofillSelectionData.Framework.valueOf(f0n),
+                        AutofillSelectionData.Type.valueOf(f1n),
+                        f2n));
+                out.putExtra("autofill-bundle-key", bundle);
+            } else {
+                Log.i(TAG, "sender outcome=bad-shape");
+            }
+        } catch (IllegalArgumentException | NullPointerException e) {
+            Log.i(TAG, "sender outcome=bad-shape");
+        }
+    }
+
+    private static String nonEmpty(String value) {
+        return value == null || value.isEmpty() ? null : value;
+    }
+
+    private static int lengthOf(String value) {
+        return value == null ? 0 : value.length();
     }
 
     private static String joinInts(List<Integer> values) {
