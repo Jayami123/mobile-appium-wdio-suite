@@ -107,8 +107,12 @@ describe("DISC d4 NOTIF-001: reminders on a locked phone", () => {
         );
       }
       await openApp(browser, kit, "owner");
+      // Tasks with a due date are listed in Today (run 47754081620: they were not in the Inbox list). The Today destination is
+      // proven in lane 1 (OTX.destination). The rows are then found by title in the Today list.
+      await tapOn(browser, OTX.destination("Today"), { ...kit.common, name: "Today" });
+      await sleep(3000);
       await waitReady(browser, async () => (await browser.$(OTX.task(urgent)).isDisplayed()) || undefined, {
-        what: "sentinel rows on the phone",
+        what: "sentinel rows in the Today list",
         timeoutMs: 120_000,
       });
 
