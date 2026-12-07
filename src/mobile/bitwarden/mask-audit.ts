@@ -93,11 +93,26 @@ export interface NodeReport {
   readonly textLength: number;
   readonly maskOnly: boolean;
   readonly hits: readonly string[];
+  /**
+   * The nearest earlier visible label (a node's own non-empty text or content-desc that is neither a mask nor a secret), so a
+   * row can be tied to its control by its label and sibling order. Empty when there is none. Never a secret value.
+   */
+  readonly label: string;
+}
+
+/** The LEAK length rule, stated once: a node exposes a secret's length when its text is only mask characters and that
+ * text is exactly as long as the secret. A fixed-length mask (for example eight characters) therefore never matches a
+ * longer secret, and a masked field of the secret's own length does. */
+export function exposesLength(text: string, secretLength: number): boolean {
+  return text.length === secretLength && MASK_CHARS.test(text);
 }
 
 export function nodeReports(xml: string, secrets: Readonly<Record<string, string>>): NodeReport[] {
   const out: NodeReport[] = [];
   let index = 0;
+  let lastLabel = "";
+  const secretValues = Object.values(secrets).filter((v) => v.length > 0);
+  const isSecret = (value: string): boolean => secretValues.some((s) => value.includes(s));
   for (const match of xml.matchAll(/<([A-Za-z][\w.]*)([^>]*)>/g)) {
     const tag = match[1] ?? "";
     const attrs: Record<string, string> = {};
@@ -112,7 +127,7 @@ export function nodeReports(xml: string, secrets: Readonly<Record<string, string
       if (text.includes(secret)) hits.push(`${label}:text`);
       if ((attrs["content-desc"] ?? "").includes(secret)) hits.push(`${label}:content-desc`);
       if ((attrs["hint"] ?? "").includes(secret)) hits.push(`${label}:hint`);
-      if (text.length === secret.length && MASK_CHARS.test(text)) hits.push(`${label}:length`);
+      if (exposesLength(text, secret.length)) hits.push(`${label}:length`);
     }
     out.push({
       index,
@@ -121,7 +136,11 @@ export function nodeReports(xml: string, secrets: Readonly<Record<string, string
       textLength: text.length,
       maskOnly: text.length > 0 && MASK_CHARS.test(text),
       hits,
+      label: lastLabel,
     });
+    // This node's own visible label becomes the label of the nodes after it (never a mask and never a secret).
+    const own = text !== "" ? text : (attrs["content-desc"] ?? "");
+    if (own !== "" && !MASK_CHARS.test(own) && !isSecret(own)) lastLabel = own.slice(0, 60);
   }
   return out;
 }
