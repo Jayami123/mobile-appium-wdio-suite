@@ -120,19 +120,18 @@ export const config: WebdriverIO.Config = {
     "af-l3-pdfact": ["./tests/lane-artefact/lane3/pdfact.spec.ts"],
     "af-l3-backup": ["./tests/lane-artefact/lane3/backup.spec.ts"],
     "af-l3-leak": ["./tests/lane-artefact/lane3/leak.spec.ts"],
-    // TEMPORARY discovery, removed before the PR is marked ready (lane 4, round 1). Jobs: a (intents, copied text),
-    // b (OPML at 256 KiB to 1 MiB), d (office and zip: open and Export as PDF), c (the 8 MiB cap once, then the document
-    // JavaScript bombs last; `needs:` a and b).
-    "af-l4-disc-a": [
-      "./tests/lane-artefact/lane4/disc/d1-intent.spec.ts",
-      "./tests/lane-artefact/lane4/disc/d3-leak.spec.ts",
-    ],
-    "af-l4-disc-d": ["./tests/lane-artefact/lane4/disc/d2-office.spec.ts"],
+    // P3-AF-LEAK-002, P3-AF-INTENT-001, P3-AF-XXE-001 and P3-AF-ZIP-001, P3-AF-PDFJS-001 (lane 4). Each case has its own
+    // job; the PDFJS bombs are split (docs/plans/2026-12-07-p3-af-lane4.md).
+    "af-l4-leak002": ["./tests/lane-artefact/lane4/leak002.spec.ts"],
+    "af-l4-intent": ["./tests/lane-artefact/lane4/intent001.spec.ts"],
+    "af-l4-office": ["./tests/lane-artefact/lane4/xxe001.spec.ts", "./tests/lane-artefact/lane4/zip001.spec.ts"],
+    "af-l4-pdfjs-pre": ["./tests/lane-artefact/lane4/pdfjs-pre.spec.ts"],
+    "af-l4-pdfjs-a": ["./tests/lane-artefact/lane4/pdfjs-a.spec.ts"],
+    "af-l4-pdfjs-c": ["./tests/lane-artefact/lane4/pdfjs-c.spec.ts"],
+    // TEMPORARY discovery, removed before the PR is marked ready (lane 4, round 3). b: OPML by Open with, CPU ticks and the
+    // control. c: the 8 MiB cap, once, after b.
     "af-l4-disc-b": ["./tests/lane-artefact/lane4/disc/d4-redos.spec.ts"],
-    "af-l4-disc-c": [
-      "./tests/lane-artefact/lane4/disc/d6-redos-cap.spec.ts",
-      "./tests/lane-artefact/lane4/disc/d5-pdfjs.spec.ts",
-    ],
+    "af-l4-disc-c": ["./tests/lane-artefact/lane4/disc/d6-redos-cap.spec.ts"],
     // OpenTodo lane 1. These names are unknown to laneFromArgv, so the jobs set P3_LANE=opentodo.
     "ot-l1-core": ["./tests/lane-opentodo/lane1/core.spec.ts"],
     "ot-l1-sess": ["./tests/lane-opentodo/lane1/sess.spec.ts"],

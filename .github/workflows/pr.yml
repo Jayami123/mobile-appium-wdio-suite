@@ -2088,12 +2088,9 @@ jobs:
           retention-days: 14
         timeout-minutes: 2
 
-  # TEMPORARY: remove before the PR is marked ready
-  # Artefact lane 4 discovery, round 1, job a (intents and copied PDF text). Records only: no product assertion. Plan:
-  # docs/plans/2026-12-07-p3-af-lane4.md. The official unmodified Artefact APK; the fixture control is built from
-  # fixture-app/ by scripts/ci/build-fixture.sh.
-  p3-af-l4-disc-a:
-    name: p3-af-l4-disc-a
+  # P3-AF-LEAK-002: copied PDF text, the copy-disallowed control, and the Read Aloud namedSkip.
+  p3-af-l4-leak002:
+    name: p3-af-l4-leak002
     runs-on: ubuntu-latest
     # Step caps: 1+1+3+1+5+3+22+2+2 = 40; margin 10. Do not raise the job timeout; split the job if caps do not fit.
     timeout-minutes: 50
@@ -2128,11 +2125,11 @@ jobs:
       - name: Build the fixture control APK (our own fixture-app source, never committed)
         run: bash scripts/ci/build-fixture.sh .cache/fixture-apks com.p3probe.control
         timeout-minutes: 3
-      - name: Emulator discovery cases (Artefact lane 4, round 1, job a)
+      - name: Emulator cases (Artefact lane 4, suite af-l4-leak002)
         env:
           P3_LANE: artefact
           SCAN_PRODUCTS: none
-          ARTIFACT_NAME: p3-af-l4-disc-a-${{ github.run_id }}
+          ARTIFACT_NAME: p3-af-l4-leak002-${{ github.run_id }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
@@ -2143,7 +2140,7 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 300
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash scripts/ci/run-wdio.sh af-l4-disc-a artefact
+          script: bash scripts/ci/run-wdio.sh af-l4-leak002 artefact
         timeout-minutes: 22
       - name: Redact token shapes and scan artifacts (fail closed, before upload)
         id: scan
@@ -2158,16 +2155,383 @@ jobs:
         if: always() && steps.scan.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: p3-af-l4-disc-a-${{ github.run_id }}
+          name: p3-af-l4-leak002-${{ github.run_id }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+        timeout-minutes: 2
+
+  # P3-AF-INTENT-001: caller-chosen paths and names on the preview activity (shell sends as uid 2000).
+  p3-af-l4-intent:
+    name: p3-af-l4-intent
+    runs-on: ubuntu-latest
+    # Step caps: 1+1+3+1+5+3+22+2+2 = 40; margin 10. Do not raise the job timeout; split the job if caps do not fit.
+    timeout-minutes: 50
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+        timeout-minutes: 1
+      - name: Setup Node 22.23.5
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.23.5"
+        timeout-minutes: 1
+      - name: Install dependencies (scripts enabled for the harness prepare step)
+        run: |
+          npm ci --ignore-scripts=false
+          bash scripts/ci/ensure-harness-dist.sh
+        timeout-minutes: 3
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+        timeout-minutes: 1
+      - name: Build and fetch the pinned Artefact APK (size and SHA-256 checked)
+        env:
+          APKS_ONLY: artefact
+        run: npm run build && npm run apks:fetch
+        timeout-minutes: 5
+      - name: Build the fixture control APK (our own fixture-app source, never committed)
+        run: bash scripts/ci/build-fixture.sh .cache/fixture-apks com.p3probe.control
+        timeout-minutes: 3
+      - name: Emulator cases (Artefact lane 4, suite af-l4-intent)
+        env:
+          P3_LANE: artefact
+          SCAN_PRODUCTS: none
+          ARTIFACT_NAME: p3-af-l4-intent-${{ github.run_id }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          ram-size: 4096M
+          cores: 2
+          disable-animations: true
+          emulator-boot-timeout: 300
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash scripts/ci/run-wdio.sh af-l4-intent artefact
+        timeout-minutes: 22
+      - name: Redact token shapes and scan artifacts (fail closed, before upload)
+        id: scan
+        if: always()
+        env:
+          SCAN_PRODUCTS: none
+        run: |
+          node dist/scripts/redact-artifacts.js artifacts
+          npm run scan:artifacts -- artifacts
+        timeout-minutes: 2
+      - name: Upload artifacts (always, after a passed scan)
+        if: always() && steps.scan.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: p3-af-l4-intent-${{ github.run_id }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+        timeout-minutes: 2
+
+  # P3-AF-XXE-001 and P3-AF-ZIP-001: hostile Office and zip files, open and export, with the control.
+  p3-af-l4-office:
+    name: p3-af-l4-office
+    runs-on: ubuntu-latest
+    # Step caps: 1+1+3+1+5+3+22+2+2 = 40; margin 10. Do not raise the job timeout; split the job if caps do not fit.
+    timeout-minutes: 50
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+        timeout-minutes: 1
+      - name: Setup Node 22.23.5
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.23.5"
+        timeout-minutes: 1
+      - name: Install dependencies (scripts enabled for the harness prepare step)
+        run: |
+          npm ci --ignore-scripts=false
+          bash scripts/ci/ensure-harness-dist.sh
+        timeout-minutes: 3
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+        timeout-minutes: 1
+      - name: Build and fetch the pinned Artefact APK (size and SHA-256 checked)
+        env:
+          APKS_ONLY: artefact
+        run: npm run build && npm run apks:fetch
+        timeout-minutes: 5
+      - name: Build the fixture control APK (our own fixture-app source, never committed)
+        run: bash scripts/ci/build-fixture.sh .cache/fixture-apks com.p3probe.control
+        timeout-minutes: 3
+      - name: Emulator cases (Artefact lane 4, suite af-l4-office)
+        env:
+          P3_LANE: artefact
+          SCAN_PRODUCTS: none
+          ARTIFACT_NAME: p3-af-l4-office-${{ github.run_id }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          ram-size: 4096M
+          cores: 2
+          disable-animations: true
+          emulator-boot-timeout: 300
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash scripts/ci/run-wdio.sh af-l4-office artefact
+        timeout-minutes: 22
+      - name: Redact token shapes and scan artifacts (fail closed, before upload)
+        id: scan
+        if: always()
+        env:
+          SCAN_PRODUCTS: none
+        run: |
+          node dist/scripts/redact-artifacts.js artifacts
+          npm run scan:artifacts -- artifacts
+        timeout-minutes: 2
+      - name: Upload artifacts (always, after a passed scan)
+        if: always() && steps.scan.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: p3-af-l4-office-${{ github.run_id }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+        timeout-minutes: 2
+
+  # P3-AF-PDFJS-001, first: the positive control, (e), (d) and (b). Runs before the bombs that can kill the emulator.
+  p3-af-l4-pdfjs-pre:
+    name: p3-af-l4-pdfjs-pre
+    runs-on: ubuntu-latest
+    # Step caps: 1+1+3+1+5+3+22+2+2 = 40; margin 10. Do not raise the job timeout; split the job if caps do not fit.
+    timeout-minutes: 50
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+        timeout-minutes: 1
+      - name: Setup Node 22.23.5
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.23.5"
+        timeout-minutes: 1
+      - name: Install dependencies (scripts enabled for the harness prepare step)
+        run: |
+          npm ci --ignore-scripts=false
+          bash scripts/ci/ensure-harness-dist.sh
+        timeout-minutes: 3
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+        timeout-minutes: 1
+      - name: Build and fetch the pinned Artefact APK (size and SHA-256 checked)
+        env:
+          APKS_ONLY: artefact
+        run: npm run build && npm run apks:fetch
+        timeout-minutes: 5
+      - name: Build the fixture control APK (our own fixture-app source, never committed)
+        run: bash scripts/ci/build-fixture.sh .cache/fixture-apks com.p3probe.control
+        timeout-minutes: 3
+      - name: Emulator cases (Artefact lane 4, suite af-l4-pdfjs-pre)
+        env:
+          P3_LANE: artefact
+          SCAN_PRODUCTS: none
+          ARTIFACT_NAME: p3-af-l4-pdfjs-pre-${{ github.run_id }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          ram-size: 4096M
+          cores: 2
+          disable-animations: true
+          emulator-boot-timeout: 300
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash scripts/ci/run-wdio.sh af-l4-pdfjs-pre artefact
+        timeout-minutes: 22
+      - name: Redact token shapes and scan artifacts (fail closed, before upload)
+        id: scan
+        if: always()
+        env:
+          SCAN_PRODUCTS: none
+        run: |
+          node dist/scripts/redact-artifacts.js artifacts
+          npm run scan:artifacts -- artifacts
+        timeout-minutes: 2
+      - name: Upload artifacts (always, after a passed scan)
+        if: always() && steps.scan.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: p3-af-l4-pdfjs-pre-${{ github.run_id }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+        timeout-minutes: 2
+
+  # P3-AF-PDFJS-001 (a) string doubling, its own job. Runs after pdfjs-pre, whatever pdfjs-pre showed.
+  p3-af-l4-pdfjs-a:
+    name: p3-af-l4-pdfjs-a
+    runs-on: ubuntu-latest
+    needs: [p3-af-l4-pdfjs-pre]
+    if: always()
+    # Step caps: 1+1+3+1+5+3+22+2+2 = 40; margin 10. Do not raise the job timeout; split the job if caps do not fit.
+    timeout-minutes: 50
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+        timeout-minutes: 1
+      - name: Setup Node 22.23.5
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.23.5"
+        timeout-minutes: 1
+      - name: Install dependencies (scripts enabled for the harness prepare step)
+        run: |
+          npm ci --ignore-scripts=false
+          bash scripts/ci/ensure-harness-dist.sh
+        timeout-minutes: 3
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+        timeout-minutes: 1
+      - name: Build and fetch the pinned Artefact APK (size and SHA-256 checked)
+        env:
+          APKS_ONLY: artefact
+        run: npm run build && npm run apks:fetch
+        timeout-minutes: 5
+      - name: Build the fixture control APK (our own fixture-app source, never committed)
+        run: bash scripts/ci/build-fixture.sh .cache/fixture-apks com.p3probe.control
+        timeout-minutes: 3
+      - name: Emulator cases (Artefact lane 4, suite af-l4-pdfjs-a)
+        env:
+          P3_LANE: artefact
+          SCAN_PRODUCTS: none
+          ARTIFACT_NAME: p3-af-l4-pdfjs-a-${{ github.run_id }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          ram-size: 4096M
+          cores: 2
+          disable-animations: true
+          emulator-boot-timeout: 300
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash scripts/ci/run-wdio.sh af-l4-pdfjs-a artefact
+        timeout-minutes: 22
+      - name: Redact token shapes and scan artifacts (fail closed, before upload)
+        id: scan
+        if: always()
+        env:
+          SCAN_PRODUCTS: none
+        run: |
+          node dist/scripts/redact-artifacts.js artifacts
+          npm run scan:artifacts -- artifacts
+        timeout-minutes: 2
+      - name: Upload artifacts (always, after a passed scan)
+        if: always() && steps.scan.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: p3-af-l4-pdfjs-a-${{ github.run_id }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+        timeout-minutes: 2
+
+  # P3-AF-PDFJS-001 (c) catastrophic regex, its own job. Runs after pdfjs-pre, whatever pdfjs-pre showed.
+  p3-af-l4-pdfjs-c:
+    name: p3-af-l4-pdfjs-c
+    runs-on: ubuntu-latest
+    needs: [p3-af-l4-pdfjs-pre]
+    if: always()
+    # Step caps: 1+1+3+1+5+3+22+2+2 = 40; margin 10. Do not raise the job timeout; split the job if caps do not fit.
+    timeout-minutes: 50
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+        timeout-minutes: 1
+      - name: Setup Node 22.23.5
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.23.5"
+        timeout-minutes: 1
+      - name: Install dependencies (scripts enabled for the harness prepare step)
+        run: |
+          npm ci --ignore-scripts=false
+          bash scripts/ci/ensure-harness-dist.sh
+        timeout-minutes: 3
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+        timeout-minutes: 1
+      - name: Build and fetch the pinned Artefact APK (size and SHA-256 checked)
+        env:
+          APKS_ONLY: artefact
+        run: npm run build && npm run apks:fetch
+        timeout-minutes: 5
+      - name: Build the fixture control APK (our own fixture-app source, never committed)
+        run: bash scripts/ci/build-fixture.sh .cache/fixture-apks com.p3probe.control
+        timeout-minutes: 3
+      - name: Emulator cases (Artefact lane 4, suite af-l4-pdfjs-c)
+        env:
+          P3_LANE: artefact
+          SCAN_PRODUCTS: none
+          ARTIFACT_NAME: p3-af-l4-pdfjs-c-${{ github.run_id }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          ram-size: 4096M
+          cores: 2
+          disable-animations: true
+          emulator-boot-timeout: 300
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash scripts/ci/run-wdio.sh af-l4-pdfjs-c artefact
+        timeout-minutes: 22
+      - name: Redact token shapes and scan artifacts (fail closed, before upload)
+        id: scan
+        if: always()
+        env:
+          SCAN_PRODUCTS: none
+        run: |
+          node dist/scripts/redact-artifacts.js artifacts
+          npm run scan:artifacts -- artifacts
+        timeout-minutes: 2
+      - name: Upload artifacts (always, after a passed scan)
+        if: always() && steps.scan.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: p3-af-l4-pdfjs-c-${{ github.run_id }}
           path: artifacts/
           if-no-files-found: warn
           retention-days: 14
         timeout-minutes: 2
 
   # TEMPORARY: remove before the PR is marked ready
-  # Artefact lane 4 discovery, round 1, job b (OPML tokenizer at 256 KiB, 512 KiB and 1 MiB). Records only: no product assertion. Plan:
-  # docs/plans/2026-12-07-p3-af-lane4.md. The official unmodified Artefact APK; the fixture control is built from
-  # fixture-app/ by scripts/ci/build-fixture.sh.
+  # Artefact lane 4 discovery, round 3, job b (OPML by Open with, CPU ticks, the well-formed control).
   p3-af-l4-disc-b:
     name: p3-af-l4-disc-b
     runs-on: ubuntu-latest
@@ -2204,7 +2568,7 @@ jobs:
       - name: Build the fixture control APK (our own fixture-app source, never committed)
         run: bash scripts/ci/build-fixture.sh .cache/fixture-apks com.p3probe.control
         timeout-minutes: 3
-      - name: Emulator discovery cases (Artefact lane 4, round 1, job b)
+      - name: Emulator cases (Artefact lane 4, suite af-l4-disc-b)
         env:
           P3_LANE: artefact
           SCAN_PRODUCTS: none
@@ -2241,14 +2605,11 @@ jobs:
         timeout-minutes: 2
 
   # TEMPORARY: remove before the PR is marked ready
-  # Artefact lane 4 discovery, round 1, job c (the 8 MiB OPML cap once, then the document JavaScript bombs in risk order). Records only: no product assertion. Plan:
-  # docs/plans/2026-12-07-p3-af-lane4.md. The official unmodified Artefact APK; the fixture control is built from
-  # fixture-app/ by scripts/ci/build-fixture.sh.
+  # Artefact lane 4 discovery, round 3, job c (the 8 MiB cap, once). Runs after job b.
   p3-af-l4-disc-c:
     name: p3-af-l4-disc-c
     runs-on: ubuntu-latest
-    # Runs after jobs a and b, so the 8 MiB cap and the JavaScript bombs are the last device work of this round.
-    needs: [p3-af-l4-disc-a, p3-af-l4-disc-b]
+    needs: [p3-af-l4-disc-b]
     if: always()
     # Step caps: 1+1+3+1+5+3+22+2+2 = 40; margin 10. Do not raise the job timeout; split the job if caps do not fit.
     timeout-minutes: 50
@@ -2283,7 +2644,7 @@ jobs:
       - name: Build the fixture control APK (our own fixture-app source, never committed)
         run: bash scripts/ci/build-fixture.sh .cache/fixture-apks com.p3probe.control
         timeout-minutes: 3
-      - name: Emulator discovery cases (Artefact lane 4, round 1, job c)
+      - name: Emulator cases (Artefact lane 4, suite af-l4-disc-c)
         env:
           P3_LANE: artefact
           SCAN_PRODUCTS: none
@@ -2314,82 +2675,6 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: p3-af-l4-disc-c-${{ github.run_id }}
-          path: artifacts/
-          if-no-files-found: warn
-          retention-days: 14
-        timeout-minutes: 2
-
-  # TEMPORARY: remove before the PR is marked ready
-  # Artefact lane 4 discovery, round 1, job d (office and zip containers: open, then Export as PDF). Records only: no product assertion. Plan:
-  # docs/plans/2026-12-07-p3-af-lane4.md. The official unmodified Artefact APK; the fixture control is built from
-  # fixture-app/ by scripts/ci/build-fixture.sh.
-  p3-af-l4-disc-d:
-    name: p3-af-l4-disc-d
-    runs-on: ubuntu-latest
-    # Step caps: 1+1+3+1+5+3+22+2+2 = 40; margin 10. Do not raise the job timeout; split the job if caps do not fit.
-    timeout-minutes: 50
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-        timeout-minutes: 1
-      - name: Setup Node 22.23.5
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "22.23.5"
-        timeout-minutes: 1
-      - name: Install dependencies (scripts enabled for the harness prepare step)
-        run: |
-          npm ci --ignore-scripts=false
-          bash scripts/ci/ensure-harness-dist.sh
-        timeout-minutes: 3
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          ls -l /dev/kvm
-        timeout-minutes: 1
-      - name: Build and fetch the pinned Artefact APK (size and SHA-256 checked)
-        env:
-          APKS_ONLY: artefact
-        run: npm run build && npm run apks:fetch
-        timeout-minutes: 5
-      - name: Build the fixture control APK (our own fixture-app source, never committed)
-        run: bash scripts/ci/build-fixture.sh .cache/fixture-apks com.p3probe.control
-        timeout-minutes: 3
-      - name: Emulator discovery cases (Artefact lane 4, round 1, job d)
-        env:
-          P3_LANE: artefact
-          SCAN_PRODUCTS: none
-          ARTIFACT_NAME: p3-af-l4-disc-d-${{ github.run_id }}
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: 34
-          arch: x86_64
-          target: default
-          ram-size: 4096M
-          cores: 2
-          disable-animations: true
-          emulator-boot-timeout: 300
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash scripts/ci/run-wdio.sh af-l4-disc-d artefact
-        timeout-minutes: 22
-      - name: Redact token shapes and scan artifacts (fail closed, before upload)
-        id: scan
-        if: always()
-        env:
-          SCAN_PRODUCTS: none
-        run: |
-          node dist/scripts/redact-artifacts.js artifacts
-          npm run scan:artifacts -- artifacts
-        timeout-minutes: 2
-      - name: Upload artifacts (always, after a passed scan)
-        if: always() && steps.scan.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: p3-af-l4-disc-d-${{ github.run_id }}
           path: artifacts/
           if-no-files-found: warn
           retention-days: 14
