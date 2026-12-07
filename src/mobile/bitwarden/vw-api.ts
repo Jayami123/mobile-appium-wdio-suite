@@ -178,14 +178,25 @@ export class VwClient {
   }
 
   /** Creates a login cipher with the given plain name, encrypted with the user key. Returns the id. */
-  async createLogin(session: VwSession, name: string, username: string, password: string): Promise<string> {
+  /**
+   * Creates a login. `uri`, when given, is stored as the item's one encrypted URI (lane 3 autofill matching). The uri field
+   * shape follows the same EncString pattern as the other fields; the server's answer is the check (discovery records it).
+   */
+  async createLogin(
+    session: VwSession,
+    name: string,
+    username: string,
+    password: string,
+    uri?: string,
+  ): Promise<string> {
     const crypto = await loadHarnessCrypto(this.repoRoot);
     const enc = (text: string): string => crypto.encryptEncString(Buffer.from(text, "utf8"), session.userKey);
+    const uris = uri === undefined ? [] : [{ uri: enc(uri) }];
     const res = await this.call("POST", "/api/ciphers", session.accessToken, {
       type: 1,
       name: enc(name),
       encryptedFor: session.userId,
-      login: { username: enc(username), password: enc(password), uris: [] },
+      login: { username: enc(username), password: enc(password), uris },
     });
     if (res.status !== 200) throw new Error(`vaultwarden create cipher: status ${String(res.status)}`);
     return str(record(res.text, "vaultwarden cipher"), "id", "vaultwarden cipher");
@@ -218,6 +229,18 @@ export class VwClient {
     json?: unknown,
   ): Promise<HttpResult> {
     return this.call(method, `/api/ciphers/${encodeURIComponent(id)}`, session.accessToken, json);
+  }
+
+  /**
+   * A raw POST to an account route, for the discovery probes that record the server's answer to a body shape (lane 3
+   * SYNC). The caller decides what to do with the status and the text; nothing here interprets them.
+   */
+  async rawAccountPost(
+    session: VwSession | { accessToken: string },
+    path: string,
+    json?: unknown,
+  ): Promise<HttpResult> {
+    return this.call("POST", path, session.accessToken, json);
   }
 
   async deleteCipher(session: VwSession, id: string): Promise<void> {
