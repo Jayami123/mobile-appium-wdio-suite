@@ -99,6 +99,15 @@ export const config: WebdriverIO.Config = {
     "bw-l2-masvs": ["./tests/lane-bitwarden/bitwarden.masvs.spec.ts"],
     "bw-l2-screen": ["./tests/lane-bitwarden/bitwarden.screen.spec.ts"],
     "bw-l2-net": ["./tests/lane-bitwarden/bitwarden.net.spec.ts"],
+    // TEMPORARY discovery for Bitwarden lane 3 (record only). Remove with the disc jobs before the PR is marked ready.
+    "bw-l3-disc-a": [
+      "./tests/lane-bitwarden/lane3/disc/d1-callback.spec.ts",
+      "./tests/lane-bitwarden/lane3/disc/d2-mask.spec.ts",
+    ],
+    "bw-l3-disc-b": ["./tests/lane-bitwarden/lane3/disc/d3-autofill.spec.ts"],
+    "bw-l3-disc-c": ["./tests/lane-bitwarden/lane3/disc/d4-sync.spec.ts"],
+    "bw-l3-disc-d": ["./tests/lane-bitwarden/lane3/disc/d5-intent-clip.spec.ts"],
+    "bw-l3-disc-e": ["./tests/lane-bitwarden/lane3/disc/d6-backup.spec.ts"],
     af: ["./tests/lane-artefact/artefact.smoke.spec.ts"],
     "af-l1-file-pdf": ["./tests/lane-artefact/lane1/file-picker.pdf.spec.ts"],
     "af-l1-file-docx": ["./tests/lane-artefact/lane1/file-picker.docx.spec.ts"],
