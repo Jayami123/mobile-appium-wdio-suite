@@ -66,12 +66,13 @@ done < <(ls -1 "$SDK/build-tools" 2>/dev/null | sort -V -r)
 echo "build-fixture: build tools $BT"
 echo "build-fixture: platform $JAR"
 
-for tool in javac keytool zip openssl sha256sum stat; do
+for tool in javac keytool zip unzip openssl sha256sum stat; do
   command -v "$tool" >/dev/null 2>&1 || fail "required tool not found: $tool"
 done
 
 rm -rf "$WORK"
 mkdir -p "$WORK/classes" "$WORK/dex" "$OUT"
+rm -f "$OUT/dex-check.txt"
 
 step "aapt2 compile" 60 "$BT/aapt2" compile --dir "$SRC/res" -o "$WORK/res.zip"
 
@@ -114,6 +115,24 @@ for pkg in "${PACKAGES[@]}"; do
   step "apksigner sign ($pkg)" 120 "$BT/apksigner" sign --ks "$WORK/fixture.jks" --ks-key-alias p3fixture \
     --ks-pass env:P3_KS_PASS --key-pass env:P3_KS_PASS --out "$apk" "$aligned"
   step "apksigner verify ($pkg)" 60 "$BT/apksigner" verify "$apk"
+
+  # Proof that every compiled class is in this APK's classes.dex. A class missing from the dex is START_CLASS_NOT_FOUND
+  # (-92) on the device, so the build fails here instead. The probes copy this file into the artifacts (dex-check.txt).
+  unzip -p "$apk" classes.dex > "$WORK/$pkg.dex" || fail "cannot read classes.dex of $pkg"
+  {
+    printf 'apk %s size %s\n' "$pkg" "$(stat -c %s "$apk")"
+    unzip -l "$apk" | grep -a 'classes.dex' || true
+  } >> "$OUT/dex-check.txt"
+  while IFS= read -r cls; do
+    rel="${cls#"$WORK/classes/"}"
+    rel="${rel%.class}"
+    if grep -a -F -q "L${rel};" "$WORK/$pkg.dex"; then
+      printf '  ok %s\n' "L${rel};" >> "$OUT/dex-check.txt"
+    else
+      printf '  MISSING %s\n' "L${rel};" >> "$OUT/dex-check.txt"
+      fail "class L${rel}; is missing from classes.dex of $pkg"
+    fi
+  done < <(find "$WORK/classes" -name '*.class' | sort)
 
   size="$(stat -c %s "$apk")" || fail "stat failed for $apk"
   sha="$(sha256sum "$apk" | cut -d' ' -f1)"
