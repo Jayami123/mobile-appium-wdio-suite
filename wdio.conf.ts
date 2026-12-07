@@ -102,12 +102,14 @@ export const config: WebdriverIO.Config = {
     // TEMPORARY discovery for Bitwarden lane 3 (record only). Remove with the disc jobs before the PR is marked ready.
     "bw-l3-disc-a": [
       "./tests/lane-bitwarden/lane3/disc/d1-callback.spec.ts",
-      "./tests/lane-bitwarden/lane3/disc/d2-mask.spec.ts",
+      "./tests/lane-bitwarden/lane3/disc/d2-leak-001.spec.ts",
     ],
     "bw-l3-disc-b": ["./tests/lane-bitwarden/lane3/disc/d3-autofill.spec.ts"],
-    "bw-l3-disc-c": ["./tests/lane-bitwarden/lane3/disc/d4-sync.spec.ts"],
-    "bw-l3-disc-d": ["./tests/lane-bitwarden/lane3/disc/d5-intent-clip.spec.ts"],
+    "bw-l3-disc-c": ["./tests/lane-bitwarden/lane3/disc/d4-sync-001.spec.ts"],
+    "bw-l3-disc-d": ["./tests/lane-bitwarden/lane3/disc/d5-intent-002.spec.ts"],
     "bw-l3-disc-e": ["./tests/lane-bitwarden/lane3/disc/d6-backup.spec.ts"],
+    "bw-l3-disc-f": ["./tests/lane-bitwarden/lane3/disc/d7-sync-002.spec.ts"],
+    "bw-l3-disc-g": ["./tests/lane-bitwarden/lane3/disc/d8-leak-002.spec.ts"],
     af: ["./tests/lane-artefact/artefact.smoke.spec.ts"],
     "af-l1-file-pdf": ["./tests/lane-artefact/lane1/file-picker.pdf.spec.ts"],
     "af-l1-file-docx": ["./tests/lane-artefact/lane1/file-picker.docx.spec.ts"],
