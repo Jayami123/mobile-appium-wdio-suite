@@ -85,18 +85,28 @@ export async function runEncVariant(kit: Kit, v: Variant): Promise<boolean> {
   }
   await first.click();
   await typeSecret(pass);
+  // With the keyboard up the web view shrinks to its top part, so the second field and Next are hidden (d8 dump, run 47750564095).
+  // Close the keyboard once (BACK, only while the IME reports itself shown), then scroll the WEB content, dumping after each swipe.
+  if (await imeShown()) {
+    await shell("input keyevent 4");
+    await sleep(1000);
+    discLine(`enc ${v.name} keyboard`, `closed with BACK; IME shown now ${String(await imeShown())}`, log);
+  }
   let fields = await passwordFields();
-  for (let i = 0; i < 4 && fields.length < 2; i += 1) {
-    await shell("input swipe 160 320 160 170 300");
+  for (let i = 0; i < 6 && fields.length < 2; i += 1) {
+    await shell("input swipe 160 400 160 200 300");
     await sleep(1200);
+    await recordScreen(`${v.name}-scroll-${String(i + 1)}`, secrets, log);
     fields = await passwordFields();
   }
   if (fields.length < 2) {
-    discStop(kit, `enc ${v.name} second password field`, "only one password field after 4 bounded swipes");
+    discStop(kit, `enc ${v.name} second password field`, "only one password field after 6 bounded web scrolls");
     return false;
   }
   await fields[1]?.click();
   await typeSecret(pass);
+  if (await imeShown()) await shell("input keyevent 4");
+  await sleep(800);
   discLine(`enc ${v.name} fields after typing`, await fieldState(), log);
   await recordScreen(`${v.name}-03-form-filled`, secrets, log);
 
@@ -105,6 +115,11 @@ export async function runEncVariant(kit: Kit, v: Variant): Promise<boolean> {
     discLine(`enc ${v.name} IME after hide`, String(await imeShown()), log);
   }
   discLine(`enc ${v.name} before Next`, await nextState(), log);
+  for (let i = 0; i < 4 && !(await browser.$(OTX.textContains("Next")).isDisplayed()); i += 1) {
+    await shell("input swipe 160 400 160 200 300");
+    await sleep(1000);
+  }
+  discLine(`enc ${v.name} Next displayed`, String(await browser.$(OTX.textContains("Next")).isDisplayed()), log);
   await browser.$(OTX.textContains("Next")).click();
   await sleep(3000);
   discLine(`enc ${v.name} after the Next tap`, await nextState(), log);

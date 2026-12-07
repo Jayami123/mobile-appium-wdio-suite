@@ -64,6 +64,9 @@ describe("DISC d5 LEAK-002: Recents thumbnail", () => {
       discNote(kit, "d5 recents baseline (app stopped), sha256", sha(baseline));
       try {
         discNote(kit, "d5 fraction of pixels that differ from the baseline", String(diffFraction(withTask, baseline)));
+        // Run 47750564095: 38.8% differ. A pixel fraction cannot say that the task TEXT is in the thumbnail (no OCR on this
+        // image, and the baseline has other content). The LEAK-002 verdict is therefore PARTIAL until a text check exists.
+        discNote(kit, "d5 verdict basis", "pixel fraction only: PARTIAL, the sentinel text is not isolated");
       } catch (error) {
         discNote(
           kit,

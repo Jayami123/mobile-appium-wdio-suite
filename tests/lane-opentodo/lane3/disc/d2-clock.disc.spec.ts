@@ -53,13 +53,14 @@ async function waitRowShown(title: string): Promise<void> {
 for (const [label, minutes] of [
   ["+10 min", 10],
   ["-10 min", -10],
+  ["control, correct clock", 0],
 ] as const) {
   describe(`DISC d2 SYNC-002 phone clock ${label}`, () => {
     it("records the app's op stamp and the runner's final value", async () => {
       await withCase(kit, "P3-OT-SYNC-002", async (c) => {
         autoTimeBefore = (await shell("settings get global auto_time; true")).trim() || "1";
         discNote(kit, `d2 ${label} auto_time before`, autoTimeBefore);
-        const title = sentinel(c.prefix, minutes > 0 ? "plus" : "minus");
+        const title = sentinel(c.prefix, minutes > 0 ? "plus" : minutes < 0 ? "minus" : "control");
         const appEdit = `${title}-app`;
         const owner = await login(kit, "owner");
         c.cleanup.add("restore the clock and auto time", async () => {
@@ -84,7 +85,11 @@ for (const [label, minutes] of [
           discStop(kit, `d2 ${label}`, "no task id from the REST create");
           return;
         }
-        const device = runnerDeviceId(kit.runId, `b-${minutes > 0 ? "p" : "m"}`, randomBytes(3).toString("hex"));
+        const device = runnerDeviceId(
+          kit.runId,
+          `b-${minutes > 0 ? "p" : minutes < 0 ? "m" : "c"}`,
+          randomBytes(3).toString("hex"),
+        );
         await openApp(browser, kit, "owner");
         await waitRowShown(title);
         await discDump(browser, `d2-${label}-seeded`);

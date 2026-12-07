@@ -1,24 +1,31 @@
-import { randomInt } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { browser } from "@wdio/globals";
-import { shell, screenshot } from "../../../../src/oracles/adb.js";
+import { screenshot, shell } from "../../../../src/oracles/adb.js";
 import { closeKit, login, openApp, openKit, sleep, withCase, type Kit } from "../../../../src/mobile/opentodo/kit.js";
 import { OTX } from "../../../../src/mobile/opentodo/lane1-screens.js";
 import { removeTasksTitled, sentinel } from "../../../../src/mobile/opentodo/sentinel.js";
+import {
+  exitStatusOnly,
+  generatePin,
+  leaks,
+  maskCommand,
+  scrubSource,
+} from "../../../../src/mobile/opentodo/secret-scrub.js";
 import { waitReady } from "../../../../src/mobile/ready.js";
+import { tapOn } from "../../../../src/mobile/typing.js";
 import { PKG } from "../../lane2/helpers.js";
-import { DISC_DIR, discNote, discStop } from "./support.js";
+import { DISC_DIR, discLine, discStop } from "./support.js";
 
 /**
  * TEMPORARY discovery (remove before the PR is marked ready). OpenTodo lane 3, job p3-ot-l3-disc-b, probe d4 (NOTIF-001).
- * Root (ot-root.sh). A device PIN is set with `locksettings set-pin` (generated per run, masked before its first use, never
- * printed; cleared in the case cleanup and again in the suite's after hook). The plain account's sentinel task is seeded
- * through REST. The reminder itself has NO proven selector in lane code (no reminder screen or menu was dumped), so the probe
- * STOPS at the reminder with a labelled note, after recording what the notification shelf holds with the phone locked.
- * The encrypted account is STOPPED: its setup is PARTIAL (lane 2 enc.spec.ts), so no encrypted lock screen exists to read.
- * The lock-screen screenshot is taken only when the PIN screen is not a password field (it is a keyguard with no text input
- * typed into it; no PIN is ever entered by the probe).
+ * Root (ot-root.sh). PIN: generated per run, masked before its first use, set and cleared with every command's output
+ * discarded; success is the exit status only. The PIN is cleared in an after hook whatever happened.
+ * Reminder route (same-step dumps; labels from web/src/app/RemindersField.tsx): the plain account's task (sentinel title, due
+ * in about 3 minutes, UTC) is opened through its proven row; "Add reminder" opens the menu; the first preset with the exact label
+ * "Before the due time" is taken from the dump; then the reminder's menu holds "Urgent" (checked toggle). Two tasks: one
+ * normal, one urgent. The phone is locked; the probe waits (bounded, no taps) for both to fire, then reads the notification
+ * shelf for the package (sentinel titles only) and the lock state. The encrypted account is STOPPED (lane 2 setup is PARTIAL).
  */
 let kit: Kit;
 let pin: string | undefined;
@@ -34,83 +41,137 @@ after(async () => {
 
 async function clearPin(): Promise<void> {
   if (pin === undefined) return;
-  // `locksettings clear --old <pin>` removes the PIN. Its output (never the PIN) goes to the notes.
-  const out = await shell(`locksettings clear --old ${pin} 2>&1; true`);
-  discNote(kit, "d4 PIN cleared", out.trim().split(/\r?\n/)[0] ?? "no output");
+  const status = (await shell(exitStatusOnly(`locksettings clear --old ${pin}`))).trim();
+  discLine("d4 PIN cleared, exit status", status, kit.run.log);
   pin = undefined;
   await shell("input keyevent 224; true");
 }
 
-function maskAndSetPin(): string {
-  const generated = String(1000 + randomInt(8999));
-  process.stdout.write(`::add-mask::${generated}\n`);
-  return generated;
+/** Returns the page source with the PIN scrubbed (the PIN is not on screen, but scrubbing is the rule). */
+async function dumpScrubbed(name: string): Promise<string> {
+  mkdirSync(DISC_DIR, { recursive: true });
+  const source = scrubSource(await browser.getPageSource(), pin === undefined ? [] : [pin]);
+  writeFileSync(join(DISC_DIR, `${name}.xml`), source, "utf8");
+  return source;
+}
+
+function dueNowPlus(minutes: number): { date: string; time: string } {
+  const at = new Date(Date.now() + minutes * 60_000);
+  const iso = at.toISOString();
+  return { date: iso.slice(0, 10), time: iso.slice(11, 16) };
+}
+
+async function openTaskAndReminderMenu(title: string, label: string): Promise<boolean> {
+  await tapOn(browser, OTX.task(title), { ...kit.common, name: `open ${label} task` });
+  await sleep(1500);
+  await dumpScrubbed(`d4-${label}-task-open`);
+  if (!(await browser.$(OTX.textContains("Add reminder")).isExisting())) {
+    discStop(kit, `d4 ${label} Add reminder`, "no Add reminder control in the task view dump");
+    return false;
+  }
+  await browser.$(OTX.textContains("Add reminder")).click();
+  await sleep(1500);
+  const menu = await dumpScrubbed(`d4-${label}-add-reminder-menu`);
+  const preset = menu.includes("Before the due time");
+  discLine(`d4 ${label} preset 'Before the due time' in the menu dump`, String(preset), kit.run.log);
+  if (!preset) {
+    discStop(
+      kit,
+      `d4 ${label} preset`,
+      "no 'Before the due time' item in the menu dump (the task may have no due date)",
+    );
+    return false;
+  }
+  await browser.$(OTX.textContains("Before the due time")).click();
+  await sleep(2000);
+  return true;
 }
 
 describe("DISC d4 NOTIF-001: reminders on a locked phone", () => {
-  it("plain account: PIN, sentinel task, lock, notification shelf", async () => {
+  it("plain account: a normal and an urgent reminder, lock, wait, notification shelf", async () => {
     await withCase(kit, "P3-OT-NOTIF-001", async (c) => {
-      const title = sentinel(c.prefix, "plain");
+      const normal = sentinel(c.prefix, "normal");
+      const urgent = sentinel(c.prefix, "urgent");
       const owner = await login(kit, "owner");
-      c.cleanup.add("remove the sentinel row", async () => {
-        await removeTasksTitled(owner, title);
+      c.cleanup.add("remove the sentinel rows", async () => {
+        await removeTasksTitled(owner, normal);
+        await removeTasksTitled(owner, urgent);
       });
-      await owner.createTask({ title });
+      const due = dueNowPlus(3);
+      for (const title of [normal, urgent]) {
+        const r = await owner.createTask({ title, due: { date: due.date, time: due.time, tz: "UTC" } });
+        discLine(
+          `d4 create ${title.endsWith("urgent") ? "urgent" : "normal"} task status`,
+          String(r.status),
+          kit.run.log,
+        );
+      }
       await openApp(browser, kit, "owner");
-      await waitReady(browser, async () => (await browser.$(OTX.task(title)).isDisplayed()) || undefined, {
-        what: "sentinel row on the phone",
+      await waitReady(browser, async () => (await browser.$(OTX.task(urgent)).isDisplayed()) || undefined, {
+        what: "sentinel rows on the phone",
         timeoutMs: 120_000,
       });
 
-      pin = maskAndSetPin();
-      const set = await shell(`locksettings set-pin ${pin} 2>&1; true`);
-      discNote(kit, "d4 set-pin output (first line)", set.trim().split(/\r?\n/)[0] ?? "no output");
-      discNote(
-        kit,
-        "d4 PIN set (value not recorded)",
-        String(set.toLowerCase().includes("success") || set.trim() === ""),
-      );
+      const ok = await openTaskAndReminderMenu(normal, "normal");
+      if (ok) {
+        discLine("d4 normal reminder added", "preset tapped (dump recorded)", kit.run.log);
+      }
+      const urgentReady = await openTaskAndReminderMenu(urgent, "urgent");
+      if (urgentReady) {
+        // The chip's menu trigger is labelled "Actions for reminder <name>" (RemindersField.tsx, the time chip menu).
+        const chip = browser.$(OTX.textContains("Actions for reminder"));
+        if (!(await chip.isExisting())) {
+          discStop(kit, "d4 urgent chip", "no 'Actions for reminder' trigger in the task view");
+        } else {
+          await chip.click();
+          await sleep(1500);
+          await dumpScrubbed("d4-urgent-chip-menu");
+          if (await browser.$(OTX.textContains("Urgent")).isExisting()) {
+            await browser.$(OTX.textContains("Urgent")).click();
+            await sleep(1500);
+            discLine("d4 urgent toggled", "tapped the Urgent item of the chip menu", kit.run.log);
+          } else {
+            discStop(kit, "d4 urgent item", "no Urgent item in the chip menu dump");
+          }
+        }
+      }
 
-      discStop(
-        kit,
-        "d4 plain reminder (normal and urgent)",
-        "no reminder screen or menu is dumped in lane code; the UI path to a reminder is not proven",
-      );
+      // PIN: generated, masked before first use, set with the output discarded.
+      const generated = generatePin();
+      process.stdout.write(maskCommand(generated));
+      pin = generated;
+      const setStatus = (await shell(exitStatusOnly(`locksettings set-pin ${generated}`))).trim();
+      discLine("d4 PIN set, exit status", setStatus, kit.run.log);
 
       await shell("input keyevent 26; true");
-      await sleep(3000);
+      await sleep(2000);
       await shell("input keyevent 26; true");
-      await sleep(3000);
-      const window = await shell(
-        "dumpsys window | grep -E 'isKeyguardShowing|mDreamingLockscreen|mKeyguardShowing' | head -5; true",
-      );
-      discNote(kit, "d4 keyguard state (window dump, first lines)", window.trim().replace(/\s+/g, " ").slice(0, 300));
-      const shelf = await shell(`dumpsys notification --noredact 2>&1 | grep -n "${PKG}" | head -20; true`);
-      discNote(
-        kit,
-        `d4 notification shelf lines for the package (no secret: sentinel only)`,
-        String(
-          shelf
-            .trim()
-            .split(/\r?\n/)
-            .filter((l) => l.length > 0).length,
-        ),
-      );
+      const window = await shell("dumpsys window | grep -E 'isKeyguardShowing|mDreamingLockscreen' | head -2; true");
+      discLine("d4 keyguard state", window.trim().replace(/\s+/g, " ").slice(0, 200), kit.run.log);
+
+      // Bounded wait for both to fire (no taps): the notification shelf is read every 60 s, up to 6 min.
+      const deadline = Date.now() + 360_000;
+      let shelf = "";
+      while (Date.now() < deadline) {
+        await sleep(60_000);
+        shelf = await shell(`dumpsys notification --noredact 2>&1 | grep -A3 "${PKG}" | head -120; true`);
+        if (shelf.includes(normal) && shelf.includes(urgent)) break;
+      }
+      const scrubbedShelf = scrubSource(shelf, [generated]);
       mkdirSync(DISC_DIR, { recursive: true });
-      writeFileSync(join(DISC_DIR, "d4-notification-shelf.txt"), shelf, "utf8");
+      writeFileSync(join(DISC_DIR, "d4-notification-shelf.txt"), scrubbedShelf, "utf8");
+      discLine("d4 shelf shows normal title", String(shelf.includes(normal)), kit.run.log);
+      discLine("d4 shelf shows urgent title", String(shelf.includes(urgent)), kit.run.log);
+      discLine("d4 shelf leaks the PIN", String(leaks(shelf, [generated])), kit.run.log);
       try {
         writeFileSync(join(DISC_DIR, "d4-lock-screen.png"), await screenshot());
       } catch {
-        discNote(kit, "d4 lock-screen screenshot", "unavailable");
+        discLine("d4 lock-screen screenshot", "unavailable", kit.run.log);
       }
     });
   });
 
-  it("encrypted account: stopped (lane 2 enc setup is PARTIAL, no encrypted lock screen exists to read)", () => {
-    discStop(
-      kit,
-      "d4 encrypted account",
-      "lane 2 P3-OT-MASVS-002 setup is PARTIAL (tests/lane-opentodo/lane2/partial/enc.spec.ts)",
-    );
+  it("encrypted account: stopped (lane 2 setup is PARTIAL, see d8)", () => {
+    discStop(kit, "d4 encrypted account", "lane 2 P3-OT-MASVS-002 setup is PARTIAL; d8 investigates it");
   });
 });

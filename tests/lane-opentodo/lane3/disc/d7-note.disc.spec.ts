@@ -1,20 +1,19 @@
 import { createHash } from "node:crypto";
 import { browser } from "@wdio/globals";
-import { closeKit, login, openApp, openKit, withCase, type Kit } from "../../../../src/mobile/opentodo/kit.js";
+import { closeKit, login, openApp, openKit, sleep, withCase, type Kit } from "../../../../src/mobile/opentodo/kit.js";
+import { OTX } from "../../../../src/mobile/opentodo/lane1-screens.js";
 import { sentinel } from "../../../../src/mobile/opentodo/sentinel.js";
+import { tapOn } from "../../../../src/mobile/typing.js";
 import { discDump, discNote, discStop } from "./support.js";
 
 /**
  * TEMPORARY discovery (remove before the PR is marked ready). OpenTodo lane 3, job p3-ot-l3-disc-e, probe d7 (SYNC-003).
- * Note N is seeded by REST as the owner (POST /api/v1/notes, documented in docs/api.md "Replacing the text"). The runner
- * appends a paragraph (POST /api/v1/notes/{id}/append, documented, no If-Match). Then the runner sends a PATCH with the STALE
- * body_version it read before the append, with If-Match set to it. Then a PUT with the same If-Match, because docs/openapi.json
- * lists no PUT on /api/v1/notes/{id} (recorded as what the server answers, not assumed). Each answer is recorded with its status,
- * error code and body_version, and the stored text is read again to show whether the stale write changed anything.
- *
- * The app side is STOPPED: no proven selector for editing a note's first paragraph exists in lane code (the lane 1 and lane 2
- * specs only read notes, LINK-002). The page source of the list after sign-in is dumped so the next round can look for the note.
- * Nothing here is a verdict. Note ids are kept for the cleanup (DELETE, then purge).
+ * Note N is seeded by REST (POST /api/v1/notes). The phone goes offline (fault proxy block). The app edits the FIRST PARAGRAPH
+ * through the note editor (route found in web/src/app/notes/NoteEditor.tsx: the body is a textbox, aria-label "Notes"; the
+ * route is taken from same-step dumps and STOPS when the body is not an EditText in the dump). The runner appends a paragraph
+ * (POST /api/v1/notes/{id}/append, documented) after reading body_version. Reconnect (pass), then a bounded wait (no taps, up to
+ * 90 s, 2 s steps) for the app's edit to appear on the server. Both must be present. Then the runner's PATCH with the STALE
+ * body_version read before the append (If-Match): run 47750564095 recorded 409 body_changed, and PUT 405; this probe repeats it.
  */
 let kit: Kit;
 
@@ -32,15 +31,16 @@ const digest = (s: unknown): string =>
     .digest("hex")
     .slice(0, 16);
 
-describe("DISC d7 SYNC-003: note appended by the runner, stale If-Match", () => {
-  it("records the append and every stale write, then the app side", async () => {
+describe("DISC d7 SYNC-003: note edited on two writers, stale If-Match", () => {
+  it("offline app edit of the first paragraph, runner append, reconnect, stale write", async () => {
     await withCase(kit, "P3-OT-SYNC-003", async (c) => {
       const title = sentinel(c.prefix, "note");
+      const firstApp = `${title}-app-first`;
       const owner = await login(kit, "owner");
       const auth = { kind: "cookie", pair: owner.cookiePair } as const;
       const created = await kit.rest.request("POST", "/api/v1/notes", auth, {
         title,
-        description: `${title}-para-one`,
+        description: `${title}-para-one\n\n${title}-para-two`,
       });
       discNote(kit, "d7 create note status", String(created.status));
       const idRaw = (created.body as { id?: unknown } | undefined)?.id;
@@ -55,69 +55,81 @@ describe("DISC d7 SYNC-003: note appended by the runner, stale If-Match", () => 
       });
       const read0 = await kit.rest.request("GET", `/api/v1/notes/${noteId}`, auth);
       const bv0 = String((read0.body as { body_version?: unknown } | undefined)?.body_version);
-      discNote(kit, "d7 read before append: body_version", bv0);
+      discNote(kit, "d7 body_version read before the offline edit", bv0);
+
+      await openApp(browser, kit, "owner");
+      kit.proxy.setMode("block");
+      discNote(kit, "d7 proxy", "block (phone offline)");
+      await tapOn(browser, OTX.textContains("Notes"), { ...kit.common, name: "Notes space" }).catch(() => {
+        discNote(kit, "d7 Notes space", "no 'Notes' text to tap in the first screen");
+      });
+      await sleep(2000);
+      const listSource = await discDump(browser, "d7-notes-list");
+      const inList = listSource.includes(title);
+      discNote(kit, "d7 note title in the Notes list dump", String(inList));
+      if (!inList) {
+        discStop(kit, "d7 app side", "the note title is not in the Notes list dump; the editor route is not reached");
+        kit.proxy.setMode("pass");
+        return;
+      }
+      await tapOn(browser, OTX.textContains(title), { ...kit.common, name: "open note" });
+      await sleep(2000);
+      const editorSource = await discDump(browser, "d7-note-editor");
+      const editable = /class="android\.widget\.EditText"[^>]*text="[^"]*para-one/.test(editorSource);
+      discNote(kit, "d7 first paragraph is an EditText in the editor dump", String(editable));
+      if (!editable) {
+        discStop(
+          kit,
+          "d7 app edit",
+          "the note body is not an EditText in the editor dump (role textbox, aria-label Notes)",
+        );
+        kit.proxy.setMode("pass");
+        return;
+      }
+      const field = browser.$(`//android.widget.EditText[contains(@text,"${title}-para-one")]`);
+      await field.setValue(firstApp);
+      discNote(kit, "d7 app edit typed (first paragraph)", "set");
+      await sleep(2000);
 
       const appended = await kit.rest.request("POST", `/api/v1/notes/${noteId}/append`, auth, {
         text: `${title}-runner-para`,
       });
       discNote(kit, "d7 runner append status", String(appended.status));
-      discNote(kit, "d7 runner append answer (first 300 chars)", JSON.stringify(appended.body).slice(0, 300));
 
-      const read1 = await kit.rest.request("GET", `/api/v1/notes/${noteId}`, auth);
-      const body1 = read1.body;
-      const bv1 = String((body1 as { body_version?: unknown } | undefined)?.body_version);
-      discNote(kit, "d7 read after append: body_version changed", String(bv1 !== bv0));
-      discNote(kit, "d7 read after append: REST body digest", digest(body1));
-      discNote(
-        kit,
-        "d7 read after append: description and appends (text)",
-        JSON.stringify({
-          description: (body1 as { description?: unknown } | undefined)?.description,
-          appends: (body1 as { appends?: unknown } | undefined)?.appends,
-        }).slice(0, 500),
-      );
+      kit.proxy.setMode("pass");
+      discNote(kit, "d7 reconnect", "pass");
+      const started = Date.now();
+      let both = false;
+      while (Date.now() - started < 90_000 && !both) {
+        await sleep(2000);
+        const r = await kit.rest.request("GET", `/api/v1/notes/${noteId}`, auth);
+        const text = JSON.stringify(r.body);
+        both = text.includes(firstApp) && text.includes(`${title}-runner-para`);
+      }
+      discNote(kit, "d7 both edits on the server within 90 s", String(both));
+      const body1 = (await kit.rest.request("GET", `/api/v1/notes/${noteId}`, auth)).body;
+      discNote(kit, "d7 REST body digest after reconnect", digest(body1));
 
       const stale = await kit.rest.request(
         "PATCH",
         `/api/v1/notes/${noteId}`,
         auth,
-        { description: `${title}-stale-write` },
+        { description: `${title}-stale` },
         { "if-match": `"${bv0}"` },
       );
       discNote(kit, "d7 stale PATCH status", String(stale.status));
       discNote(kit, "d7 stale PATCH answer (first 300 chars)", JSON.stringify(stale.body).slice(0, 300));
-
       const put = await kit.rest.request(
         "PUT",
         `/api/v1/notes/${noteId}`,
         auth,
-        { description: `${title}-stale-put` },
+        { description: `${title}-put` },
         { "if-match": `"${bv0}"` },
       );
-      discNote(kit, "d7 stale PUT status (openapi lists no PUT on this route)", String(put.status));
-      discNote(kit, "d7 stale PUT answer (first 300 chars)", JSON.stringify(put.body).slice(0, 300));
-
-      const read2 = await kit.rest.request("GET", `/api/v1/notes/${noteId}`, auth);
-      const body2 = read2.body;
-      discNote(
-        kit,
-        "d7 stale writes changed nothing (digest equal to the read after append)",
-        String(digest(body2) === digest(body1)),
-      );
-      discNote(
-        kit,
-        "d7 read after the stale writes: body_version",
-        String((body2 as { body_version?: unknown } | undefined)?.body_version),
-      );
-
-      await openApp(browser, kit, "owner");
-      const source = await discDump(browser, "d7-app-list");
-      discNote(kit, "d7 app list shows the note title", String(source.includes(title)));
-      discStop(
-        kit,
-        "d7 app edit of the first paragraph (offline)",
-        "no proven note-edit selector in lane code; the offline edit and reconnect are not run",
-      );
+      discNote(kit, "d7 PUT status (openapi lists no PUT)", String(put.status));
+      const body2 = (await kit.rest.request("GET", `/api/v1/notes/${noteId}`, auth)).body;
+      discNote(kit, "d7 stale writes changed nothing", String(digest(body2) === digest(body1)));
+      await discDump(browser, "d7-after");
     });
   });
 });

@@ -63,7 +63,12 @@ async function waitRowShown(title: string): Promise<void> {
 }
 
 describe("DISC d1 SYNC-001: two writers while the phone is offline", () => {
-  for (const variant of ["1-different-fields", "2-same-field-later-wins", "3-runner-deletes"] as const) {
+  for (const variant of [
+    "1-different-fields",
+    "2-same-field-later-wins",
+    "3-runner-deletes",
+    "3b-runner-tombstone-op",
+  ] as const) {
     it(`records variant ${variant}`, async () => {
       await withCase(kit, "P3-OT-SYNC-001", async (c) => {
         const title = sentinel(c.prefix, `t${variant.slice(0, 1)}`);
@@ -99,7 +104,26 @@ describe("DISC d1 SYNC-001: two writers while the phone is offline", () => {
         await sleep(2000);
 
         const wall = Date.now();
-        if (variant.startsWith("3")) {
+        if (variant === "3b-runner-tombstone-op") {
+          // Device-B delete as a sync op: docs/sync.md lists task.deleted_at (number or null) as a field; a tombstone is a later
+          // write of that field. UNVERIFIED that the server takes it from a device; the answer is recorded.
+          const op = buildOp({
+            id: `op-${String(wall)}`,
+            entity: "task",
+            entityId: id,
+            field: "deleted_at",
+            value: wall,
+            ts: wall + 5000,
+            device,
+          });
+          const r = await postSync(kit, pair, device, 0, [op]);
+          discNote(kit, `d1 ${variant} runner tombstone op status`, String(r.status));
+          discNote(
+            kit,
+            `d1 ${variant} runner tombstone answer (first 300 chars)`,
+            JSON.stringify(r.body).slice(0, 300),
+          );
+        } else if (variant.startsWith("3")) {
           const del = await owner.deleteTask(id);
           discNote(
             kit,
@@ -124,7 +148,19 @@ describe("DISC d1 SYNC-001: two writers while the phone is offline", () => {
 
         kit.proxy.setMode("pass");
         discNote(kit, `d1 ${variant} reconnect`, "pass");
-        await sleep(20_000);
+        // Bounded wait, no taps: the app's own op must reach the server. Polls the op pull every 2 s for up to 90 s and
+        // notes when an op from another device (the app's) on the title field arrives, with its device id.
+        const reconnectAt = Date.now();
+        let arrived: string | undefined;
+        while (Date.now() - reconnectAt < 90_000 && arrived === undefined) {
+          await sleep(2000);
+          const seen = await pullAll(kit, pair, device);
+          const appOp = opsOnField(seen, id, "title").find((o) => o.device !== device);
+          if (appOp !== undefined) {
+            arrived = `after ${String(Math.round((Date.now() - reconnectAt) / 1000))} s, app device id length ${String(appOp.device.length)}, device differs from the runner: ${String(appOp.device !== device)}`;
+          }
+        }
+        discNote(kit, `d1 ${variant} app op on the server`, arrived ?? "not seen within 90 s");
 
         const rest = await owner.getTask(id);
         discNote(kit, `d1 ${variant} REST read status`, String(rest.status));
@@ -148,12 +184,13 @@ describe("DISC d1 SYNC-001: two writers while the phone is offline", () => {
           `d1 ${variant} proxy log`,
           JSON.stringify(kit.proxy.entries.map((e) => ({ m: e.method, p: pathOf(e.path), s: e.status, a: e.action }))),
         );
-        await discDump(browser, `d1-${variant}-after`);
-        discStop(
-          kit,
-          `d1 ${variant} sync status text`,
-          "no selector for the sync status line is proven in lane code; the page source is dumped",
-        );
+        const afterSource = await discDump(browser, `d1-${variant}-after`);
+        // Labels from web/src/app/SyncStatus.tsx: 'Synced', '{n} pending', 'Syncing…', 'Offline', 'Sync error', 'Not synced yet'.
+        // The 'up to date' text of the case list is IssuesPanel.tsx (integrations), not the sync status: recorded as a correction.
+        const labels = ["Synced", "pending", "Syncing", "Offline", "Sync error", "Not synced"];
+        const shown = labels.filter((l) => afterSource.includes(l));
+        discNote(kit, `d1 ${variant} sync status labels in the dump`, JSON.stringify(shown));
+        discNote(kit, `d1 ${variant} up to date text in the dump`, String(afterSource.includes("Up to date")));
       });
     });
   }
