@@ -98,7 +98,19 @@ async function probeIntents(): Promise<void> {
   mkdirSync(EVIDENCE, { recursive: true });
   discLine("d6 shell id", (await shell("id; true")).trim());
   discLine("d6 packages", (await shell(`pm list packages | grep -E "p3probe|opentodo"; true`)).trim());
-  const dumped = await shell(`pm dump ${CONTROL} | grep -i IntentSender; true`);
+  discLine(
+    "d6 resolve-activity (sender)",
+    (await shell(`cmd package resolve-activity --brief -n ${SENDER} 2>&1; true`)).trim().slice(0, 300),
+  );
+  const controlApk = join(FIXTURE_DIR, `${CONTROL}.apk`);
+  const controlTree = aapt2(["dump", "xmltree", "--file", "AndroidManifest.xml", controlApk]);
+  writeFileSync(join(EVIDENCE, "control-manifest-xmltree.txt"), controlTree, "utf8");
+  discLine("d6 control manifest declares IntentSenderActivity", String(controlTree.includes("IntentSenderActivity")));
+  discLine(
+    "d6 control manifest sender exported",
+    String(/IntentSenderActivity[\s\S]{0,400}exported\([^)]*\)=true/.test(controlTree)),
+  );
+  const dumped = await shell(`pm dump ${CONTROL} | grep -i -A4 IntentSender; true`);
   discLine(
     "d6 control package dump, IntentSender lines",
     String(
@@ -133,6 +145,12 @@ async function probeIntents(): Promise<void> {
       .split(/\r?\n/)
       .filter((l) => l.includes(CONTROL) && /ActivityTaskManager|ActivityManager/.test(l));
     discLine(`d6 ${t.label} START lines for the sender`, String(senderStart.length));
+    // START result codes of the sender ('result code=N' in ActivityTaskManager). Any code other than 0 is a harness error.
+    const startCodes = senderStart
+      .map((l) => /result code=(-?\d+)/.exec(l)?.[1])
+      .filter((c): c is string => c !== undefined);
+    discLine(`d6 ${t.label} START result codes for the sender`, JSON.stringify(startCodes));
+    const harnessError = startCodes.some((c) => c !== "0");
     const targetLines = dispatchLines(rawText, t.cls.split(".").pop() ?? t.cls);
     discLine(`d6 ${t.label} dispatch lines for the target`, JSON.stringify(targetLines.slice(0, 5)).slice(0, 400));
     const denied = denialLines(rawText, t.cls.split(".").pop() ?? t.cls);
@@ -151,7 +169,14 @@ async function probeIntents(): Promise<void> {
     const crash = await crashCount();
     discLine(`d6 ${t.label} effects delta`, JSON.stringify(delta));
     discLine(`d6 ${t.label} OpenTodo crashes in the window`, JSON.stringify(crash));
-    discLine(`d6 ${t.label} verdict`, refusalVerdict(outcome, effectSeen, denied.length > 0));
+    if (harnessError) {
+      discLine(
+        `d6 ${t.label} verdict`,
+        "HARNESS ERROR: the sender did not start (START result code not 0); not graded",
+      );
+    } else {
+      discLine(`d6 ${t.label} verdict`, refusalVerdict(outcome, effectSeen, denied.length > 0));
+    }
   }
 }
 
