@@ -120,6 +120,19 @@ export const config: WebdriverIO.Config = {
     "af-l3-pdfact": ["./tests/lane-artefact/lane3/pdfact.spec.ts"],
     "af-l3-backup": ["./tests/lane-artefact/lane3/backup.spec.ts"],
     "af-l3-leak": ["./tests/lane-artefact/lane3/leak.spec.ts"],
+    // TEMPORARY discovery, removed before the PR is marked ready (lane 4, round 1). Three jobs, run in this order by
+    // `needs:` in the workflow: a (intents, office and zip containers, copy baseline), b (OPML at 256 KiB to 1 MiB),
+    // c (the 8 MiB cap once, then the document JavaScript bombs last).
+    "af-l4-disc-a": [
+      "./tests/lane-artefact/lane4/disc/d1-intent.spec.ts",
+      "./tests/lane-artefact/lane4/disc/d2-office.spec.ts",
+      "./tests/lane-artefact/lane4/disc/d3-leak.spec.ts",
+    ],
+    "af-l4-disc-b": ["./tests/lane-artefact/lane4/disc/d4-redos.spec.ts"],
+    "af-l4-disc-c": [
+      "./tests/lane-artefact/lane4/disc/d6-redos-cap.spec.ts",
+      "./tests/lane-artefact/lane4/disc/d5-pdfjs.spec.ts",
+    ],
     // OpenTodo lane 1. These names are unknown to laneFromArgv, so the jobs set P3_LANE=opentodo.
     "ot-l1-core": ["./tests/lane-opentodo/lane1/core.spec.ts"],
     "ot-l1-sess": ["./tests/lane-opentodo/lane1/sess.spec.ts"],
