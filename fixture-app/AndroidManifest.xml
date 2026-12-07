@@ -25,5 +25,9 @@
         <activity
             android:name="com.p3fixture.DomainClaimActivity"
             android:exported="true" />
+        <!-- Caller for the hostile-intent cases: sends a configured intent from this app's own uid. -->
+        <activity
+            android:name="com.p3fixture.IntentSenderActivity"
+            android:exported="true" />
     </application>
 </manifest>

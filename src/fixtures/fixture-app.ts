@@ -13,6 +13,8 @@ export const FIXTURE_PACKAGES = {
   other: "org.other.phish",
   /** Backup positive control: allowBackup=true, writes files/sentinel.txt. */
   control: "com.p3probe.control",
+  /** Unprivileged caller: IntentSenderActivity sends intents from its own uid; ClipReaderActivity reads the clipboard. */
+  sender: "com.p3probe.sender",
 } as const;
 
 export const FIXTURE_ALL_PACKAGES: readonly string[] = Object.values(FIXTURE_PACKAGES);
