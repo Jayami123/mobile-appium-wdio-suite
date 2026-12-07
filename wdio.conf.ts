@@ -120,14 +120,14 @@ export const config: WebdriverIO.Config = {
     "af-l3-pdfact": ["./tests/lane-artefact/lane3/pdfact.spec.ts"],
     "af-l3-backup": ["./tests/lane-artefact/lane3/backup.spec.ts"],
     "af-l3-leak": ["./tests/lane-artefact/lane3/leak.spec.ts"],
-    // TEMPORARY discovery, removed before the PR is marked ready (lane 4, round 1). Three jobs, run in this order by
-    // `needs:` in the workflow: a (intents, office and zip containers, copy baseline), b (OPML at 256 KiB to 1 MiB),
-    // c (the 8 MiB cap once, then the document JavaScript bombs last).
+    // TEMPORARY discovery, removed before the PR is marked ready (lane 4, round 1). Jobs: a (intents, copied text),
+    // b (OPML at 256 KiB to 1 MiB), d (office and zip: open and Export as PDF), c (the 8 MiB cap once, then the document
+    // JavaScript bombs last; `needs:` a and b).
     "af-l4-disc-a": [
       "./tests/lane-artefact/lane4/disc/d1-intent.spec.ts",
-      "./tests/lane-artefact/lane4/disc/d2-office.spec.ts",
       "./tests/lane-artefact/lane4/disc/d3-leak.spec.ts",
     ],
+    "af-l4-disc-d": ["./tests/lane-artefact/lane4/disc/d2-office.spec.ts"],
     "af-l4-disc-b": ["./tests/lane-artefact/lane4/disc/d4-redos.spec.ts"],
     "af-l4-disc-c": [
       "./tests/lane-artefact/lane4/disc/d6-redos-cap.spec.ts",
