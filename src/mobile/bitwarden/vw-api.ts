@@ -123,10 +123,12 @@ export class VwClient {
     email: string,
     password: string,
     extra: Record<string, string> = {},
+    iterations?: number,
   ): Promise<{ status: number; session?: VwSession; text: string }> {
     const crypto = await loadHarnessCrypto(this.repoRoot);
     const requests = await loadHarnessRequests(this.repoRoot);
-    const masterKey = crypto.deriveMasterKey(password, email);
+    // The KDF iteration count is the account's own: after a KDF change the runner must pass the new count (lane 3 SYNC-001).
+    const masterKey = crypto.deriveMasterKey(password, email, iterations);
     const authHash = crypto.masterPasswordAuthenticationHash(masterKey, password);
     const req = requests.loginRequest(email, authHash, randomUUID());
     const form = new URLSearchParams(req.body ?? "");
@@ -146,8 +148,8 @@ export class VwClient {
     };
   }
 
-  async login(email: string, password: string): Promise<VwSession> {
-    const result = await this.tryLogin(email, password);
+  async login(email: string, password: string, iterations?: number): Promise<VwSession> {
+    const result = await this.tryLogin(email, password, {}, iterations);
     if (result.session === undefined) throw new Error(`vaultwarden login: status ${String(result.status)}`);
     return result.session;
   }
@@ -277,8 +279,8 @@ export class VwClient {
   }
 
   /** The master-password hash for an email and password, as the login and the account routes need it. */
-  async masterHash(email: string, password: string): Promise<string> {
-    return this.hash(email, password);
+  async masterHash(email: string, password: string, iterations?: number): Promise<string> {
+    return this.hash(email, password, iterations);
   }
 
   async deleteCipher(session: VwSession, id: string): Promise<void> {
@@ -294,16 +296,16 @@ export class VwClient {
     ).status;
   }
 
-  async deleteAccount(session: VwSession, password: string): Promise<void> {
+  async deleteAccount(session: VwSession, password: string, iterations?: number): Promise<void> {
     const res = await this.call("POST", "/api/accounts/delete", session.accessToken, {
-      masterPasswordHash: await this.hash(session.email, password),
+      masterPasswordHash: await this.hash(session.email, password, iterations),
     });
     if (res.status !== 200) throw new Error(`CLEANUP FAILED: delete account, status ${String(res.status)}`);
   }
 
-  private async hash(email: string, password: string): Promise<string> {
+  private async hash(email: string, password: string, iterations?: number): Promise<string> {
     const crypto = await loadHarnessCrypto(this.repoRoot);
-    return crypto.masterPasswordAuthenticationHash(crypto.deriveMasterKey(password, email), password);
+    return crypto.masterPasswordAuthenticationHash(crypto.deriveMasterKey(password, email, iterations), password);
   }
 
   /** Runtime user (D6): send-verification-email, then register/finish. The verification token stays in memory. */
