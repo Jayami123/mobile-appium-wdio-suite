@@ -25,5 +25,8 @@
         <activity
             android:name="com.p3fixture.DomainClaimActivity"
             android:exported="true" />
+        <activity
+            android:name="com.p3fixture.IntentSenderActivity"
+            android:exported="true" />
     </application>
 </manifest>
