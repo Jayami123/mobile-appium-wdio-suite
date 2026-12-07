@@ -19,12 +19,11 @@ after(async () => {
 });
 
 describe("DISC d8 encrypted account, owner", () => {
-  it("V3: a 20-character passphrase, keyboard shown before Next", async () => {
+  it("V3: a 20-character passphrase, TAB and ENTER", async () => {
     const ok = await runEncVariant(kit, {
-      name: "d8-v3-len20",
+      name: "d8-v3-len20-tab-enter",
       role: "owner",
       length: 20,
-      keyboardHidden: false,
     });
     discNote(kit, "d8 V3 acknowledgement reached", String(ok));
     if (ok) {
@@ -35,7 +34,6 @@ describe("DISC d8 encrypted account, owner", () => {
       name: "d8-v4-len32",
       role: "owner",
       length: 32,
-      keyboardHidden: false,
     });
     discNote(kit, "d8 V4 acknowledgement reached", String(ok4));
   });

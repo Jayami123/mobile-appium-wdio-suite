@@ -25,18 +25,16 @@ describe("DISC d8 encrypted account, memberA", () => {
       name: "d8-v0-len11",
       role: "memberA",
       length: 11,
-      keyboardHidden: false,
       observeMs: 20_000,
     });
     discNote(kit, "d8 V0 acknowledgement reached", String(ok));
   });
 
-  it("V1: a 23-character passphrase, keyboard shown before Next", async () => {
+  it("V1: a 23-character passphrase, TAB and ENTER", async () => {
     const ok = await runEncVariant(kit, {
-      name: "d8-v1-len23-kbd-shown",
+      name: "d8-v1-len23-tab-enter",
       role: "memberA",
       length: 23,
-      keyboardHidden: false,
     });
     discNote(kit, "d8 V1 acknowledgement reached", String(ok));
   });

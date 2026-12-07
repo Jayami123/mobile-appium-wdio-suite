@@ -18,12 +18,11 @@ after(async () => {
 });
 
 describe("DISC d8 encrypted account, memberB", () => {
-  it("V2: a 23-character passphrase, keyboard hidden before Next", async () => {
+  it("V2: a 23-character passphrase, TAB and ENTER, no BACK", async () => {
     const ok = await runEncVariant(kit, {
-      name: "d8-v2-len23-kbd-hidden",
+      name: "d8-v2-len23-tab-enter",
       role: "memberB",
       length: 23,
-      keyboardHidden: true,
     });
     discNote(kit, "d8 V2 acknowledgement reached", String(ok));
   });
