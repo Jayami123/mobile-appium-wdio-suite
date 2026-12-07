@@ -8,12 +8,16 @@ import { writeZip } from "./artefact-zip.js";
  * variants. All bytes are made at run time. Nothing here is a product file: each docx is a zip of our own XML.
  */
 
-export type OfficeHostileKind = "external-entity" | "billion-laughs" | "depth-300" | "part-49-mib";
+export type OfficeHostileKind =
+  "external-entity" | "billion-laughs" | "depth-300" | "part-49-mib" | "part-49-mib-styles" | "part-49-mib-numbering";
+/** The first four are the case list's variants (word/document.xml is the oversized part for part-49-mib). */
 export const OFFICE_HOSTILE_KINDS: readonly OfficeHostileKind[] = [
   "external-entity",
   "billion-laughs",
   "depth-300",
   "part-49-mib",
+  "part-49-mib-styles",
+  "part-49-mib-numbering",
 ];
 
 export const MIB = 1024 * 1024;
@@ -90,9 +94,9 @@ export function deepXml(depth: number): string {
  * A document part of `bytes` bytes: valid XML whose body is padding. It is larger than the parser's 48 MiB cap, so the
  * parser refuses it by size. The zip deflates it, so the file itself is small.
  */
-export function bigPartXml(bytes: number): string {
-  const head = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="${WORD_NS}"><w:body><w:p><w:r><w:t>BIG</w:t></w:r></w:p>`;
-  const tail = "</w:body></w:document>";
+export function bigPartXml(bytes: number, root = "w:document"): string {
+  const head = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><${root} xmlns:w="${WORD_NS}"><w:body><w:p><w:r><w:t>BIG</w:t></w:r></w:p>`;
+  const tail = `</w:body></${root}>`;
   const pad = bytes - head.length - tail.length;
   if (pad < 0) throw new Error("bigPartXml: too short");
   return `${head}${" ".repeat(pad)}${tail}`;
@@ -109,7 +113,35 @@ export function officeHostileDocx(kind: OfficeHostileKind, sentinelPath = ""): B
       return docxWithDocument(deepXml(DEPTH));
     case "part-49-mib":
       return docxWithDocument(bigPartXml(PART_BYTES));
+    case "part-49-mib-styles":
+      return docxWithParts([
+        { name: "word/document.xml", xml: docxDocumentXmlOf(["ARTEFACT STYLES PART"]) },
+        { name: "word/styles.xml", xml: bigPartXml(PART_BYTES, "w:styles") },
+      ]);
+    case "part-49-mib-numbering":
+      return docxWithParts([
+        { name: "word/document.xml", xml: docxDocumentXmlOf(["ARTEFACT NUMBERING PART"]) },
+        { name: "word/numbering.xml", xml: bigPartXml(PART_BYTES, "w:numbering") },
+      ]);
   }
+}
+
+/**
+ * A docx with the given parts (each a name and its XML), and the content types and root relationship of a Word document.
+ * Used for the parts the converter may parse besides word/document.xml. Each part is deflated by writeZip.
+ */
+export function docxWithParts(parts: readonly { readonly name: string; readonly xml: string }[]): Buffer {
+  return writeZip([
+    { name: "[Content_Types].xml", data: Buffer.from(CONTENT_TYPES, "utf8") },
+    { name: "_rels/.rels", data: Buffer.from(RELS, "utf8") },
+    ...parts.map((p) => ({ name: p.name, data: Buffer.from(p.xml, "utf8") })),
+  ]);
+}
+
+/** A small, valid word/document.xml with the given paragraphs (text is plain ASCII). */
+export function docxDocumentXmlOf(paragraphs: readonly string[]): string {
+  const body = paragraphs.map((p) => `<w:p><w:r><w:t>${p}</w:t></w:r></w:p>`).join("");
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="${WORD_NS}"><w:body>${body}</w:body></w:document>`;
 }
 
 /** The control: a plain docx of the same family, which must convert. */

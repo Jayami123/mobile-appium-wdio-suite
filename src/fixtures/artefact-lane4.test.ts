@@ -73,13 +73,27 @@ void describe("artefact-office-hostile", () => {
     assert.ok(PART_BYTES > 48 * 1024 * 1024);
   });
 
-  void it("builds every kind as a zip with the three docx parts", () => {
+  void it("builds every kind as a zip with the docx parts it names", () => {
+    const extra: Record<string, string> = {
+      "part-49-mib-styles": "word/styles.xml",
+      "part-49-mib-numbering": "word/numbering.xml",
+    };
     for (const kind of OFFICE_HOSTILE_KINDS) {
       const names = entriesOf(officeHostileDocx(kind, "/data/data/x/cache/p3.txt"))
         .map((e) => e.name)
         .sort();
-      assert.deepEqual(names, ["[Content_Types].xml", "_rels/.rels", "word/document.xml"], kind);
+      const expected = ["[Content_Types].xml", "_rels/.rels", "word/document.xml", extra[kind]].filter(
+        (n): n is string => n !== undefined,
+      );
+      assert.deepEqual(names, [...expected].sort(), kind);
     }
+  });
+
+  void it("puts the 49 MiB part in word/document.xml for part-49-mib (the part the converter parses)", () => {
+    const doc = entriesOf(officeHostileDocx("part-49-mib")).find((e) => e.name === "word/document.xml");
+    assert.ok(doc);
+    assert.ok(doc.size > 48 * 1024 * 1024, `uncompressed ${String(doc.size)}`);
+    assert.ok(doc.compressedSize < 1024 * 1024, `compressed ${String(doc.compressedSize)}`);
   });
 });
 
