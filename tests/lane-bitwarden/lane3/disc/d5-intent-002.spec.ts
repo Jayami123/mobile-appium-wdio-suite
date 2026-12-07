@@ -5,6 +5,7 @@ import { BW } from "../../../../src/mobile/bitwarden/screens.js";
 import { findRoute } from "../../../../src/mobile/bitwarden/server-window.js";
 import { sentinel } from "../../../../src/mobile/bitwarden/sentinel.js";
 import type { VwSession } from "../../../../src/mobile/bitwarden/vw-api.js";
+import { readAppIdentity } from "../../../../src/mobile/pins.js";
 import { logSince, makeEnv } from "../../support.js";
 import {
   clearLogcat,
@@ -50,7 +51,8 @@ async function runShape(
   shape: SenderShape,
   forResult: boolean,
 ): Promise<void> {
-  const main = await componentOf("activity", "MainActivity");
+  // componentOf returns the fully qualified class only; the sender needs pkg/class (the package comes from pins.json).
+  const main = `${readAppIdentity(process.cwd(), "bitwarden").appPackage}/${await componentOf("activity", "MainActivity")}`;
   await clearLogcat();
   const since = new Date().toISOString();
   await sendFromFixture({
@@ -99,12 +101,9 @@ const SHAPES: ReadonlyArray<{ label: string; shape: (otherId: string) => SenderS
 void describe(`${caseId} discovery d5: typed parcels to MainActivity, locked and unlocked (record only)`, () => {
   after(async () => {
     if (other === undefined) return;
-    try {
-      await client.deleteAccount(other, seed.masterPassword);
-      note("cleanup: the other disposable account was deleted");
-    } catch {
-      note("cleanup: deleting the other disposable account failed (labelled)");
-    }
+    // A failed cleanup throws, so the probe fails instead of leaving the disposable account behind.
+    await client.deleteAccount(other, seed.masterPassword);
+    note("cleanup: the other disposable account was deleted");
   });
 
   void it("records the shell identity and the sender's package, registers the other user, and locks", async () => {

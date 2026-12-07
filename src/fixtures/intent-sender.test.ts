@@ -46,6 +46,24 @@ void describe("buildSenderCommand", () => {
     assert.ok(buildSenderCommand(SENDER, { component: TARGET, forResult: true }).includes("--es p3.result 1"));
   });
 
+  void it("accepts the short form pkg/.Class and the fully qualified form pkg/pkg.Class", () => {
+    assert.doesNotThrow(() => buildSenderCommand(SENDER, { component: "com.x8bit.bitwarden/.MainActivity" }));
+    assert.doesNotThrow(() =>
+      buildSenderCommand(SENDER, { component: "com.x8bit.bitwarden/com.x8bit.bitwarden.MainActivity" }),
+    );
+  });
+
+  void it("refuses a bare class name with no package, and a component with spaces", () => {
+    assert.throws(
+      () => buildSenderCommand(SENDER, { component: "com.x8bit.bitwarden.MainActivity" }),
+      /component must look like/,
+    );
+    assert.throws(
+      () => buildSenderCommand(SENDER, { component: "com.x8bit.bitwarden/ .MainActivity" }),
+      /component must look like/,
+    );
+  });
+
   void it("refuses a bad component, action, data, key or value length", () => {
     assert.throws(() => buildSenderCommand(SENDER, { component: "not a component" }), /component must look like/);
     assert.throws(
