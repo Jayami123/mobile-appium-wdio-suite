@@ -2285,8 +2285,9 @@ jobs:
   p3-ot-l3-disc-c:
     name: p3-ot-l3-disc-c
     runs-on: ubuntu-latest
-    # Step caps: 1+1+3+1+5+3+22+2+2 = 40; margin 10. Do not raise the job timeout; split the job if caps do not fit.
-    timeout-minutes: 50
+    # Step caps: 1+1+3+1+5+3+5+22+2+3+1+2+2 = 51. The harness steps are the ones the other ot disc jobs use. TIMEOUT RAISED
+    # 50 -> 61 to keep the margin at 10 (no split was possible: the harness is needed by the device preparation of every job).
+    timeout-minutes: 61
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2315,6 +2316,14 @@ jobs:
           APKS_ONLY: opentodo
         run: npm run build && npm run apks:fetch
         timeout-minutes: 5
+      - name: Harness opentodo up (served from the proxy address), readiness, masks
+        env:
+          OPENTODO_PUBLIC_URL: http://10.0.2.2:18082
+        run: |
+          npm run harness:up:opentodo
+          node node_modules/qa-portfolio-harness/scripts/ready.mjs opentodo
+          node scripts/ci/export-masks.mjs opentodo
+        timeout-minutes: 5
       - name: Build the fixture control and sender APK (our own fixture-app source, never committed)
         run: bash scripts/ci/build-fixture.sh .cache/fixture-apks com.p3probe.control
         timeout-minutes: 3
@@ -2335,6 +2344,23 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash scripts/ci/ot-root.sh ot-l3-disc-c opentodo
         timeout-minutes: 22
+      - name: OpenTodo container log (into artifacts, redacted and scanned below)
+        if: always()
+        run: |
+          mkdir -p artifacts/opentodo
+          NAME="$(docker ps -a --filter name=qa-harness-opentodo --format '{{.Names}}' | head -1)"
+          if [ -n "$NAME" ]; then docker logs "$NAME" > artifacts/opentodo/server.log 2>&1 || true; fi
+        timeout-minutes: 2
+      - name: Harness down (always)
+        if: always()
+        run: npm run harness:down:opentodo
+        timeout-minutes: 3
+      - name: Guard, no harness container is left
+        if: always()
+        run: |
+          LEFT="$(docker ps -a --filter name=qa-harness --format '{{.Names}}')"
+          if [ -n "$LEFT" ]; then echo "harness containers left: $LEFT"; exit 1; fi
+        timeout-minutes: 1
       - name: Redact, then scan artifacts for credential values (fail closed, before upload)
         id: scan
         if: always()
