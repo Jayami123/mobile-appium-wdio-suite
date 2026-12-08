@@ -52,9 +52,14 @@ describe(`${caseId} controls: a well-formed OPML is accepted; the 8 MiB cap refu
       const uri = `content://com.p3probe.control.names/doc/opmlok-${String(bytes)}`;
       note(`control target ${uri} (${String(bytes)} bytes, well-formed)`);
       const r = await runRedos(uri, dir, note);
-      const accepted = r.names.some(
-        (names) => names.length > 0 && JSON.stringify([...names].sort()) !== JSON.stringify([...BASE_NAMES].sort()),
-      );
+      // accepted = the names changed from the preview's own names AND no refusal text is on screen at any checkpoint
+      // (the refusal screen also changes the names; a refused file must not pass as accepted)
+      const refusedSeen = r.names.some((names) => names.some((n) => /won't open|isn't a mind map outline/.test(n)));
+      const accepted =
+        !refusedSeen &&
+        r.names.some(
+          (names) => names.length > 0 && JSON.stringify([...names].sort()) !== JSON.stringify([...BASE_NAMES].sort()),
+        );
       assert.ok(accepted, "the app must show the mind map, not the preview's own names only, or the refusal screen");
       assert.ok(
         r.completion !== undefined && r.completion <= LIMIT_S,

@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { OPML_SIZES } from "../../../src/fixtures/artefact-opml.js";
+import { expectDefect } from "../../../src/mobile/artefact/known-bug.js";
 import { CaseRun } from "../lane1/support.js";
 import { installControl, noter, runDirOf } from "./support.js";
 import { runRedos } from "./redos-run.js";
@@ -47,9 +48,21 @@ describe(`${caseId} ${VARIANT}: the mind map open completes within 10 s`, () => 
       const uri = `content://com.p3probe.control.names/doc/opml-${VARIANT}-${String(bytes)}`;
       note(`target ${uri} (${String(bytes)} bytes)`);
       const r = await runRedos(uri, dir, note);
-      assert.ok(
-        r.completion !== undefined && r.completion <= LIMIT_S,
-        `the open must complete within ${String(LIMIT_S)} s; completion second ${String(r.completion)} (undefined: not finished within 60 s)`,
+      // Known bug P3-AF-BUG-008: the labelled assertion must fail while the burn lasts (two observations: runs
+      // 47756981846 and 48075571839). The control row of this family (redos-control) is green in the same run family.
+      await expectDefect(
+        "P3-AF-BUG-008",
+        "runs 47756981846 and 48075571839: the hostile OPML burns DefaultDispatch for the whole 60 s window; the well-formed control completes",
+        () => {
+          assert.ok(
+            r.completion !== undefined && r.completion <= LIMIT_S,
+            `the open must complete within ${String(LIMIT_S)} s; completion second ${String(r.completion)} (undefined: not finished within 60 s)`,
+          );
+          return Promise.resolve();
+        },
+        (line) => {
+          noter(dir)(line);
+        },
       );
     });
   }

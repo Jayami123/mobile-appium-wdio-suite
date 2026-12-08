@@ -62,6 +62,8 @@ describe(`${caseId} Office files with DOCTYPE, entity bombs and deep or large XM
           `the file must be refused within ${String(REFUSAL_LIMIT_MS)} ms (state ${r.state})`,
         );
         assert.ok(r.elapsedMs < 10_000, `refusal time ${String(r.elapsedMs)} ms`);
+        assert.equal(r.exported, false, "a refused file must not convert");
+        assert.notEqual(r.sentinelFound, true, "the sentinel must not appear in any output");
         return Promise.resolve();
       };
       if (kind === "part-49-mib") {
@@ -78,8 +80,6 @@ describe(`${caseId} Office files with DOCTYPE, entity bombs and deep or large XM
       } else {
         await labelled();
       }
-      assert.equal(r.exported, false, "a refused file must not convert");
-      assert.notEqual(r.sentinelFound, true, "the sentinel must not appear in any output");
       assert.equal(r.alive, true, "the process must stay alive");
     });
   }
