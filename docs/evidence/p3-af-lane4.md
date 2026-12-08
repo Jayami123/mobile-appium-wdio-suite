@@ -2,7 +2,7 @@
 
 Running log of the lane 4 cases: document JavaScript, OPML mind maps, Office and zip containers, caller-chosen paths, copied PDF text. Plan: [2026-12-07-p3-af-lane4.md](../plans/2026-12-07-p3-af-lane4.md). Branch `feat/2026-12-07-p3-af-lane4` (PR #26 on `Jayami123/mobile-appium-wdio-suite`). Artefact v3.0.0-beta.11, the pinned APK, Android emulator API 34 x86_64.
 
-**Status at writing: no counted run yet.** Every row below is either an observation (a discovery or a spec run that the maintainer read) or a marker that waits for counted runs. Per the lane rule, two counted green runs per case are needed after the known-bug markers are pushed: the next run must be green for every row to count as run 1 of 2.
+**Status at writing: counted run 1 of 2 is 48079625781 (head b12bd7c, all 12 lane 4 and lane 3 jobs green). Counted run 2 is the run after the push of b12bd7c.** Every row below is either an observation (a discovery or a spec run that the maintainer read) or a marker that waits for counted runs. Per the lane rule, two counted green runs per case are needed after the known-bug markers are pushed: the next run must be green for every row to count as run 1 of 2.
 
 ## Runs
 
@@ -11,6 +11,7 @@ Running log of the lane 4 cases: document JavaScript, OPML mind maps, Office and
 | 47752750181 | 626240b | discovery jobs (`p3-af-l4-disc-a`, `-b`, `-c`, `-d`): intents, copy, OPML, office, PDF bombs                                      | observations only (no verdict); 8 MiB and PDF bombs partly in flight                                                                                                                                 |
 | 47756981846 | ecdc982 | first spec run: `p3-af-l4-leak002`, `-intent`, `-office`, `-pdfjs-pre`, `-pdfjs-a`, `-pdfjs-c`, discovery `-disc-b` and `-disc-c` | green: leak002, pdfjs-pre, pdfjs-c, disc-b, disc-c; red: intent (b), pdfjs-a, office (zip rows and the 49 MiB row)                                                                                   |
 | 48070978337 | 1d140e1 | `p3-af-l4-pdfjs-a` alone                                                                                                          | the app was killed (lowmemorykiller); the spec died on an adb exception; fixed in af6c2df (see below)                                                                                                |
+| 48079625781 | b12bd7c | all lane 4 jobs, with the known-bug markers                                                                                       | **counted run 1 of 2**: green in every job; the marker rows show their labelled defect (see below)                                                                                                   |
 | 48075571839 | af6c2df | all lane 4 jobs                                                                                                                   | red: redos-outline, redos-title (every size), office 49 MiB row; green: redos-control (4 of 4), intent, leak002, pdfjs-pre; pdfjs-a and pdfjs-c, and the rest of the office job, not read at writing |
 
 Job `p3-af-l4-redos-control` of run 48075571839 is green (4 passing, 5 m 2 s). Its first run (47756981846) reported green while the control file was refused: the acceptance check counted the refusal screen's changed names as acceptance. That was a test weakness, found in review; the check now refuses any run that shows the refusal text (`redos-control.spec.ts`). The control must be read green again on the next run.
@@ -44,7 +45,7 @@ Each marker is a labelled assertion inside `expectDefect` (`src/mobile/artefact/
 - `P3-AF-BUG-008` (REDOS outline and title, all sizes): observations 47756981846 (disc-b) and 48075571839 (spec red); the control rows are green in both families.
 - `P3-AF-FIND-004` (XXE 49 MiB row): observations 47752750181 (discovery, three variants) and 47756981846 (spec red), and 48075571839 (spec red again).
 
-## Pending reads (at writing)
+## Pending reads (at writing; superseded by counted run 1 above)
 
 - `p3-af-l4-pdfjs-a` and `p3-af-l4-pdfjs-c` of run 48075571839 were still running: the verdict of (a) under the new verdict rules is not read yet; (c) is green in 47756981846.
 - The `p3-af-l4-pdfjs-pre` positive control of 48075571839: green (its alert assertion ran).
@@ -71,3 +72,18 @@ Each marker is a labelled assertion inside `expectDefect` (`src/mobile/artefact/
 - The 49 MiB exported PDF text against the control's text: the text extractor exists (`pdfText`), the comparison is not asserted.
 - Read Aloud (LEAK-002 b): `namedSkip`, no TTS engine on this image (`docs/evidence/p3-x-phase0.md` sections b and d).
 - Counted runs: none yet. The two counted green runs per case come after the markers are pushed.
+
+## Counted run 1 of 2: 48079625781 (head b12bd7c)
+
+Checked from the job logs (`jobsum.sh` per job id), not from the job status alone:
+
+- `p3-af-l4-redos-outline` (147523879570) and `p3-af-l4-redos-title` (147523879237): every size is `failed as expected` for `P3-AF-BUG-008` ("the open must complete within 10 s; completion second undefined (not finished within 60 s)"), and the row passes.
+- `p3-af-l4-pdfjs-a` (147529547543): `P3-AF-BUG-007: failed as expected` with the kill line in the verdict: `KILL EVIDENCE: lowmemorykiller: Kill 'com.chethan616.clearpdf' (2533) ... to free 3392436kB rss`.
+- `p3-af-l4-intent` (147523879329): `P3-AF-BUG-006: failed as expected` on row (b) ("the app copied the file into files/Documents").
+- `p3-af-l4-office` (147523879673): the 49 MiB row passes. A pass of a marker row means its labelled block threw (`expectDefect` throws `DefectGone` on a pass), so the defect was observed. The worker-0 lines of this job are missing from the saved GitHub log, so the `failed as expected` text for `P3-AF-FIND-004` could not be read from the log; the pass is the evidence, and the log gap is recorded here.
+- `p3-af-l4-pdfjs-pre` (147523879339): the positive control shows its alert (`open outcome` viewer, the alert row passes).
+- `p3-af-l4-redos-control` (147523879497): green (the accepted and completed rows, the 8 MiB guard).
+- `p3-af-l4-leak002` (147523879935): green. `DefectGone` was not thrown by any row.
+- The ZIP rows of `p3-af-l4-office` are green, `unexpected writes []`.
+
+Next: counted run 2 is the run after this push; every row must be green in it. The markers are not removed by that rule.
