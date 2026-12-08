@@ -178,7 +178,7 @@ void describe(`${caseId} the clipboard flag and the clear, per field, and after 
         // scroll container, read the dump again, and keep the control only if that dump has exactly one clickable match.
         const box = scrollBox(xml);
         if (box !== undefined) {
-          await browser.execute("mobile: scrollGesture", {
+          const moved = await browser.execute("mobile: scrollGesture", {
             left: box[0],
             top: box[1],
             width: box[2] - box[0],
@@ -190,6 +190,9 @@ void describe(`${caseId} the clipboard flag and the clear, per field, and after 
           xml = await flows.pageSource();
           saveDump(dir, `item-view-scrolled-${field}.xml`, xml, scrub);
           label = pick(xml, pattern);
+          note(
+            `${field}: scroll of the item view returned ${JSON.stringify(moved)}; the control is ${label === undefined ? "not in the scrolled dump" : `"${label}"`}`,
+          );
         }
       }
       if (label === undefined) {
