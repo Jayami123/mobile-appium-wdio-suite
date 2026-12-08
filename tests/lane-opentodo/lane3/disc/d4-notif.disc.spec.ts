@@ -146,11 +146,19 @@ async function tapBox(box: [number, number, number, number]): Promise<void> {
  * until the Today page shows the other row. Each attempt is dumped; bounded to 3 attempts.
  */
 async function backToToday(otherTitle: string, label: string): Promise<boolean> {
-  for (let i = 0; i < 3; i += 1) {
+  // Run 48155927301: the first BACK landed on the notification permission dialog ("Allow OpenTodo to send you notifications?"),
+  // then on the When dialog, then on the task view (its Today tab). The permission is answered ALLOW (the shelf needs it),
+  // the Close button is tapped on a dialog, BACK otherwise. Bounded to 6 attempts, each dumped.
+  for (let i = 0; i < 6; i += 1) {
     const source = await dumpScrubbed(`d4-${label}-back-${String(i)}`);
-    if (source.includes(`${otherTitle} `) && !source.includes('text="Add reminder"')) return true;
+    if (source.includes(`${otherTitle} `) && !source.includes('text="Add reminder"') && !source.includes('text="When"'))
+      return true;
+    const allow = boundsOf(source, (n) => n.includes('text="ALLOW"') && n.includes('class="android.widget.Button"'));
     const close = boundsOf(source, (n) => n.includes('text="Close"') && n.includes('class="android.widget.Button"'));
-    if (close !== undefined) await tapBox(close);
+    if (allow !== undefined) {
+      discLine(`d4 ${label} notification permission`, "ALLOW tapped (dump recorded)", kit.run.log);
+      await tapBox(allow);
+    } else if (close !== undefined) await tapBox(close);
     else await shell("input keyevent 4");
     await sleep(1500);
   }
