@@ -74,7 +74,7 @@ per-IP login limit with the app (burst 10, then one per 60 s). Evidence: `docs/e
 
 Case jobs (permanent): `p3-ot-l3-intent001` (INTENT-001), `p3-ot-l3-backup001` (BACKUP-001), `p3-ot-l3-leak001` (LEAK-001, red as designed), `p3-ot-l3-sync002` (SYNC-002), `p3-ot-l3-sync003` (SYNC-003). Each runs through `scripts/ci/ot-root.sh <suite> opentodo`, with the harness up (OpenTodo through the fault proxy address where the case needs it). The intent and backup jobs build the fixture control and sender (`scripts/ci/build-fixture.sh .cache/fixture-apks com.p3probe.control`).
 
-Discovery jobs (temporary, record only, removed before the PR is marked ready): `p3-ot-l3-disc-a` (SYNC-001 app half), `-b` (plain sign out), `-d`, `-f`, `-g` (encrypted account setup), `-i` (compaction question for LEAK-001), `-k` (NOTIF-001 reminders), `-l` (LEAK-002 Recents), `-n` (encrypted form typing).
+The OpenTodo lane 3 discovery jobs were removed from the PR when the lane closed out. Their results are in `docs/evidence/p3-ot-lane3.md`, and the open items with their done-when conditions are in `docs/BACKLOG.md` (OpenTodo lane 3).
 
 Positive control of INTENT-001 (correct token) is a documented `namedSkip`: it needs the registration token, which is not read.
 

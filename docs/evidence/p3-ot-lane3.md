@@ -80,3 +80,12 @@ Run 48096529207, discovery `p3-ot-l3-disc-i`: after the sign out, a 60 s idle, a
 - Encrypted (disc-d, disc-g): the form still shows after "Next" (see run 48151072338). The offline diagnosis lines (proxy mode, server reach from the runner and the emulator, airplane mode, connectivity) are in 9ae1197, which was not in this run. Not yet diagnosed.
 
 - disc-n (typing): variant C started on Upcoming for the same reason; not run after the fix.
+
+## Run 48166130402 (649599a), closeout read
+
+- Case jobs all green, including p3-ot-l3-sync002 (counted green: the first run after the runner infrastructure failure of 48162370298, which did not count).
+- disc-k: the reminder dialog, the Reminders tab, "Add reminder" and the "At due time" preset are reached. The notification permission is answered ALLOW on the first BACK, and the return to Today works. After the preset the When dialog still shows the Reminders tab with no reminder row, so the reminder is not proven saved; the reminder chip is not found (the dialog covers the task view). The shelf is not reached. Recorded as not reached; no finding.
+- Encrypted (disc-d, disc-g): the emulator's nc check to the proxy port returns 1 (refused) on this image, while the runner reaches /healthz directly and through the proxy (200), and the app had signed in through the proxy moments before. The nc probe is therefore not a trustworthy reach test. The setup is documented as blocked by this environment gap (BACKLOG, done-when).
+- disc-i: the bulk sync (400 tasks) ran; the relaunch screen was neither the Inbox nor the sign-in form, so no compaction answer.
+- LEAK-002 second observation (582f509 and 649599a, same method): card closer to the task screen (9.0 and 9.0) than to the blank list (39.3), Settings control 20.9. Characterisation only.
+- The discovery jobs, specs and helpers were removed from the PR in the closeout commit; the evidence above is the record.
