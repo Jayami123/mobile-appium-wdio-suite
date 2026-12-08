@@ -3,6 +3,7 @@ import { browser } from "@wdio/globals";
 import { FIXTURE_PACKAGES } from "../../../src/fixtures/fixture-app.js";
 import type { VwSession } from "../../../src/mobile/bitwarden/vw-api.js";
 import { waitReady } from "../../../src/mobile/ready.js";
+import { expectDefect } from "../../../src/mobile/artefact/known-bug.js";
 import { textContains } from "../../../src/mobile/bitwarden/flows.js";
 import { copyControls } from "../../../src/mobile/bitwarden/mask-audit.js";
 import { BW } from "../../../src/mobile/bitwarden/screens.js";
@@ -193,6 +194,20 @@ void describe(`${caseId} the clipboard flag and the clear, per field, and after 
     await pause(12_000);
     const after = await readClipFromFixture();
     note(`kill: clip 12 s after the force-stop ${verdictWords(after.verdict)}`);
-    assert.equal(after.verdict.kind, "no-clip", "after the kill the clipboard still holds the copied value");
+    // Known bug, two valid observations: runs 48085030593 and 48090329244 (both the kill row, with the reader focused from the
+    // home screen). The labelled assertion must fail while the defect exists.
+    await expectDefect(
+      "P3-BW-BUG-004",
+      "a copied password stays on the clipboard 12 s after the app is force-stopped inside the 10 s clear window (sensitive flag stays too). Runs 48085030593 and 48090329244 (job p3-bw-l3-leak-002)",
+      () => {
+        assert.equal(
+          after.verdict.kind,
+          "no-clip",
+          "P3-BW-BUG-004: after the force-stop the clipboard still holds the copied value",
+        );
+        return Promise.resolve();
+      },
+      note,
+    );
   });
 });
