@@ -5,6 +5,7 @@ import { resumedActivity } from "../../../src/mobile/artefact/activity-stack.js"
 import { pidOf } from "../../../src/mobile/artefact/process-death.js";
 import { deviceSh } from "../../../src/mobile/artefact/sh.js";
 import { clearLogcat, shell } from "../../../src/oracles/adb.js";
+import { expectDefect } from "../../../src/mobile/artefact/known-bug.js";
 import { CaseRun } from "../lane1/support.js";
 import {
   ARTEFACT,
@@ -119,10 +120,22 @@ describe(`${caseId} caller-chosen paths and names on the preview activity`, () =
     await browser.pause(SETTLE_MS);
     const created = added(before, await fileSet());
     note(`(b) created after the send: ${JSON.stringify(created)}`);
-    assert.deepEqual(
-      created,
-      [],
-      "round 2 observed a copy into files/Documents: the oracle is RED until the product changes",
+    // Known bug P3-AF-BUG-006: the labelled assertion must fail while the copy happens. Two observations: discovery run
+    // 47752750181 and this spec's run 47756981846. Only this row is wrapped; the other rows stay plain.
+    await expectDefect(
+      "P3-AF-BUG-006",
+      "discovery 47752750181 and spec 47756981846: the .. path and the cache/ path are copied to files/Documents and opened",
+      () => {
+        assert.deepEqual(
+          created,
+          [],
+          "nothing outside files/ may be opened: the app copied the file into files/Documents",
+        );
+        return Promise.resolve();
+      },
+      (line) => {
+        noter(runDirOf("intent001-b"))(line);
+      },
     );
   });
 

@@ -3,6 +3,7 @@ import { controlDocx, officeHostileDocx } from "../../../src/fixtures/artefact-o
 import { sentinelName, sentinelPrefix } from "../../../src/mobile/artefact/sentinel.js";
 import { CaseRun } from "../lane1/support.js";
 import { CACHE, installControl, noter, plantAsRoot, requireRoot, runDirOf } from "./support.js";
+import { expectDefect } from "../../../src/mobile/artefact/known-bug.js";
 import { REFUSAL_LIMIT_MS, runOffice } from "./office-run.js";
 
 /**
@@ -54,12 +55,29 @@ describe(`${caseId} Office files with DOCTYPE, entity bombs and deep or large XM
         noter(dir),
         SENTINEL_TEXT,
       );
-      assert.equal(
-        r.state,
-        "refused",
-        `the file must be refused within ${String(REFUSAL_LIMIT_MS)} ms (state ${r.state})`,
-      );
-      assert.ok(r.elapsedMs < 10_000, `refusal time ${String(r.elapsedMs)} ms`);
+      const labelled = (): Promise<void> => {
+        assert.equal(
+          r.state,
+          "refused",
+          `the file must be refused within ${String(REFUSAL_LIMIT_MS)} ms (state ${r.state})`,
+        );
+        assert.ok(r.elapsedMs < 10_000, `refusal time ${String(r.elapsedMs)} ms`);
+        return Promise.resolve();
+      };
+      if (kind === "part-49-mib") {
+        // Known bug P3-AF-FIND-004: the engine's cap says refused, the app converts the 49 MiB part (two observations:
+        // discovery 47752750181 and spec 47756981846). Only this row carries the marker.
+        await expectDefect(
+          "P3-AF-FIND-004",
+          "discovery 47752750181 (document, styles, numbering) and spec 47756981846: the 49 MiB part converts to a 7,410-byte PDF",
+          labelled,
+          (line) => {
+            noter(dir)(line);
+          },
+        );
+      } else {
+        await labelled();
+      }
       assert.equal(r.exported, false, "a refused file must not convert");
       assert.notEqual(r.sentinelFound, true, "the sentinel must not appear in any output");
       assert.equal(r.alive, true, "the process must stay alive");

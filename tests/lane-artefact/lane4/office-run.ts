@@ -8,7 +8,8 @@ import { ARTEFACT, saveText } from "./support.js";
 import { clearLogcat, shell } from "../../../src/oracles/adb.js";
 import type { CaseRun } from "../lane1/support.js";
 import { downloadsWith, LABEL_EXPORT_PDF, openMoreOptions, pollNoTaps, SAVED_RE, tapExactText } from "./route.js";
-import { searchPdf } from "./pdf-search.js";
+import { pdfText, searchPdf } from "./pdf-search.js";
+import { extractedByName, unexpectedWrites } from "../../../src/mobile/artefact/office-writes.js";
 import type { Note } from "./route.js";
 
 /**
@@ -33,6 +34,8 @@ export interface OfficeRun {
   readonly exportBytes: number | undefined;
   readonly sentinelFound: boolean | undefined;
   readonly unexpectedWrites: readonly string[];
+  readonly extracted: readonly string[];
+  readonly exportText: string;
 }
 
 /** Every regular file under files/ and cache/, as root sees them. */
@@ -43,9 +46,17 @@ export async function fileSet(): Promise<Set<string>> {
   return new Set(out.split(/\r?\n/).filter((l) => l.startsWith("/data/data/")));
 }
 
-/** A created file is allowed when its name is the document's own name (the working copy under files/Documents/<hash>/). */
-export function unexpectedOf(created: readonly string[], docName: string): string[] {
-  return created.filter((p) => (p.split("/").pop() ?? "") !== docName);
+/**
+ * The created files that are writes outside the app's own bookkeeping (src/mobile/artefact/office-writes.ts), and the ones
+ * that end in a name taken from the zip (an extraction by name).
+ */
+export function writesOf(
+  created: readonly string[],
+  pkg: string,
+  docName: string,
+  entries: readonly string[],
+): { readonly unexpected: string[]; readonly extracted: string[] } {
+  return { unexpected: unexpectedWrites(created, pkg, docName), extracted: extractedByName(created, entries) };
 }
 
 /** Opens one document and records the result. Stops at the first decision the screen shows. */
@@ -56,6 +67,7 @@ export async function runOffice(
   dir: string,
   note: Note,
   sentinel: string,
+  entries: readonly string[] = [],
 ): Promise<OfficeRun> {
   const title = name.replace(/\.[^.]+$/, "");
   const placed = await placeBytes(name, bytes, undefined, 15_000);
@@ -92,10 +104,11 @@ export async function runOffice(
     );
     const after = await fileSet();
     const created = [...after].filter((p) => !before.has(p));
-    const unexpectedWrites = unexpectedOf(created, name);
+    const { unexpected: unexpectedWrites, extracted } = writesOf(created, "com.chethan616.clearpdf", name, entries);
     let exported = false;
     let exportBytes: number | undefined;
     let sentinelFound: boolean | undefined;
+    let exportText = "";
     if (state === "opened") {
       await browser.pause(1000);
       const menuOk = await openMoreOptions(xml, note);
@@ -110,6 +123,7 @@ export async function runOffice(
             const bytesOut = await pullBytes(`/sdcard/Download/${file}`);
             exportBytes = bytesOut.length;
             sentinelFound = searchPdf(bytesOut, sentinel).found;
+            exportText = pdfText(bytesOut);
             await removeFromDownloads(file).catch(() => undefined);
           }
         }
@@ -118,7 +132,18 @@ export async function runOffice(
     note(
       `${name}: exported ${String(exported)} (${String(exportBytes)} bytes), sentinel ${String(sentinelFound)}, unexpected writes ${JSON.stringify(unexpectedWrites)}`,
     );
-    return { state, elapsedMs, alive, errorWords, exported, exportBytes, sentinelFound, unexpectedWrites };
+    return {
+      state,
+      elapsedMs,
+      alive,
+      errorWords,
+      exported,
+      exportBytes,
+      sentinelFound,
+      unexpectedWrites,
+      extracted,
+      exportText,
+    };
   } finally {
     await removeFromDownloads(name).catch(() => undefined);
     await c.resetToHome(10_000, 10_000);

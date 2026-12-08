@@ -1,4 +1,4 @@
-// Lane 4 shared helpers (permanent). Used by the case specs and by the discovery specs under disc/.
+// Lane 4 shared helpers, used by the case specs.
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,7 +9,6 @@ import {
   installFixtureApk,
   parseFixtureManifest,
 } from "../../../src/fixtures/fixture-app.js";
-import { largestInnerNode, parseBounds } from "../../../src/mobile/artefact/probe-nodes.js";
 import { pidOf } from "../../../src/mobile/artefact/process-death.js";
 import { deviceSh } from "../../../src/mobile/artefact/sh.js";
 import { adb, dumpLogcat, shell } from "../../../src/oracles/adb.js";
@@ -27,7 +26,6 @@ export { noter, saveBytes, saveShot, saveText };
 export const runDirOf = (name: string): string => runDir(name);
 
 /** One evidence folder for a probe, under the artefact run folder. */
-export const discDir = (name: string): string => runDir(name);
 
 export const CONTROL = FIXTURE_PACKAGES.control;
 export const ARTEFACT = "com.chethan616.clearpdf";
@@ -123,16 +121,4 @@ export async function totalPssKb(pkg: string): Promise<number | undefined> {
   const out = await shell(`dumpsys meminfo ${pkg}`);
   const m = /TOTAL(?: PSS)?:?\s+(\d+)/.exec(out);
   return m?.[1] === undefined ? undefined : Number(m[1]);
-}
-
-/**
- * The page's box, anchored to the largest inner node of the viewer (the case list's tap anchor, the same rule as lane 3).
- * A DEVIATION: the viewer exposes no node per widget or link, so a probe taps a point computed from this box and logs it.
- */
-export function pageBox(
-  xml: string,
-  screenArea: number,
-): { left: number; top: number; right: number; bottom: number } | undefined {
-  const node = largestInnerNode(xml, screenArea);
-  return node === undefined ? undefined : parseBounds(node.bounds);
 }

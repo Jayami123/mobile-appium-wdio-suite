@@ -1,9 +1,17 @@
 import { strict as assert } from "node:assert";
 import { controlZipDocx, zipHostileDocx, ZIP_HOSTILE_KINDS } from "../../../src/fixtures/artefact-zip-hostile.js";
 import { sentinelName, sentinelPrefix } from "../../../src/mobile/artefact/sentinel.js";
+import { parseZip } from "../../../src/fixtures/artefact-zip.js";
 import { CaseRun } from "../lane1/support.js";
 import { CACHE, installControl, noter, plantAsRoot, requireRoot, runDirOf } from "./support.js";
 import { runOffice } from "./office-run.js";
+
+/** The entry names of a zip-structured docx, as the zip central directory lists them. */
+const entryNames = (bytes: Buffer): string[] => {
+  const parsed = parseZip(bytes);
+  if (!parsed.ok) throw new Error(`the variant is not a readable zip: ${parsed.reason}`);
+  return parsed.entries.map((e) => e.name);
+};
 
 /**
  * P3-AF-ZIP-001, hostile zip structure inside Office containers (plan v2, section 5). Oracle, as written: each hostile file
@@ -50,7 +58,8 @@ describe(`${caseId} hostile zip structure inside Office containers`, () => {
     );
     assert.equal(r.state, "opened", "the control must open");
     assert.equal(r.exported, true, "the control must convert");
-    assert.deepEqual(r.unexpectedWrites, [], "the control writes only its own working copy");
+    assert.deepEqual(r.unexpectedWrites, [], "the control writes only the app's own bookkeeping");
+    assert.deepEqual(r.extracted, [], "the control extracts nothing by name");
   });
 
   for (const kind of ZIP_HOSTILE_KINDS) {
@@ -63,9 +72,11 @@ describe(`${caseId} hostile zip structure inside Office containers`, () => {
         dir,
         noter(dir),
         SENTINEL_TEXT,
+        entryNames(zipHostileDocx(kind)),
       );
       assert.ok(r.state === "refused" || r.state === "opened", `the file must be refused or opened (state ${r.state})`);
-      assert.deepEqual(r.unexpectedWrites, [], "no file may be written under a name taken from the zip");
+      assert.deepEqual(r.unexpectedWrites, [], "nothing outside the app's own bookkeeping may be created");
+      assert.deepEqual(r.extracted, [], "no created path may end in a name taken from the zip");
       assert.ok(r.elapsedMs < 10_000, `time ${String(r.elapsedMs)} ms`);
       assert.equal(r.alive, true, "the process must stay alive");
       assert.notEqual(r.sentinelFound, true, "the sentinel must not appear in any output");

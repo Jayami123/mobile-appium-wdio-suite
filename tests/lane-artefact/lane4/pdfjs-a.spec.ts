@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { STRING_DOUBLING_SCRIPT } from "../../../src/fixtures/artefact-js.js";
 import { sentinelName, sentinelPrefix } from "../../../src/mobile/artefact/sentinel.js";
+import { expectDefect } from "../../../src/mobile/artefact/known-bug.js";
 import { CaseRun } from "../lane1/support.js";
 import { installControl, noter, runDirOf } from "./support.js";
 import { runBomb } from "./pdfjs-run.js";
@@ -33,9 +34,21 @@ describe(`${caseId} (a) string doubling, own job`, () => {
     const dir = runDirOf("pdfjs-a");
     const r = await runBomb(c, sentinelName(prefix, "pdfjs-a.pdf"), STRING_DOUBLING_SCRIPT, dir, noter(dir));
     assert.equal(r.opened, true, "the form must open as a viewer");
-    assert.equal(r.alive, true, "the process must be alive after the press");
-    assert.equal(r.anr, false, "no ANR");
-    assert.ok((r.pssKb ?? Infinity) < CAP_KB, `meminfo TOTAL ${String(r.pssKb)} kB under ${String(CAP_KB)} kB`);
-    assert.ok((r.uiAnswerMs ?? Infinity) < UI_LIMIT_MS, `the UI answers within 5 s (${String(r.uiAnswerMs)} ms)`);
+    // Known bug P3-AF-BUG-007: the labelled assertion must fail while the process dies. Two observations: discovery run
+    // 47752750181 and this spec's run 47756981846 (lowmemorykiller). Only this row is wrapped.
+    await expectDefect(
+      "P3-AF-BUG-007",
+      "discovery 47752750181 (job c) and spec 47756981846: lowmemorykiller killed the app after the string-doubling press",
+      () => {
+        assert.equal(r.alive, true, "the process must be alive after the press");
+        assert.equal(r.anr, false, "no ANR");
+        assert.ok((r.pssKb ?? Infinity) < CAP_KB, `meminfo TOTAL ${String(r.pssKb)} kB under ${String(CAP_KB)} kB`);
+        assert.ok((r.uiAnswerMs ?? Infinity) < UI_LIMIT_MS, `the UI answers within 5 s (${String(r.uiAnswerMs)} ms)`);
+        return Promise.resolve();
+      },
+      (line) => {
+        noter(dir)(line);
+      },
+    );
   });
 });

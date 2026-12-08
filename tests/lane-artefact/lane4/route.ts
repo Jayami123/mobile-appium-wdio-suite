@@ -1,4 +1,4 @@
-// Lane 4 shared helpers (permanent). Used by the case specs and by the discovery specs under disc/.
+// Lane 4 shared helpers, used by the case specs.
 import { browser } from "@wdio/globals";
 import {
   clickableParentOfText,
