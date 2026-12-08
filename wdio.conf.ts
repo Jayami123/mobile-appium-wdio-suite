@@ -132,8 +132,6 @@ export const config: WebdriverIO.Config = {
     "ot-l3-sync001": ["./tests/lane-opentodo/lane3/sync-001.spec.ts"],
     "ot-l3-leak002": ["./tests/lane-opentodo/lane3/leak-002.spec.ts"],
     "ot-l3-sync003": ["./tests/lane-opentodo/lane3/sync-003.spec.ts"],
-    // TEMPORARY: OpenTodo lane 3 discovery a1 (plan A), record only. Remove before the PR is marked ready.
-    "ot-l3-disc-a1": ["./tests/lane-opentodo/lane3/disc/a1-reminder.disc.spec.ts"],
     "ot-l3-intent001": ["./tests/lane-opentodo/lane3/intent-001.spec.ts"],
     "ot-l3-backup001": ["./tests/lane-opentodo/lane3/backup-001.spec.ts"],
     "ot-l3-leak001": ["./tests/lane-opentodo/lane3/leak-001.spec.ts"],
