@@ -143,6 +143,7 @@ export const config: WebdriverIO.Config = {
     "ot-l3-disc-k": ["./tests/lane-opentodo/lane3/disc/d4-notif.disc.spec.ts"],
     "ot-l3-disc-l": ["./tests/lane-opentodo/lane3/disc/d5-recents.disc.spec.ts"],
     "ot-l3-disc-n": ["./tests/lane-opentodo/lane3/disc/d9-enc-typing.disc.spec.ts"],
+    "ot-l3-disc-commit": ["./tests/lane-opentodo/lane3/disc/d10-commit.disc.spec.ts"],
   },
   maxInstances: 1,
   capabilities: capabilities(),
