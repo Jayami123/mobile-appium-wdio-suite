@@ -10,6 +10,7 @@ import { OT } from "../../../src/mobile/opentodo/screens.js";
 import { removeTasksTitled, sentinel } from "../../../src/mobile/opentodo/sentinel.js";
 import { waitReady } from "../../../src/mobile/ready.js";
 import { shell } from "../../../src/oracles/adb.js";
+import { expectDefect } from "../../../src/mobile/opentodo/expected-defect.js";
 
 /**
  * P3-OT-LEAK-001 (case list section 6): sign out leaves task text in the WebView profile.
@@ -106,15 +107,25 @@ describe("P3-OT-LEAK-001 sign out leaves task text in the WebView profile", () =
 
       const onlyLog = all.length > 0 && all.every((f) => /leveldb\/[^/]*\.log$/.test(f));
       const names = all.map((f) => f.replace(`${DATA}/`, "")).join(", ");
-      assert.deepEqual(
-        all,
-        [],
-        all.length === 0
-          ? ""
-          : `FINDING: the sentinel remains after sign out everywhere and a relaunch, in: ${names}` +
-              (onlyLog
-                ? " (only uncompacted LevelDB .log files: a residue, not yet a compaction; no 'documented limit' verdict)"
-                : ""),
+      // The known bug (P3-OT-BUG-003, two observations: runs 48071654796 and 48078836729). The labelled assertion is the only
+      // thing inside the marker: it FAILS while the residue exists (the expected defect). If it passes, the marker fails the case
+      // (DefectGone), so the marker is removed on purpose when the residue is gone.
+      await expectDefect(
+        "P3-OT-BUG-003",
+        "runs 48071654796 and 48078836729, job p3-ot-l3-leak001; docs/findings/P3-OT-BUG-003-webview-leveldb-residue-after-sign-out.md",
+        () => {
+          assert.deepEqual(
+            all,
+            [],
+            all.length === 0
+              ? ""
+              : `FINDING: the sentinel remains after sign out everywhere and a relaunch, in: ${names}` +
+                  (onlyLog
+                    ? " (only uncompacted LevelDB .log files: a residue, not yet a compaction; no 'documented limit' verdict)"
+                    : ""),
+          );
+        },
+        kit.run.log,
       );
     });
   });
