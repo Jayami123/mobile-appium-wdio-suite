@@ -1,12 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { browser } from "@wdio/globals";
 import { shell, typeByKeys } from "../../../../src/oracles/adb.js";
-import { closeKit, openApp, openKit, sleep, type Kit } from "../../../../src/mobile/opentodo/kit.js";
-import { OT } from "../../../../src/mobile/opentodo/screens.js";
-import { OTX } from "../../../../src/mobile/opentodo/lane1-screens.js";
+import { closeKit, openKit, sleep, type Kit } from "../../../../src/mobile/opentodo/kit.js";
 import { maskCommand } from "../../../../src/mobile/opentodo/secret-scrub.js";
-import { tapOn } from "../../../../src/mobile/typing.js";
 import { discLine, discStop } from "./support.js";
+import { reachSetupForm } from "./enc-variant.js";
 import { ENC_DIR, passphraseOf, scrubSource } from "./enc-support.js";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -45,27 +43,9 @@ function passphraseAlnum(length: number): string {
   return value;
 }
 
-async function clickText(text: string): Promise<boolean> {
-  for (let i = 0; i < 3 && !(await browser.$(OTX.textContains(text)).isDisplayed()); i += 1) {
-    await shell("input swipe 160 320 160 170 300");
-    await sleep(1000);
-  }
-  if (!(await browser.$(OTX.textContains(text)).isDisplayed())) return false;
-  await browser.$(OTX.textContains(text)).click();
-  await sleep(1500);
-  return true;
-}
-
-/** Fresh app, the lane 2 route to "Set up encryption" (proven selectors). False when a step is missing. */
+/** The shared route (enc-variant.ts reachSetupForm): stops on the first step whose page title is wrong. */
 async function reachForm(): Promise<boolean> {
-  await openApp(browser, kit, "memberA");
-  await tapOn(browser, OT.openMenu, { ...kit.common, name: "open menu" });
-  await sleep(1500);
-  await tapOn(browser, OT.account(kit.seed.users.memberA.name), { ...kit.common, name: "account" });
-  await tapOn(browser, OT.settingsMenuItem, { ...kit.common, name: "settings item" });
-  if (!(await clickText("Account"))) return false;
-  if (!(await clickText(ON_PAGE))) return false;
-  return clickText("Set up encryption");
+  return reachSetupForm(kit, "memberA", kit.run.log);
 }
 
 /** One state record: counts and flags only. The dump is saved scrubbed (the typed value is never written). */

@@ -1,6 +1,6 @@
 import { browser } from "@wdio/globals";
 import { closeKit, login, openApp, openKit, sleep, withCase, type Kit } from "../../../../src/mobile/opentodo/kit.js";
-import { OT, signInSteps } from "../../../../src/mobile/opentodo/screens.js";
+import { OT, connectSteps, signInSteps } from "../../../../src/mobile/opentodo/screens.js";
 import { OTX } from "../../../../src/mobile/opentodo/lane1-screens.js";
 import { OT_PROXY_PORT } from "../../../../src/mobile/opentodo/fault-proxy.js";
 import { removeTasksTitled, sentinel, sweepTasks } from "../../../../src/mobile/opentodo/sentinel.js";
@@ -72,7 +72,11 @@ describe("DISC d3c LEAK-001: compaction after a bulk sync", () => {
       discLine("d3c bulk tasks", `created ${String(created)}, other answers ${String(other)}`, kit.run.log);
 
       const viaProxy = smokeSeedFor(kit.seed, "owner", `http://127.0.0.1:${String(OT_PROXY_PORT)}`);
-      for (const step of signInSteps(browser, viaProxy, kit.common)) {
+      // After a sign out the app opens the server screen again (run 48071654796: email never shown): connect first, as openApp does.
+      for (const step of [
+        ...connectSteps(browser, viaProxy, kit.common),
+        ...signInSteps(browser, viaProxy, kit.common),
+      ]) {
         await kit.run.step(browser, step);
       }
       await sleep(240_000);

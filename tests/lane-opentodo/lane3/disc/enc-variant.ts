@@ -56,24 +56,34 @@ export interface Variant {
   readonly observeMs?: number;
 }
 
+/**
+ * Fresh app, then the lane 2 route to the "Set up encryption" form (proven selectors). Shared by every encrypted probe.
+ * Each step checks the encryption page title, so a wrong page stops the route (false) instead of continuing on it.
+ */
+export async function reachSetupForm(kit: Kit, role: OtRole, log: (line: string) => void): Promise<boolean> {
+  await openApp(browser, kit, role);
+  await tapOn(browser, OT.openMenu, { ...kit.common, name: "open menu" });
+  await sleep(1500);
+  await tapOn(browser, OT.account(kit.seed.users[role].name), { ...kit.common, name: "account" });
+  await tapOn(browser, OT.settingsMenuItem, { ...kit.common, name: "settings item" });
+  if (!(await clickText("Account", log, "Account section"))) return false;
+  if (!(await clickText(ON_PAGE, log, "encryption page"))) return false;
+  await recordScreen(`${role}-01-encryption-page`, [], log);
+  if (!(await stillOnPage())) {
+    discStop(kit, `enc ${role} encryption page`, "the encryption page title is not in the dump");
+    return false;
+  }
+  if (!(await clickText("Set up encryption", log, "Set up encryption"))) return false;
+  await recordScreen(`${role}-02-form-empty`, [], log);
+
+  return true;
+}
+
 /** Returns true when the acknowledgement step was reached (the account is then encrypted), false otherwise. */
 export async function runEncVariant(kit: Kit, v: Variant): Promise<boolean> {
   const log = kit.run.log;
   discLine(`enc ${v.name} setup`, `role ${v.role}, passphrase length ${String(v.length)}`, log);
-  await openApp(browser, kit, v.role);
-  await tapOn(browser, OT.openMenu, { ...kit.common, name: "open menu" });
-  await sleep(1500);
-  await tapOn(browser, OT.account(kit.seed.users[v.role].name), { ...kit.common, name: "account" });
-  await tapOn(browser, OT.settingsMenuItem, { ...kit.common, name: "settings item" });
-  if (!(await clickText("Account", log, "Account section"))) return false;
-  if (!(await clickText(ON_PAGE, log, "encryption page"))) return false;
-  await recordScreen(`${v.name}-01-encryption-page`, [], log);
-  if (!(await stillOnPage())) {
-    discStop(kit, `enc ${v.name} encryption page`, "the encryption page title is not in the dump");
-    return false;
-  }
-  if (!(await clickText("Set up encryption", log, "Set up encryption"))) return false;
-  await recordScreen(`${v.name}-02-form-empty`, [], log);
+  if (!(await reachSetupForm(kit, v.role, log))) return false;
 
   const pass = passphraseOf(v.length);
   const secrets = [pass];

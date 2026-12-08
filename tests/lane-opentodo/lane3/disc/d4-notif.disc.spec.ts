@@ -15,7 +15,7 @@ import {
 import { waitReady } from "../../../../src/mobile/ready.js";
 import { tapOn } from "../../../../src/mobile/typing.js";
 import { PKG } from "../../lane2/helpers.js";
-import { DISC_DIR, discLine, discStop } from "./support.js";
+import { DISC_DIR, discDump, discLine, discStop } from "./support.js";
 
 /**
  * TEMPORARY discovery (remove before the PR is marked ready). OpenTodo lane 3, job p3-ot-l3-disc-b, probe d4 (NOTIF-001).
@@ -111,8 +111,21 @@ describe("DISC d4 NOTIF-001: reminders on a locked phone", () => {
       // proven in lane 1 (OTX.destination). The rows are then found by title in the Today list.
       await tapOn(browser, OTX.destination("Today"), { ...kit.common, name: "Today" });
       await sleep(3000);
+      await discDump(browser, "d4-today");
+      // Run 48071654796: the rows were not in Today within 120 s, and the Today dump was not saved. The dump above is the
+      // evidence; a second place is tried once (Upcoming, the destination that lists timed tasks of the next days).
+      const inToday = await browser
+        .$(OTX.task(urgent))
+        .isDisplayed()
+        .catch(() => false);
+      discLine("d4 urgent row in Today", String(inToday), kit.run.log);
+      if (!inToday) {
+        await tapOn(browser, OTX.destination("Upcoming"), { ...kit.common, name: "Upcoming" });
+        await sleep(3000);
+        await discDump(browser, "d4-upcoming");
+      }
       await waitReady(browser, async () => (await browser.$(OTX.task(urgent)).isDisplayed()) || undefined, {
-        what: "sentinel rows in the Today list",
+        what: "sentinel rows in Today or Upcoming",
         timeoutMs: 120_000,
       });
 
