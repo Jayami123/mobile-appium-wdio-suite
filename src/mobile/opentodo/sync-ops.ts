@@ -25,7 +25,7 @@ const ENTITY_ID = /^[A-Za-z0-9._:@+=~-]{1,64}$/;
 
 export interface SyncOp {
   readonly id: string;
-  readonly entity: "task" | "note";
+  readonly entity: "task" | "note" | "reminder";
   readonly entityId: string;
   readonly field: string;
   readonly value: unknown;
@@ -65,7 +65,7 @@ export function runnerDeviceId(runId: string, label: string, random: string): st
 /** One op. Every field the server checks is checked here: the entity id alphabet, a positive integer `ts`, the device id. */
 export function buildOp(input: {
   id: string;
-  entity: "task" | "note";
+  entity: "task" | "note" | "reminder";
   entityId: string;
   field: string;
   value: unknown;
