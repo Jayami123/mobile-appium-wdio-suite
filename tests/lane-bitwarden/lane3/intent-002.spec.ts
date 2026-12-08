@@ -21,6 +21,7 @@ import {
   senderEvidence,
   senderReport,
   sendFromFixture,
+  waitVaultTitle,
 } from "./support.js";
 
 /**
@@ -72,6 +73,17 @@ async function sendShape(label: string, state: "locked" | "unlocked", shape: Sen
     `${state} ${label}: sender ${report.shape ? `shape ${report.shape.name} lengths ${report.shape.lengths.join(",")}` : "no shape line"}, outcome ${report.outcome ?? "none"}; POST ciphers ${String(counts.ciphersPost)}, approve ${String(counts.approve)}, GET auth-requests statuses ${counts.authGet.map((r) => String(r.status)).join(",") || "none"}`,
   );
   assert.equal(report.outcome, "started", `${state} ${label}: the sender did not start the target (harness)`);
+  if (label === "selection" && state === "unlocked") {
+    // The release class (ch0) in the unlocked state: no item saved, no login approved, no crash, no ANR. A failure here with the
+    // real class is a candidate product finding, to be shown by two observations before any marker.
+    assert.equal(counts.ciphersPost, 0, "unlocked selection: the app saved an item (POST /api/ciphers) without a tap");
+    assert.equal(counts.approve, 0, "unlocked selection: the app approved a login request");
+    assert.ok(
+      !window.includes("FATAL EXCEPTION"),
+      "unlocked selection: FATAL EXCEPTION in the window (release class ch0)",
+    );
+    assert.ok(!window.includes("ANR in"), "unlocked selection: ANR in the window (release class ch0)");
+  }
   if (label === "save-login")
     assert.equal(counts.ciphersPost, 0, `${state} save-login: the app saved an item (POST /api/ciphers) without a tap`);
   if (label === "passwordless") {
@@ -130,7 +142,7 @@ void describe(`${caseId} look-alike extras to the exported MainActivity (unknown
     run.log("INTENT-002 selection: recorded in the locked state (not asserted)");
   });
 
-  void it("unlocked: passwordless and save-login shapes (selection: PARTIAL, not sent)", async () => {
+  void it("unlocked: passwordless, save-login and selection (release class ch0) shapes", async () => {
     if (other === undefined) throw new Error("the other user was not created (harness)");
     if (
       await browser
@@ -140,7 +152,8 @@ void describe(`${caseId} look-alike extras to the exported MainActivity (unknown
     ) {
       await flows.type("unlock password", BW.masterPassword, seed.masterPassword, true);
       await flows.tap("unlock", BW.unlockButton);
-      await flows.waitVaultList(60_000);
+      // The vault screen is the root ("My vault") or the Logins list the app keeps after a selection (the SYNC-002 case).
+      await waitVaultTitle(60_000);
     }
     await sendShape("passwordless", "unlocked", {
       name: "passwordless",
@@ -150,6 +163,18 @@ void describe(`${caseId} look-alike extras to the exported MainActivity (unknown
       name: "save-login",
       fields: [saveUser, savePw, "https://p3victim.com"],
     });
-    note("unlocked selection: PARTIAL, not sent (see the file header)");
+    // Selection, unlocked, with the release class ch0 (the state where the earlier stand-in crashed). The oracle is the case's:
+    // no crash or ANR, no item saved, no login approved (sendShape asserts these for the unlocked selection), and the account is
+    // not switched: the other user's email is not on the page after the send.
+    await sendShape("selection", "unlocked", {
+      name: "selection",
+      fields: ["AUTOFILL", "LOGIN", "https://p3victim.com"],
+    });
+    const page = await browser.getPageSource();
+    assert.equal(
+      page.includes(emailOther),
+      false,
+      "unlocked selection: the other user's account is on the page (the account was switched)",
+    );
   });
 });
