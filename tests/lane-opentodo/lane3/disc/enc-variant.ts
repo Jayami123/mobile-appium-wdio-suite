@@ -61,7 +61,20 @@ export interface Variant {
  * Each step checks the encryption page title, so a wrong page stops the route (false) instead of continuing on it.
  */
 export async function reachSetupForm(kit: Kit, role: OtRole, log: (line: string) => void): Promise<boolean> {
-  await openApp(browser, kit, role);
+  try {
+    await openApp(browser, kit, role);
+  } catch (error) {
+    const source = await browser.getPageSource();
+    if (source.includes("No connection")) {
+      discStop(
+        kit,
+        "encrypted setup route",
+        "HARNESS: the connect screen shows No connection (the server is not reachable from the emulator); no verdict",
+      );
+      return false;
+    }
+    throw error;
+  }
   await tapOn(browser, OT.openMenu, { ...kit.common, name: "open menu" });
   await sleep(1500);
   await tapOn(browser, OT.account(kit.seed.users[role].name), { ...kit.common, name: "account" });
