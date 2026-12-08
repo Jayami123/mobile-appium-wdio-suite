@@ -120,6 +120,13 @@ describe("DISC b1 plan B: encryption enabled through the API, unlocked in the ap
       await sleep(800);
       await typeByKeys(passphrase);
       discLine("b1 typed the passphrase into the password field", "yes (masked)", log);
+      // The app's connection state, read where it is possible: the WebView's navigator.onLine (a harmless read; an error is logged).
+      try {
+        const online: unknown = await browser.execute("return navigator.onLine");
+        discLine("b1 navigator.onLine (before unlock)", String(online), log);
+      } catch (error) {
+        discLine("b1 navigator.onLine", `not readable: ${error instanceof Error ? error.name : "error"}`, log);
+      }
 
       source = await browser.getPageSource();
       const unlockButton = boundsOfNode(
@@ -143,6 +150,7 @@ describe("DISC b1 plan B: encryption enabled through the API, unlocked in the ap
         discLine(`b1 unlock poll ${String(t)}`, JSON.stringify(summary(scrubbed)).slice(0, 300), log);
       }
       writeFileSync(join(DIR, "after-unlock.xml"), scrubSource(source, [passphrase]), "utf8");
+      // Proxy entries of the app during the whole run (the unlock is the last part).
       // Run 48172698923: the unlock showed "You are offline". The fault proxy's record of what the app asked for (method,
       // path, status, action; no bodies, no cookies) shows whether the app reached the server during the unlock.
       for (const e of kit.proxy.entries.slice(-30)) {

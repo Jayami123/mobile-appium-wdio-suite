@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { browser } from "@wdio/globals";
 import { shell } from "../../../../src/oracles/adb.js";
+import { forceStop } from "../../../../src/mobile/opentodo/display.js";
 import { closeKit, login, openApp, openKit, sleep, withCase, type Kit } from "../../../../src/mobile/opentodo/kit.js";
 import { idOf, postSync } from "../../../../src/mobile/opentodo/sync-client.js";
 import { buildOp, nextStamp, runnerDeviceId, type SyncOp } from "../../../../src/mobile/opentodo/sync-ops.js";
@@ -94,36 +95,53 @@ describe("DISC a1 plan A: reminders written through the sync log, scheduled and 
       discLine("a1 sync answer keys", Object.keys((sent.body as object | null) ?? {}).join(","), log);
       if (sent.status !== 200) throw new Error(`HARNESS ERROR: the runner's exchange answered ${String(sent.status)}`);
 
-      // Precondition: run 48172698923 showed the app's channels at importance NONE (notifications switched off), so no
-      // reminder text could reach the shelf. The runtime permission is granted by pm (no UI prompt), and the state is read
-      // before and after. A precondition, not a product claim.
-      const before = await shell("dumpsys notification 2>&1 | grep -m1 'app.opentodo' ; true");
-      discLine("a1 notification line before the grant", before.trim().slice(0, 160), log);
+      // Precondition (the notification permission): pm grant, then appops and the channel importance. The channels are
+      // created when the app starts, so the app is force-stopped and relaunched after the grant and the importance is read again.
+      const chan = async (): Promise<string> =>
+        (await shell(`dumpsys notification 2>&1 | grep -E "app.opentodo|importance=" | head -12; true`))
+          .trim()
+          .replace(/\s+/g, " ")
+          .slice(0, 400);
+      discLine("a1 channels before the grant", await chan(), log);
       discLine(
         "a1 pm grant POST_NOTIFICATIONS, exit status",
-        (await shell("pm grant app.opentodo android.permission.POST_NOTIFICATIONS >/dev/null 2>&1; echo $?")).trim(),
+        (
+          await shell(
+            "pm grant app.opentodo pm grant app.opentodo android.permission.POST_NOTIFICATIONS >/dev/null 2>&1; echo $?",
+          )
+        ).trim(),
+        log,
+      );
+      discLine(
+        "a1 appops POST_NOTIFICATION",
+        (await shell("appops get app.opentodo POST_NOTIFICATION 2>&1; true")).trim().slice(0, 200),
         log,
       );
       await openApp(browser, kit, "owner");
-      // Bounded: the alarm lines of the package, read every 15 s for up to 90 s (no taps).
-      let alarmLines = "";
+      await forceStop("app.opentodo");
+      await shell("am start -n app.opentodo/.MainActivity 2>&1; true");
+      await sleep(8000);
+      discLine("a1 channels after the relaunch", await chan(), log);
+
+      // Alarms: the full entry lines of the package, the device clock, read every 15 s for up to 90 s.
+      let alarmRaw = "";
       for (let t = 0; t < 6; t += 1) {
-        alarmLines = await shell(`dumpsys alarm 2>&1 | grep -i opentodo | head -12; true`);
-        discLine(
-          `a1 alarm lines (read ${String(t)})`,
-          alarmLines.trim().replace(/\s+/g, " ").slice(0, 400) || "none",
-          log,
-        );
-        if (alarmLines.trim().length > 0) break;
+        alarmRaw = await shell("dumpsys alarm 2>&1 | grep -A12 'app.opentodo'; true");
+        if (/RTC_WAKEUP/.test(alarmRaw)) break;
         await sleep(15_000);
       }
-      writeFileSync(join(DIR, "alarm.txt"), alarmLines, "utf8");
-      const whenLines = await shell(
-        "dumpsys alarm 2>&1 | grep -A6 'app.opentodo' | grep -E 'when|RTC|app.opentodo' | head -20; true",
-      );
-      discLine("a1 alarm when lines", whenLines.trim().replace(/\s+/g, " ").slice(0, 600) || "none", log);
+      const clock = (await shell("date +%s%3N; true")).trim();
+      discLine("a1 device clock (ms)", clock, log);
+      discLine("a1 planned fire_at (ms)", String(fireAt), log);
+      writeFileSync(join(DIR, "alarm.txt"), alarmRaw, "utf8");
+      for (const line of alarmRaw
+        .split("\n")
+        .filter((l) => /RTC|when|opentodo/.test(l))
+        .slice(0, 16)) {
+        discLine("a1 alarm line", line.trim().slice(0, 220), log);
+      }
 
-      // Lock: generated PIN, masked before use, the command output discarded, the exit status read.
+      // Lock: generated PIN, masked before use, the output discarded, the exit status read.
       const newPin = generatePin();
       process.stdout.write(maskCommand(newPin));
       pin = newPin;
@@ -131,29 +149,44 @@ describe("DISC a1 plan A: reminders written through the sync log, scheduled and 
       await shell("input keyevent 26; true");
       await sleep(2000);
       await shell("input keyevent 26; true");
+      await sleep(2000);
+      // The lock proof: the keyguard state and the focused window, read before the wait.
+      const proof = await shell(
+        "dumpsys window 2>&1 | grep -E 'mCurrentFocus|isKeyguardShowing|mDreamingLockscreen' | head -4; true",
+      );
+      discLine("a1 lock proof", proof.trim().replace(/\s+/g, " ").slice(0, 300), log);
 
-      // Wait past the fire time (the reminders are due at fireAt), then read the shelf and the lock screen.
+      // Wait until the later fire time plus a margin, then read the package's alarms and notifications in full.
       const waitMs = fireAt + 30_000 - Date.now();
       if (waitMs > 0) await sleep(waitMs);
-      const shelf = await shell(`dumpsys notification --noredact 2>&1 | grep -A14 "app.opentodo" | head -160; true`);
-      const shelfScrubbed = scrubSource(shelf, [newPin]);
-      writeFileSync(join(DIR, "shelf.txt"), shelfScrubbed, "utf8");
-      discLine("a1 shelf shows normal title", String(shelfScrubbed.includes(normal)), log);
-      discLine("a1 shelf shows urgent title", String(shelfScrubbed.includes(urgent)), log);
-      discLine("a1 shelf visibility lines", (shelfScrubbed.match(/visibility=\w+/g) ?? []).slice(0, 4).join(" "), log);
-      const window = await shell("dumpsys window | grep -E 'isKeyguardShowing|mDreamingLockscreen' | head -2; true");
-      discLine("a1 keyguard state", window.trim().replace(/\s+/g, " ").slice(0, 200), log);
-      await shell(
-        "uiautomator dump /data/local/tmp/a1-lock.xml >/dev/null 2>&1; cat /data/local/tmp/a1-lock.xml 2>/dev/null; true",
-      )
-        .then((xml) => {
-          const scrubbed = scrubSource(xml, [newPin]);
-          writeFileSync(join(DIR, "lock-screen.xml"), scrubbed, "utf8");
-          discLine("a1 lock screen dump saved", String(scrubbed.length) + " bytes", log);
-        })
-        .catch(() => {
-          discLine("a1 lock screen dump", "unavailable", log);
-        });
+      const alarmsAfter = await shell("dumpsys alarm 2>&1 | grep -A12 'app.opentodo'; true");
+      writeFileSync(join(DIR, "alarm-after.txt"), alarmsAfter, "utf8");
+      discLine("a1 device clock after the wait (ms)", (await shell("date +%s%3N; true")).trim(), log);
+      const full = await shell("dumpsys notification --noredact 2>&1; true");
+      const block = full.split("\n");
+      const at = block.findIndex((l) => l.includes("app.opentodo"));
+      const pkgLines = at < 0 ? [] : block.slice(Math.max(0, at - 2), at + 120);
+      const scrubbed = scrubSource(pkgLines.join("\n"), [newPin]);
+      writeFileSync(join(DIR, "notifications-full.txt"), scrubbed, "utf8");
+      discLine("a1 notification block lines", String(pkgLines.length), log);
+      discLine("a1 shelf shows normal title", String(scrubbed.includes(normal)), log);
+      discLine("a1 shelf shows urgent title", String(scrubbed.includes(urgent)), log);
+      discLine("a1 shelf visibility lines", (scrubbed.match(/visibility=\w+/g) ?? []).slice(0, 4).join(" "), log);
+      discLine(
+        "a1 shelf public version lines",
+        (scrubbed.match(/publicVersion=\S+/g) ?? []).slice(0, 2).join(" "),
+        log,
+      );
+
+      // The lock screen: the UI hierarchy (uiautomator writes to /sdcard), the dump's own output kept.
+      const dumpOut = await shell("uiautomator dump /sdcard/lock.xml 2>&1; cat /sdcard/lock.xml 2>/dev/null; true");
+      const lockXml = dumpOut.includes("<hierarchy") ? dumpOut.slice(dumpOut.indexOf("<hierarchy")) : "";
+      writeFileSync(join(DIR, "lock-screen.xml"), scrubSource(lockXml, [newPin]), "utf8");
+      discLine(
+        "a1 lock screen dump",
+        lockXml.length > 0 ? `${String(lockXml.length)} bytes` : `none: ${dumpOut.trim().slice(0, 120)}`,
+        log,
+      );
     });
   });
 });
