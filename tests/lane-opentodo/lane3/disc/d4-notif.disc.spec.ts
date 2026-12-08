@@ -124,7 +124,7 @@ describe("DISC d4 NOTIF-001: reminders on a locked phone", () => {
         await sleep(3000);
         await discDump(browser, "d4-upcoming");
       }
-      await waitReady(browser, async () => (await browser.$(OTX.task(urgent)).isDisplayed()) || undefined, {
+      await waitReady(browser, async () => (await browser.$(OTX.textContains(urgent)).isDisplayed()) || undefined, {
         what: "sentinel rows in Today or Upcoming",
         timeoutMs: 120_000,
       });
