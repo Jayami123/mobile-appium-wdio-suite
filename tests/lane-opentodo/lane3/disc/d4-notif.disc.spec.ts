@@ -119,17 +119,19 @@ async function openTaskAndReminderMenu(title: string, label: string): Promise<bo
   await sleep(1500);
   // The presets are taken from the dump; the preset is tapped only when its exact text is there.
   const presets = await dumpScrubbed(`d4-${label}-add-reminder`);
-  const preset = presets.includes('text="Before the due time"');
-  discLine(`d4 ${label} preset 'Before the due time' in the dump after Add reminder`, String(preset), kit.run.log);
+  // Run 48151072338 (d4-normal-add-reminder.xml): the presets are MenuItems under "BEFORE THE DUE TIME": "At due time",
+  // "10 minutes before", "30 minutes before", "1 hour before", "1 day before", "Custom…", "At a time…". "At due time" is used.
+  const preset = presets.includes('text="At due time"');
+  discLine(`d4 ${label} preset 'At due time' in the dump after Add reminder`, String(preset), kit.run.log);
   if (!preset) {
     discStop(
       kit,
       `d4 ${label} preset`,
-      "no 'Before the due time' item after Add reminder (see d4-<label>-add-reminder.xml for the labels shown)",
+      "no 'At due time' item after Add reminder (see d4-<label>-add-reminder.xml for the labels shown)",
     );
     return false;
   }
-  await browser.$('android=new UiSelector().text("Before the due time")').click();
+  await browser.$('android=new UiSelector().text("At due time")').click();
   await sleep(2000);
   return true;
 }

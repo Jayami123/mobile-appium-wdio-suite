@@ -187,12 +187,13 @@ export async function runEncVariant(kit: Kit, v: Variant): Promise<boolean> {
     return false;
   }
 
-  // Both fields must hold the same value. Read here in-process and compared; only the boolean is printed (never the text).
-  const held = (await passwordFields()).map((f) => f.getText());
-  const values = await Promise.all(held);
+  // Run 48151072338: getText() on a password field returns the masked characters, so a comparison with the passphrase is always
+  // false (a test bug, not a finding). What the UI exposes is the length of the masked text: both lengths are recorded, and
+  // the equality of the two values is NOT observable here (it is only judged by the form's own mismatch message, if any).
+  const lengths = (await Promise.all((await passwordFields()).map((f) => f.getText()))).map((t) => t.length);
   discLine(
-    `enc ${v.name} both fields hold the same value`,
-    String(values.length === 2 && values.every((t) => t === pass)),
+    `enc ${v.name} masked lengths of the two fields (equality of values not observable)`,
+    `${lengths.join(",")} expected ${String(v.length)}`,
     log,
   );
 
