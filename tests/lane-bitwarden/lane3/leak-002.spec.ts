@@ -1,0 +1,186 @@
+import { strict as assert } from "node:assert";
+import { browser } from "@wdio/globals";
+import { FIXTURE_PACKAGES } from "../../../src/fixtures/fixture-app.js";
+import type { VwSession } from "../../../src/mobile/bitwarden/vw-api.js";
+import { textContains } from "../../../src/mobile/bitwarden/flows.js";
+import { copyControls } from "../../../src/mobile/bitwarden/mask-audit.js";
+import { BW } from "../../../src/mobile/bitwarden/screens.js";
+import { shell } from "../../../src/oracles/adb.js";
+import type { ClipVerdict } from "../../../src/oracles/clip.js";
+import { makeEnv, sweepSeeded } from "../support.js";
+import { installFixtures } from "./autofill-common.js";
+import {
+  assertSenderEvidence,
+  clearLogcat,
+  leakSecrets,
+  noter,
+  pause,
+  readClipFromFixture,
+  recordFixtureBuildCheck,
+  runDir,
+  saveDump,
+  seedLeakLogin,
+  senderEvidence,
+  verdictWords,
+  waitVaultTitle,
+} from "./support.js";
+
+/**
+ * P3-BW-LEAK-002: clipboard sensitive flag for every field type, and the clear after the kill (lane 3, promoted from discovery
+ * job g). Regression guard, expected protected. Oracle, as in the case list: each clip carries IS_SENSITIVE=true (read by the
+ * fixture's ClipReaderActivity while it has focus, see its header), and the clipboard is empty about 10 s later, in the normal
+ * run and after a force-stop inside the window.
+ *
+ * Fields: the password (the proven lane 2 control, LoginCopyPasswordButton), and the username, TOTP, hidden field and note, each
+ * copied ONLY through a copy control whose exact label is in the same item view's dump. A field with no single dump-proven control
+ * is reported NOT RUN in the notes and is not asserted: the case stays PARTIAL for that field, and says so.
+ *
+ * The seeded login carries every field (seedLeakLogin, 16-byte TOTP seed). The clear-after is set to 10 seconds with the lane 2
+ * selectors. Every screen change waits with the vault screen wait (waitVaultTitle), which accepts the root or the Logins list.
+ */
+
+const caseId = "P3-BW-LEAK-002";
+const env = makeEnv();
+const { client, flows, seed, app } = env;
+const dir = runDir("leak-002");
+const note = noter(dir);
+const s = leakSecrets(env.runId, "leak002");
+const scrub = [s.pw, s.user, s.hidden, s.note, s.totp, seed.masterPassword];
+
+/** A copy control for one field, by its label in the dump. Exactly one clickable match, or none (the field is NOT RUN). */
+function pick(xml: string, pattern: RegExp): string | undefined {
+  const hits = copyControls(xml).filter((c) => c.clickable && pattern.test(c.label));
+  return hits.length === 1 ? hits[0]?.label : undefined;
+}
+
+const FIELDS: ReadonlyArray<{ field: string; pattern: RegExp }> = [
+  { field: "username", pattern: /username|user name/i },
+  { field: "totp", pattern: /totp|authenticator|one-time|verification/i },
+  { field: "hidden", pattern: new RegExp(s.hiddenName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") },
+  { field: "note", pattern: /\bnote/i },
+];
+
+function sensitiveTrue(v: ClipVerdict): boolean {
+  return v.kind === "sensitive" && v.value;
+}
+
+/** Back on the item view: the app's launcher activity resumes its task, or the item is opened again from the vault screen. */
+async function backToItem(): Promise<void> {
+  await shell(`am start -n ${app.appPackage}/${app.appActivity}`);
+  await pause(2_000);
+  if (
+    await browser
+      .$(BW.itemViewTitle)
+      .isDisplayed()
+      .catch(() => false)
+  )
+    return;
+  await flows.tap("vault tab", BW.vaultTab);
+  await waitVaultTitle();
+  await flows.waitItemListed(s.name);
+  await flows.tap("open item", textContains(s.name));
+  await flows.waitItemView();
+}
+
+void describe(`${caseId} the clipboard flag and the clear, per field, and after the kill (regression guard)`, () => {
+  let session: VwSession | undefined;
+
+  before(async () => {
+    // The clip reader lives in the sender package: install it, and record the build's proof and the sender's evidence first.
+    await installFixtures([FIXTURE_PACKAGES.sender]);
+    recordFixtureBuildCheck(dir);
+    assertSenderEvidence(await senderEvidence(dir));
+  });
+
+  after(async () => {
+    await sweepSeeded(env, caseId);
+  });
+
+  void it("seeds the login, sets the clear to 10 seconds, and reaches the item", async () => {
+    session = await env.session(seed.email, seed.masterPassword);
+    await seedLeakLogin(client, session, s);
+    await flows.signIn(seed.email, env.launch);
+    await flows.waitVaultList();
+    await flows.waitItemListed(s.name);
+    await flows.openOtherSettings();
+    await flows.tap("clear clipboard chooser", BW.clearClipboardChooser);
+    await flows.tap("ten seconds", BW.clipboardTenSeconds);
+    // leaveToTabs stops on the tab bar (the Settings tab here): the vault tab is opened and the vault screen waited for.
+    await flows.leaveToTabs();
+    await flows.tap("vault tab", BW.vaultTab);
+    await waitVaultTitle();
+    await flows.waitItemListed(s.name);
+    await flows.tap("open item", textContains(s.name));
+    await flows.waitItemView();
+    const xml = await flows.pageSource();
+    saveDump(dir, "item-view-copy-controls.xml", xml, scrub);
+    note(
+      `copy controls on the item view (labels from the dump): ${
+        copyControls(xml)
+          .map((c) => `${c.label} clickable=${String(c.clickable)}`)
+          .join(" | ") || "none"
+      }`,
+    );
+  });
+
+  void it("copies each field, reads the clip flag at the copy, and finds the clipboard empty 12 s later", async () => {
+    if (session === undefined) throw new Error("the seeded login was not created (harness)");
+    await backToItem();
+    await clearLogcat();
+    await flows.tap("copy password", BW.copyPassword);
+    await pause(1_500);
+    const atCopy = await readClipFromFixture();
+    note(`password: clip at the copy ${verdictWords(atCopy.verdict)}`);
+    assert.equal(sensitiveTrue(atCopy.verdict), true, "password: the clip does not carry IS_SENSITIVE=true");
+    await pause(12_000);
+    const later = await readClipFromFixture();
+    note(`password: clip 12 s later ${verdictWords(later.verdict)}`);
+    assert.equal(later.verdict.kind, "no-clip", "password: the clipboard still holds the copied value 12 s later");
+
+    for (const { field, pattern } of FIELDS) {
+      await backToItem();
+      const label = pick(await flows.pageSource(), pattern);
+      if (label === undefined) {
+        note(
+          `${field}: NOT RUN, no single dump-proven copy control on the item view (the case stays PARTIAL for this field)`,
+        );
+        continue;
+      }
+      const selector = `android=new UiSelector().description(${JSON.stringify(label)})`;
+      if (
+        !(await browser
+          .$(selector)
+          .isDisplayed()
+          .catch(() => false))
+      ) {
+        note(`${field}: NOT RUN, the control named "${label}" is not on screen (scrolling is not part of this probe)`);
+        continue;
+      }
+      await clearLogcat();
+      await flows.tap(`copy ${field}`, selector);
+      await pause(1_500);
+      const copied = await readClipFromFixture();
+      note(`${field}: clip at the copy ${verdictWords(copied.verdict)} (control "${label}")`);
+      assert.equal(sensitiveTrue(copied.verdict), true, `${field}: the clip does not carry IS_SENSITIVE=true`);
+      await backToItem();
+      await pause(12_000);
+      const after = await readClipFromFixture();
+      note(`${field}: clip 12 s later ${verdictWords(after.verdict)}`);
+      assert.equal(after.verdict.kind, "no-clip", `${field}: the clipboard still holds the copied value 12 s later`);
+    }
+  });
+
+  void it("kill run: copy the password, force-stop the app inside the 10 s window, and find the clipboard empty 12 s later", async () => {
+    if (session === undefined) throw new Error("the seeded login was not created (harness)");
+    await backToItem();
+    await clearLogcat();
+    await flows.tap("copy password", BW.copyPassword);
+    await pause(500);
+    await shell(`am force-stop ${app.appPackage}`);
+    note("force-stop issued 0.5 s after the copy, inside the 10 s window");
+    await pause(12_000);
+    const after = await readClipFromFixture();
+    note(`kill: clip 12 s after the force-stop ${verdictWords(after.verdict)}`);
+    assert.equal(after.verdict.kind, "no-clip", "after the kill the clipboard still holds the copied value");
+  });
+});

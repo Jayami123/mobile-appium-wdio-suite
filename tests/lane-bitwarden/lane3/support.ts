@@ -17,6 +17,7 @@ import { dumpManifest } from "../../../src/mobile/bitwarden/manifest.js";
 import { type NodeReport, nodeReports } from "../../../src/mobile/bitwarden/mask-audit.js";
 import { sentinel } from "../../../src/mobile/bitwarden/sentinel.js";
 import type { Flows } from "../../../src/mobile/bitwarden/flows.js";
+import { alertAccept } from "../../../src/mobile/bitwarden/alert.js";
 import { BW } from "../../../src/mobile/bitwarden/screens.js";
 import type { VwClient, VwSession } from "../../../src/mobile/bitwarden/vw-api.js";
 import { readAppIdentity } from "../../../src/mobile/pins.js";
@@ -312,4 +313,51 @@ export async function loginWithPassword(
   await flows.tap("log in", BW.loginWithMasterPassword);
   await pause(4_000);
   return isShown(BW.vaultTitle);
+}
+
+/**
+ * Waits for the two-step (TOTP) field or an error alert, whichever the app shows first. An error alert can cover the field (the
+ * replayed-callback runs of INTENT-001 showed "TOTP code is not a number" over the two-step screen), so the field alone is not the
+ * only state. Returns which one was seen; a timeout throws a labelled error.
+ */
+export async function waitTwoStepOrAlert(timeoutMs = 60_000): Promise<"field" | "alert"> {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    if (
+      await browser
+        .$(BW.twoStepCode)
+        .isDisplayed()
+        .catch(() => false)
+    )
+      return "field";
+    if (
+      await browser
+        .$(BW.alertTitle)
+        .isDisplayed()
+        .catch(() => false)
+    )
+      return "alert";
+    if (Date.now() > end) throw new Error(`two-step screen or alert: neither within ${String(timeoutMs / 1000)} s`);
+    await pause(1_000);
+  }
+}
+
+/**
+ * Dismisses the error alert shown now, with the accept label read from its own page source (alert.ts alertAccept); the resource
+ * id is the fallback when no label sits at the button's bounds. Returns the refusal text (the content node) for the record.
+ */
+export async function dismissAlertFromDump(dir: string, file: string): Promise<string> {
+  const xml = await browser.getPageSource();
+  saveDump(dir, file, xml, []);
+  const accept = alertAccept(xml);
+  if (accept === undefined) throw new Error("harness: an alert was expected but its accept button is not in the dump");
+  const selector =
+    accept.label === undefined ? BW.alertOkay : `android=new UiSelector().description(${JSON.stringify(accept.label)})`;
+  const content = await browser
+    .$(BW.alertContent)
+    .getText()
+    .catch(() => "");
+  await browser.$(selector).click();
+  await pause(1_000);
+  return content;
 }
