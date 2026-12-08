@@ -73,3 +73,19 @@ per-IP login limit with the app (burst 10, then one per 60 s). Evidence: `docs/e
 ## Bitwarden lane 2
 
 Three jobs: `p3-bw-l2-masvs` (MASVS-001/002/003, suite `bw-l2-masvs`), `p3-bw-l2-screen` (MASVS-004/005 and A11Y-001, suite `bw-l2-screen`), `p3-bw-l2-net` (NET-001, suite `bw-l2-net`); each sets `P3_LANE: bitwarden`. The manifest cases read the pinned APK with `aapt2 dump xmltree` on the runner; the device cases use adb root (`dumpsys`, the data scan, `am start` with hostile intents, `cmd connectivity airplane-mode`) and Appium's `mobile: getClipboard`. Evidence: `docs/evidence/p3-bw-lane2.md`; plan: `docs/plans/2026-12-06-p3-bw-lane2.md`.
+
+## Bitwarden lane 3
+
+Permanent case jobs (suite named in brackets, each with `P3_LANE: bitwarden` and `scripts/ci/run-wdio.sh <suite> bitwarden`):
+`p3-bw-l3-sync-001` (`bw-l3-sync-001`), `p3-bw-l3-sync-002` (`bw-l3-sync-002`), `p3-bw-l3-leak-001` (`bw-l3-leak-001`),
+`p3-bw-l3-leak-002` (`bw-l3-leak-002`), `p3-bw-l3-intent-001` (`bw-l3-intent-001`), `p3-bw-l3-intent-002` (`bw-l3-intent-002`),
+`p3-bw-l3-autofill` (`bw-l3-autofill`, two spec files) and `p3-bw-l3-backup` (`bw-l3-backup`). The fixture APKs are built by
+`scripts/ci/build-fixture.sh` (four packages, or the control only for the backup job), and the job records the build's dex check
+and the sender's preflight evidence in its artifacts. Every job starts the Vaultwarden harness with `npm run harness:up:vaultwarden`
+and stops it with a guard, as the other Bitwarden jobs do. Artifacts are `p3-bw-l3-<job>-<run id>`. Evidence:
+`docs/evidence/p3-bw-lane3.md`; plan: `docs/plans/2026-12-07-p3-bw-lane3.md`.
+
+Known-bug rows (`expectDefect`) fail with their labelled assertion; a pass there reports the defect gone (`DefectGone`), so the
+marker is removed on purpose. The marker rows of this lane are `P3-BW-BUG-001` (autofill claim), `P3-BW-BUG-002` (masked
+editable fields) and `P3-BW-BUG-003` (extra token requests). The clipboard kill row of `P3-BW-LEAK-002` is an observation
+candidate and has no marker until a second valid observation.
