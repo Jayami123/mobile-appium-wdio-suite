@@ -55,6 +55,14 @@ function pick(xml: string, pattern: RegExp): string | undefined {
   return hits.length === 1 ? hits[0]?.label : undefined;
 }
 
+/** The custom fields the server stores for a cipher: the count and each type (0 text, 1 hidden). Names and values are never printed. */
+function storedFieldSummary(text: string): string {
+  const body = JSON.parse(text) as { fields?: unknown };
+  if (!Array.isArray(body.fields)) return "no fields array";
+  const types = body.fields.map((f: { type?: unknown }) => String(f.type));
+  return `${String(types.length)} custom field(s), types [${types.join(",")}]`;
+}
+
 /** The item view's scroll container from the dump: the first node with scrollable="true", as [left, top, right, bottom]. */
 function scrollBox(xml: string): [number, number, number, number] | undefined {
   const m = /<[\w.]+ [^>]*scrollable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(xml);
@@ -107,7 +115,11 @@ void describe(`${caseId} the clipboard flag and the clear, per field, and after 
 
   void it("seeds the login, sets the clear to 10 seconds, and reaches the item", async () => {
     session = await env.session(seed.email, seed.masterPassword);
-    await seedLeakLogin(client, session, s);
+    const cipherId = await seedLeakLogin(client, session, s);
+    // The server's copy of the seeded item: how many custom fields it stored and their types (never the values). Separates a
+    // seeding gap from an item view that does not render the field.
+    const stored = await client.rawCipher(session, "GET", cipherId);
+    note(`seeded cipher on the server: GET status ${String(stored.status)}, ${storedFieldSummary(stored.text)}`);
     await flows.signIn(seed.email, env.launch);
     await flows.waitVaultList();
     await flows.waitItemListed(s.name);
