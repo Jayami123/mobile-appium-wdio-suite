@@ -62,7 +62,7 @@ function dueNowPlus(minutes: number): { date: string; time: string } {
 }
 
 async function openTaskAndReminderMenu(title: string, label: string): Promise<boolean> {
-  await tapOn(browser, OTX.task(title), { ...kit.common, name: `open ${label} task` });
+  await tapOn(browser, OTX.textContains(title), { ...kit.common, name: `open ${label} task` });
   await sleep(1500);
   await dumpScrubbed(`d4-${label}-task-open`);
   if (!(await browser.$(OTX.textContains("Add reminder")).isExisting())) {
@@ -115,7 +115,7 @@ describe("DISC d4 NOTIF-001: reminders on a locked phone", () => {
       // Run 48071654796: the rows were not in Today within 120 s, and the Today dump was not saved. The dump above is the
       // evidence; a second place is tried once (Upcoming, the destination that lists timed tasks of the next days).
       const inToday = await browser
-        .$(OTX.task(urgent))
+        .$(OTX.textContains(urgent))
         .isDisplayed()
         .catch(() => false);
       discLine("d4 urgent row in Today", String(inToday), kit.run.log);

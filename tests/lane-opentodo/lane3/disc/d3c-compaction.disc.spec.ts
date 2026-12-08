@@ -6,7 +6,9 @@ import { OT_PROXY_PORT } from "../../../../src/mobile/opentodo/fault-proxy.js";
 import { removeTasksTitled, sentinel, sweepTasks } from "../../../../src/mobile/opentodo/sentinel.js";
 import { smokeSeedFor } from "../../../../src/mobile/opentodo/seed.js";
 import { waitReady } from "../../../../src/mobile/ready.js";
-import { discLine, discStop } from "./support.js";
+import { discDump, discLine, discStop } from "./support.js";
+import { shell } from "../../../../src/oracles/adb.js";
+import { PKG } from "../../lane2/helpers.js";
 import { leveldbStat, plainSignOut, relaunchQuiet, scanAll } from "./leak-support.js";
 
 /**
@@ -72,19 +74,37 @@ describe("DISC d3c LEAK-001: compaction after a bulk sync", () => {
       discLine("d3c bulk tasks", `created ${String(created)}, other answers ${String(other)}`, kit.run.log);
 
       const viaProxy = smokeSeedFor(kit.seed, "owner", `http://127.0.0.1:${String(OT_PROXY_PORT)}`);
-      // Run 48078836729: after the relaunch the app showed the signed-in Inbox (the sentinel row still listed), so the plain sign
-      // out did not hold across the relaunch: an observation. The connect and sign in steps run only when the server screen or
-      // the sign-in form is shown; otherwise the probe continues signed in.
-      const shown = await browser.getPageSource();
-      const signedIn = shown.includes('text="Inbox – OpenTodo"');
-      discLine("d3c signed in before the sign in steps (Inbox shown)", String(signedIn), kit.run.log);
-      if (!signedIn) {
+      // relaunchQuiet ends with a force-stop, so the app is started again here and the screen shown is dumped and routed by
+      // its content: the Inbox (signed in), the server screen, the sign-in form, or anything else (a labelled stop).
+      await shell(`am start -n ${PKG}/.MainActivity 2>&1; true`);
+      await sleep(15_000);
+      const shown = await discDump(browser, "d3c-after-relaunch");
+      const screen = shown.includes('text="Inbox – OpenTodo"')
+        ? "inbox"
+        : shown.includes('text="Server address"')
+          ? "server"
+          : shown.includes('text="Email"')
+            ? "sign-in"
+            : "other";
+      discLine("d3c screen after the relaunch", screen, kit.run.log);
+      if (screen === "server") {
         for (const step of [
           ...connectSteps(browser, viaProxy, kit.common),
           ...signInSteps(browser, viaProxy, kit.common),
         ]) {
           await kit.run.step(browser, step);
         }
+      } else if (screen === "sign-in") {
+        for (const step of signInSteps(browser, viaProxy, kit.common)) {
+          await kit.run.step(browser, step);
+        }
+      } else if (screen === "other") {
+        discStop(
+          kit,
+          "d3c after the relaunch",
+          "the screen shown is not the Inbox, the server screen or the sign-in form (see d3c-after-relaunch.xml)",
+        );
+        return;
       }
       await sleep(240_000);
       await relaunchQuiet(30);
