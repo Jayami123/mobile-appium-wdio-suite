@@ -55,6 +55,13 @@ function pick(xml: string, pattern: RegExp): string | undefined {
   return hits.length === 1 ? hits[0]?.label : undefined;
 }
 
+/** The item view's scroll container from the dump: the first node with scrollable="true", as [left, top, right, bottom]. */
+function scrollBox(xml: string): [number, number, number, number] | undefined {
+  const m = /<[\w.]+ [^>]*scrollable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(xml);
+  if (m === null) return undefined;
+  return [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+}
+
 const FIELDS: ReadonlyArray<{ field: string; pattern: RegExp }> = [
   { field: "username", pattern: /username|user name/i },
   { field: "totp", pattern: /totp|authenticator|one-time|verification/i },
@@ -152,7 +159,27 @@ void describe(`${caseId} the clipboard flag and the clear, per field, and after 
 
     for (const { field, pattern } of FIELDS) {
       await backToItem();
-      const label = pick(await flows.pageSource(), pattern);
+      let xml = await flows.pageSource();
+      let label = pick(xml, pattern);
+      if (label === undefined) {
+        // A custom field sits below the first screen of the item view (Notes is the last row on it). Scroll the item view's own
+        // scroll container, read the dump again, and keep the control only if that dump has exactly one clickable match.
+        const box = scrollBox(xml);
+        if (box !== undefined) {
+          await browser.execute("mobile: scrollGesture", {
+            left: box[0],
+            top: box[1],
+            width: box[2] - box[0],
+            height: box[3] - box[1],
+            direction: "down",
+            percent: 1,
+          });
+          await pause(800);
+          xml = await flows.pageSource();
+          saveDump(dir, `item-view-scrolled-${field}.xml`, xml, scrub);
+          label = pick(xml, pattern);
+        }
+      }
       if (label === undefined) {
         note(
           `${field}: NOT RUN, no single dump-proven copy control on the item view (the case stays PARTIAL for this field)`,
