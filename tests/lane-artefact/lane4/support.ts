@@ -15,7 +15,7 @@ import { adb, dumpLogcat, shell } from "../../../src/oracles/adb.js";
 import { noter, runDir, saveBytes, saveShot, saveText } from "../lane3/support.js";
 
 /**
- * Shared pieces of the lane 4 discovery probes (docs/plans/2026-12-07-p3-af-lane4.md). The probes only RECORD: page
+ * Shared pieces of the lane 4 case specs (docs/plans/2026-12-07-p3-af-lane4.md). The probes only RECORD: page
  * source, screenshots, logcat slices, meminfo, pids and cache listings go under one folder per probe. No probe asserts
  * product behaviour. A screen with no proven selector is dumped and the probe stops with a labelled note.
  */

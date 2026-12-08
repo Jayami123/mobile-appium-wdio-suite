@@ -2,7 +2,7 @@
 
 Running log of the lane 4 cases: document JavaScript, OPML mind maps, Office and zip containers, caller-chosen paths, copied PDF text. Plan: [2026-12-07-p3-af-lane4.md](../plans/2026-12-07-p3-af-lane4.md). Branch `feat/2026-12-07-p3-af-lane4` (PR #26 on `Jayami123/mobile-appium-wdio-suite`). Artefact v3.0.0-beta.11, the pinned APK, Android emulator API 34 x86_64.
 
-**Status at writing: counted run 1 of 2 is 48079625781 (head b12bd7c, all 12 lane 4 and lane 3 jobs green). Counted run 2 is the run after the push of b12bd7c.** Every row below is either an observation (a discovery or a spec run that the maintainer read) or a marker that waits for counted runs. Per the lane rule, two counted green runs per case are needed after the known-bug markers are pushed: the next run must be green for every row to count as run 1 of 2.
+**Status at writing: counted run 1 of 2 is 48079625781 (head b12bd7c, all 12 lane 4 and lane 3 jobs green). Counted run 2 of 2 is 48086004344 (head 3e7bbea), green in every job.** Every row below is either an observation (a discovery or a spec run that the maintainer read) or a marker that waits for counted runs. Per the lane rule, two counted green runs per case are needed after the known-bug markers are pushed: the next run must be green for every row to count as run 1 of 2.
 
 ## Runs
 
@@ -11,6 +11,7 @@ Running log of the lane 4 cases: document JavaScript, OPML mind maps, Office and
 | 47752750181 | 626240b | discovery jobs (`p3-af-l4-disc-a`, `-b`, `-c`, `-d`): intents, copy, OPML, office, PDF bombs                                      | observations only (no verdict); 8 MiB and PDF bombs partly in flight                                                                                                                                 |
 | 47756981846 | ecdc982 | first spec run: `p3-af-l4-leak002`, `-intent`, `-office`, `-pdfjs-pre`, `-pdfjs-a`, `-pdfjs-c`, discovery `-disc-b` and `-disc-c` | green: leak002, pdfjs-pre, pdfjs-c, disc-b, disc-c; red: intent (b), pdfjs-a, office (zip rows and the 49 MiB row)                                                                                   |
 | 48070978337 | 1d140e1 | `p3-af-l4-pdfjs-a` alone                                                                                                          | the app was killed (lowmemorykiller); the spec died on an adb exception; fixed in af6c2df (see below)                                                                                                |
+| 48086004344 | 3e7bbea | all lane 4 and lane 3 jobs, docs-only change over b12bd7c                                                                         | **counted run 2 of 2**: green in every job                                                                                                                                                           |
 | 48079625781 | b12bd7c | all lane 4 jobs, with the known-bug markers                                                                                       | **counted run 1 of 2**: green in every job; the marker rows show their labelled defect (see below)                                                                                                   |
 | 48075571839 | af6c2df | all lane 4 jobs                                                                                                                   | red: redos-outline, redos-title (every size), office 49 MiB row; green: redos-control (4 of 4), intent, leak002, pdfjs-pre; pdfjs-a and pdfjs-c, and the rest of the office job, not read at writing |
 
@@ -87,3 +88,24 @@ Checked from the job logs (`jobsum.sh` per job id), not from the job status alon
 - The ZIP rows of `p3-af-l4-office` are green, `unexpected writes []`.
 
 Next: counted run 2 is the run after this push; every row must be green in it. The markers are not removed by that rule.
+
+## Counted run 2 of 2: 48086004344 (head 3e7bbea)
+
+All twelve jobs green (`jobs.sh`). Marker rows checked in the saved job logs (`gh api .../jobs/<id>/logs`):
+
+| Job                                                                      | Id                                                     | Marker lines in the log                                                                                           | Passing    | DefectGone |
+| ------------------------------------------------------------------------ | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | ---------- | ---------- |
+| `p3-af-l4-redos-outline`                                                 | 147546562862                                           | `P3-AF-BUG-008: failed as expected` (one line saved; see the caveat)                                              | 3          | 0          |
+| `p3-af-l4-redos-title`                                                   | 147546564023                                           | `P3-AF-BUG-008: failed as expected` (one line saved)                                                              | 3          | 0          |
+| `p3-af-l4-intent`                                                        | 147546563135                                           | `P3-AF-BUG-006: failed as expected`                                                                               | 5          | 0          |
+| `p3-af-l4-pdfjs-a`                                                       | 147556380815                                           | `P3-AF-BUG-007: failed as expected`, with `KILL EVIDENCE: lowmemorykiller: Kill 'com.chethan616.clearpdf' (2541)` | 1          | 0          |
+| `p3-af-l4-office`                                                        | 147546562836                                           | `P3-AF-FIND-004` line not in the saved log (log gap, see the caveat); the 49 MiB row passes                       | 5          | 0          |
+| `p3-af-l4-pdfjs-pre`, `-c`, `p3-af-l4-leak002`, `p3-af-l4-redos-control` | 147546562850, 147556381017, 147546562536, 147546563257 | none expected                                                                                                     | 4, 1, 2, 4 | 0          |
+
+Caveat (log gap): the saved logs carry one of the three per-size `failed as expected` lines for each REDOS job and none for the FIND-004 row. A pass of a marker row means its labelled block threw, because `expectDefect` throws `DefectGone` on a pass; so the three REDOS sizes and the FIND-004 row each observed the defect. The ✓ lines prove the passes; the log text is not a second proof.
+
+The pass of `p3-af-l4-pdfjs-a` carries the kill line in its verdict. Its `KILL EVIDENCE` line is the lowmemorykiller line of the run.
+
+Marker rows and what they prove: BUG-006 (row b): the `..` and cache/ paths are copied into `files/Documents`; BUG-007 (variant a): the app is killed by lowmemorykiller after the press; BUG-008 (outline and title, all sizes): the open does not complete within 60 s; FIND-004 (49 MiB part): the part converts instead of being refused. None of these markers is a skip.
+
+No `DefectGone` in any job log. Counted runs: 1 of 2 (48079625781) and 2 of 2 (48086004344); the next run on any change of the lane 4 code restarts the count.

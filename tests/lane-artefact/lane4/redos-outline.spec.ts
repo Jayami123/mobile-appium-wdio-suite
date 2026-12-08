@@ -12,9 +12,8 @@ import { runRedos } from "./redos-run.js";
  * DefaultDispatch burn falls under 5 ticks a second for 3 s. The ratio per doubling is reported only when the files
  * complete; a file that does not complete within 60 s is recorded as such.
  *
- * Round 3 (CI run 47756981846): the burn runs at about 100 ticks a second for the whole 30 s window, every size, and the
- * screen stays on its preview. These rows are RED; this spec's first run is the second observation (the discovery run
- * 47752750181 was the first). No known-bug marker yet, by request.
+ * Known bug P3-AF-BUG-008 (marker on each size): two observations (runs 47756981846 and 48075571839), counted runs 1 and 2
+ * 48079625781 and 48086004344 show the marker rows as expected failures. The control family is green in the same runs.
  */
 
 const caseId = "P3-AF-REDOS-001";

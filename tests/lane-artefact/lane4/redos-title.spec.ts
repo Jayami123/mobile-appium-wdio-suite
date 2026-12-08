@@ -9,8 +9,8 @@ import { runRedos } from "./redos-run.js";
  * P3-AF-REDOS-001, the title-no-close variant at 256 KiB, 512 KiB and 1 MiB, opened with "Open with" (job
  * p3-af-l4-redos-title). The same oracle as redos-outline.spec.ts: completion within 10 s by the rule in cpu-burn.ts.
  * The title variant is the one that scans with `<title>(.*?)</title>` (MindMap.kt:289, dot matches newlines).
- * Round 3 (CI run 47756981846): the burn matches the outline variant. RED; the first run of this spec is the second
- * observation (the discovery run 47752750181 was the first). No known-bug marker yet, by request.
+ * Known bug P3-AF-BUG-008 (marker on each size): two observations (runs 47756981846 and 48075571839), counted runs 1 and 2
+ * 48079625781 and 48086004344 show the marker rows as expected failures. The control family is green in the same runs.
  */
 
 const caseId = "P3-AF-REDOS-001";
