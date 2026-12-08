@@ -143,6 +143,15 @@ describe("DISC b1 plan B: encryption enabled through the API, unlocked in the ap
         discLine(`b1 unlock poll ${String(t)}`, JSON.stringify(summary(scrubbed)).slice(0, 300), log);
       }
       writeFileSync(join(DIR, "after-unlock.xml"), scrubSource(source, [passphrase]), "utf8");
+      // Run 48172698923: the unlock showed "You are offline". The fault proxy's record of what the app asked for (method,
+      // path, status, action; no bodies, no cookies) shows whether the app reached the server during the unlock.
+      for (const e of kit.proxy.entries.slice(-30)) {
+        discLine(
+          "b1 proxy entry",
+          `${e.method} ${e.path}${e.hasQuery ? "?" : ""} status ${String(e.status)} action ${e.action} ${String(e.ms)} ms`,
+          log,
+        );
+      }
       discLine("b1 unlocked state (sentinel title visible, no locked text)", String(unlocked), log);
       const pw = (source.match(/password="true"/g) ?? []).length;
       if (pw === 0) {

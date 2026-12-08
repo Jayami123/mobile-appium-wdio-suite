@@ -94,6 +94,16 @@ describe("DISC a1 plan A: reminders written through the sync log, scheduled and 
       discLine("a1 sync answer keys", Object.keys((sent.body as object | null) ?? {}).join(","), log);
       if (sent.status !== 200) throw new Error(`HARNESS ERROR: the runner's exchange answered ${String(sent.status)}`);
 
+      // Precondition: run 48172698923 showed the app's channels at importance NONE (notifications switched off), so no
+      // reminder text could reach the shelf. The runtime permission is granted by pm (no UI prompt), and the state is read
+      // before and after. A precondition, not a product claim.
+      const before = await shell("dumpsys notification 2>&1 | grep -m1 'app.opentodo' ; true");
+      discLine("a1 notification line before the grant", before.trim().slice(0, 160), log);
+      discLine(
+        "a1 pm grant POST_NOTIFICATIONS, exit status",
+        (await shell("pm grant app.opentodo android.permission.POST_NOTIFICATIONS >/dev/null 2>&1; echo $?")).trim(),
+        log,
+      );
       await openApp(browser, kit, "owner");
       // Bounded: the alarm lines of the package, read every 15 s for up to 90 s (no taps).
       let alarmLines = "";
@@ -108,6 +118,10 @@ describe("DISC a1 plan A: reminders written through the sync log, scheduled and 
         await sleep(15_000);
       }
       writeFileSync(join(DIR, "alarm.txt"), alarmLines, "utf8");
+      const whenLines = await shell(
+        "dumpsys alarm 2>&1 | grep -A6 'app.opentodo' | grep -E 'when|RTC|app.opentodo' | head -20; true",
+      );
+      discLine("a1 alarm when lines", whenLines.trim().replace(/\s+/g, " ").slice(0, 600) || "none", log);
 
       // Lock: generated PIN, masked before use, the command output discarded, the exit status read.
       const newPin = generatePin();
@@ -129,7 +143,9 @@ describe("DISC a1 plan A: reminders written through the sync log, scheduled and 
       discLine("a1 shelf visibility lines", (shelfScrubbed.match(/visibility=\w+/g) ?? []).slice(0, 4).join(" "), log);
       const window = await shell("dumpsys window | grep -E 'isKeyguardShowing|mDreamingLockscreen' | head -2; true");
       discLine("a1 keyguard state", window.trim().replace(/\s+/g, " ").slice(0, 200), log);
-      await shell("uiautomator dump /sdcard/a1-lock.xml >/dev/null 2>&1; cat /sdcard/a1-lock.xml 2>/dev/null; true")
+      await shell(
+        "uiautomator dump /data/local/tmp/a1-lock.xml >/dev/null 2>&1; cat /data/local/tmp/a1-lock.xml 2>/dev/null; true",
+      )
         .then((xml) => {
           const scrubbed = scrubSource(xml, [newPin]);
           writeFileSync(join(DIR, "lock-screen.xml"), scrubbed, "utf8");
