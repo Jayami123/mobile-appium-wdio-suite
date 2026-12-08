@@ -64,25 +64,38 @@ function dueNowPlus(minutes: number): { date: string; time: string } {
 async function openTaskAndReminderMenu(title: string, label: string): Promise<boolean> {
   await tapOn(browser, OTX.textContains(title), { ...kit.common, name: `open ${label} task` });
   await sleep(1500);
-  await dumpScrubbed(`d4-${label}-task-open`);
-  if (!(await browser.$(OTX.textContains("Add reminder")).isExisting())) {
-    discStop(kit, `d4 ${label} Add reminder`, "no Add reminder control in the task view dump");
+  let source = await dumpScrubbed(`d4-${label}-task-open`);
+  // The task view's control is the exact button "Reminder" (SYNC-002 failure page of run 48085040902: bounds [213,385][304,394],
+  // at the bottom edge). If it is not in the dump, the sheet is swiped up once (evidence-first) and dumped again.
+  const reminderButton = 'android=new UiSelector().className("android.widget.Button").text("Reminder")';
+  if (!source.includes('text="Reminder"')) {
+    await shell("input swipe 160 560 160 300 400");
+    await sleep(1000);
+    source = await dumpScrubbed(`d4-${label}-task-open-scrolled`);
+  }
+  if (!source.includes('text="Reminder"')) {
+    discStop(
+      kit,
+      `d4 ${label} Reminder button`,
+      "no Button with the exact text Reminder in the task view, even after one swipe",
+    );
     return false;
   }
-  await browser.$(OTX.textContains("Add reminder")).click();
+  await browser.$(reminderButton).click();
   await sleep(1500);
-  const menu = await dumpScrubbed(`d4-${label}-add-reminder-menu`);
-  const preset = menu.includes("Before the due time");
-  discLine(`d4 ${label} preset 'Before the due time' in the menu dump`, String(preset), kit.run.log);
+  const popover = await dumpScrubbed(`d4-${label}-reminder-popover`);
+  // The popover's items are taken from the dump; the preset is tapped only when its exact text is there.
+  const preset = popover.includes('text="Before the due time"');
+  discLine(`d4 ${label} preset 'Before the due time' in the popover dump`, String(preset), kit.run.log);
   if (!preset) {
     discStop(
       kit,
       `d4 ${label} preset`,
-      "no 'Before the due time' item in the menu dump (the task may have no due date)",
+      "no 'Before the due time' item in the Reminder popover dump (see the popover dump for the labels shown)",
     );
     return false;
   }
-  await browser.$(OTX.textContains("Before the due time")).click();
+  await browser.$('android=new UiSelector().text("Before the due time")').click();
   await sleep(2000);
   return true;
 }
