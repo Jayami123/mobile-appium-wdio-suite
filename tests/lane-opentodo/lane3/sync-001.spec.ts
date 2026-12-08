@@ -186,10 +186,16 @@ describe("P3-OT-SYNC-001 two writers, one task, while the phone is offline", () 
             appEdit,
             "the app's title edit is not the task's title",
           );
+          // The sync exchange skips the ops of the device that asks (docs/sync.md, Paging), so the runner's own op never shows in
+          // a pull under the runner's id. The op log is therefore read under a fresh reader id (never the runner's), and the
+          // state is read with REST GET (the task's description).
+          const readerId = `${device}-reader`;
+          const readerPull = await pullAll(kit.rest, owner, readerId);
+          const desc = (await owner.getTask(id)).body as { description?: unknown };
+          assert.equal(desc.description, runnerNote, "the task's description (REST) is not the runner's edit");
           assert.ok(
-            opsOnField(pulled, id, "description").some((o) => o.value === runnerNote && o.device === device) ||
-              pulled.ops.some((o) => o.field === "description" && o.value === runnerNote),
-            "the runner's description edit is not in the op log",
+            opsOnField(readerPull, id, "description").some((o) => o.value === runnerNote && o.device === device),
+            `the runner's description op is not in the op log read by a fresh device id; description ops seen: ${JSON.stringify(opsOnField(readerPull, id, "description").map((o) => ({ value: o.value === runnerNote ? "runner-note" : "other", device: o.device === device ? "runner" : "not-runner" })))}`,
           );
         } else if (variant === "2-same-field-later-wins") {
           assert.equal(
