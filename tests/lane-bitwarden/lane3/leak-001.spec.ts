@@ -1,4 +1,5 @@
 import { strict as assert } from "node:assert";
+import { expectDefect } from "../../../src/mobile/artefact/known-bug.js";
 import { textContains } from "../../../src/mobile/bitwarden/flows.js";
 import { type NodeReport, nodeReports } from "../../../src/mobile/bitwarden/mask-audit.js";
 import { BW } from "../../../src/mobile/bitwarden/screens.js";
@@ -24,6 +25,9 @@ import { leakSecrets, noter, pause, runDir, saveDump, seedLeakLogin } from "./su
  */
 
 const caseId = "P3-BW-LEAK-001";
+/** The known-bug marker (expectDefect): a second observation is run 47753643445 (discovery) and this job's run 47756715038. */
+const BUG_ID = "P3-BW-BUG-002";
+const BUG_EVIDENCE = "runs 47753643445 (discovery, job p3-bw-l3-disc-a) and 47756715038 (job p3-bw-l3-leak-001)";
 const env = makeEnv();
 const { client, flows, seed } = env;
 const dir = runDir("leak-001");
@@ -52,15 +56,22 @@ function recordRows(screen: string, xml: string): NodeReport[] {
 }
 
 /** The oracle for one masked screen: every exposure and every unflagged mask, named by node index, in one assertion. */
-function assertMasked(screen: string, rows: readonly NodeReport[]): void {
-  const exposures = rows
-    .filter((r) => r.hits.length > 0)
-    .map((r) => `node ${String(r.index)} (${r.tag}) ${r.hits.join("+")}`);
-  const unflagged = rows
-    .filter((r) => r.maskOnly && !r.password)
-    .map((r) => `node ${String(r.index)} (${r.tag}) masked without password=true`);
-  const problems = [...exposures, ...unflagged];
-  assert.deepEqual(problems, [], `${screen}: the masked state exposes a secret or its length: ${problems.join("; ")}`);
+function maskedOracle(screen: string, rows: readonly NodeReport[]): () => Promise<void> {
+  return () => {
+    const exposures = rows
+      .filter((r) => r.hits.length > 0)
+      .map((r) => `node ${String(r.index)} (${r.tag}) ${r.hits.join("+")}`);
+    const unflagged = rows
+      .filter((r) => r.maskOnly && !r.password)
+      .map((r) => `node ${String(r.index)} (${r.tag}) masked without password=true`);
+    const problems = [...exposures, ...unflagged];
+    assert.deepEqual(
+      problems,
+      [],
+      `${screen}: the masked state exposes a secret or its length: ${problems.join("; ")}`,
+    );
+    return Promise.resolve();
+  };
 }
 
 void describe(`${caseId} masked secrets stay masked in the accessibility tree (plausible finding)`, () => {
@@ -82,7 +93,7 @@ void describe(`${caseId} masked secrets stay masked in the accessibility tree (p
     const rows = recordRows("unlock-master-typed", await flows.pageSource());
     await flows.tap("unlock", BW.unlockButton);
     await flows.waitVaultList();
-    assertMasked("unlock screen (master password typed)", rows);
+    await expectDefect(BUG_ID, BUG_EVIDENCE, maskedOracle("unlock screen (master password typed)", rows), note);
   });
 
   void it("item view, masked: no node exposes the item password, the hidden field, the TOTP seed or the master password", async () => {
@@ -90,7 +101,7 @@ void describe(`${caseId} masked secrets stay masked in the accessibility tree (p
     await flows.tap("open item", textContains(s.name));
     await flows.waitItemView();
     const rows = recordRows("item-view-masked", await flows.pageSource());
-    assertMasked("item view (masked)", rows);
+    await expectDefect(BUG_ID, BUG_EVIDENCE, maskedOracle("item view (masked)", rows), note);
   });
 
   void it("edit screen: no node exposes the item password, the hidden field, the TOTP seed or the master password", async () => {
@@ -98,7 +109,7 @@ void describe(`${caseId} masked secrets stay masked in the accessibility tree (p
     await pause(3_000);
     const rows = recordRows("edit-screen", await flows.pageSource());
     await flows.leaveToTabs();
-    assertMasked("edit screen", rows);
+    await expectDefect(BUG_ID, BUG_EVIDENCE, maskedOracle("edit screen", rows), note);
   });
 
   void it("control: the item view after Show shows the item password to the audit (the oracle sees a secret)", async () => {
