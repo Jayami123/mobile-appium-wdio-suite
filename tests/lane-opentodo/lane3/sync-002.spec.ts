@@ -105,8 +105,10 @@ describe("P3-OT-SYNC-002 phone clock wrong by minutes", () => {
           { what: "title field of the open task", timeoutMs: 30_000 },
         );
         await field.setValue(appValue);
-        await shell("input keyevent 61"); // TAB: blur the field so the edit is saved (lane 2 STATE-002 route)
         await sleep(2000);
+        const readBack = await field.getText();
+        kit.run.log(`app edit read back in the title field: ${String(readBack === appValue)}`);
+        assert.equal(readBack, appValue, "the app's title field does not show the edit before the phone goes offline");
 
         const op = buildOp({
           id: `op-${String(Date.now())}`,
@@ -129,7 +131,16 @@ describe("P3-OT-SYNC-002 phone clock wrong by minutes", () => {
           const found = opsOnField(seen, id, "title").find((o) => o.value === appValue && o.device !== device);
           if (found !== undefined) appOp = { ts: found.ts, device: found.device };
         }
-        assert.ok(appOp !== undefined, "the app's title op did not reach the server within 90 s");
+        if (appOp === undefined) {
+          const ops = await pullAll(kit.rest, owner, device);
+          const summary = ops.ops
+            .map(
+              (o) =>
+                `${o.field}:${o.value === appValue ? "app-edit" : o.value === runnerValue ? "runner-edit" : "other"}:${o.device === device ? "runner" : "not-runner"}`,
+            )
+            .join(", ");
+          assert.fail(`the app's title op did not reach the server within 90 s; pulled ops: ${summary}`);
+        }
 
         const pull = await pullAll(kit.rest, owner, device);
         assert.ok(pull.serverTime !== undefined, "the exchange answer has no serverTime");
