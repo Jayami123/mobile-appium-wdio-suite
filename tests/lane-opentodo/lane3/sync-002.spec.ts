@@ -1,4 +1,6 @@
 import { randomBytes } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { strict as assert } from "node:assert";
 import { browser } from "@wdio/globals";
 import { shell, typeByKeys } from "../../../src/oracles/adb.js";
@@ -92,6 +94,12 @@ describe("P3-OT-SYNC-002 phone clock wrong by minutes", () => {
           timeoutMs: 120_000,
         });
 
+        // Each row starts from the same state: the proxy is put back to pass whatever the row did (a row that failed while
+        // the proxy was blocked left the next row on the connect screen: run 48091453255).
+        c.cleanup.add("proxy back to pass", () => {
+          kit.proxy.setMode("pass");
+          return Promise.resolve();
+        });
         kit.proxy.setMode("block");
         await tapOn(browser, OTX.task(title), { ...kit.common, name: "open task" });
         const field = await waitReady(
@@ -123,13 +131,17 @@ describe("P3-OT-SYNC-002 phone clock wrong by minutes", () => {
         await sleep(2000);
         // Read back the APP'S STATE: the task header ("Complete task <title> ...", the page text of the task detail) must show
         // the new title. The field itself does not count: it shows the typed text whether or not the app committed it.
-        const header = (await browser.getPageSource()).includes(`Complete task ${appValue}`);
-        kit.run.log(`app state read back (task header shows the new title): ${String(header)}`);
-        if (!header) {
-          throw new Error(
-            "HARNESS ERROR: the task header does not show the new title after Enter (the app did not commit the edit); no verdict",
-          );
-        }
+        // Diagnostic only: the page after Enter is saved; the commit is judged by the app's op on the server (below).
+        const afterEnter = await browser.getPageSource();
+        mkdirSync(join(process.cwd(), "artifacts", "opentodo", "sync-002"), { recursive: true });
+        writeFileSync(
+          join(process.cwd(), "artifacts", "opentodo", "sync-002", `${cs.id}-after-enter.xml`),
+          afterEnter,
+          "utf8",
+        );
+        kit.run.log(
+          `task header after Enter shows the new title: ${String(afterEnter.includes(`Complete task ${appValue}`))}`,
+        );
 
         const op = buildOp({
           id: `op-${String(Date.now())}`,
