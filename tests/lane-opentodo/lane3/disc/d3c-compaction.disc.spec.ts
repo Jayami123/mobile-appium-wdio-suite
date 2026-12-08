@@ -77,7 +77,14 @@ describe("DISC d3c LEAK-001: compaction after a bulk sync", () => {
       // relaunchQuiet ends with a force-stop, so the app is started again here and the screen shown is dumped and routed by
       // its content: the Inbox (signed in), the server screen, the sign-in form, or anything else (a labelled stop).
       await shell(`am start -n ${PKG}/.MainActivity 2>&1; true`);
-      await sleep(15_000);
+      // Run 48103372590: the relaunch screen was a WebView with no text nodes (still loading). Wait up to 60 s for text nodes.
+      const loadStart = Date.now();
+      let loaded = await browser.getPageSource();
+      while (!/text="[^"]+"/.test(loaded) && Date.now() - loadStart < 60_000) {
+        await sleep(2000);
+        loaded = await browser.getPageSource();
+      }
+      discLine("d3c relaunch screen has text nodes", String(/text="[^"]+"/.test(loaded)), kit.run.log);
       const shown = await discDump(browser, "d3c-after-relaunch");
       const screen = shown.includes('text="Inbox – OpenTodo"')
         ? "inbox"
