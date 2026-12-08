@@ -131,4 +131,43 @@ describe("DISC d9 encrypted form typing", () => {
     const st = await record("d9-b-after-input-text", secrets);
     discLine("d9 B result", `encryption title still on the page: ${String(st.titleOn)}`, kit.run.log);
   });
+  it("C: focus proof, one digit (not a shortcut) then one letter that is a shortcut", async () => {
+    if (!(await reachForm())) {
+      discStop(kit, "d9 C reach the form", "the shared route did not complete");
+      return;
+    }
+    const secrets: string[] = [];
+    const first = (await browser.$$('//android.widget.EditText[@password="true"]'))[0];
+    if (first === undefined) {
+      discStop(kit, "d9 C first field", "no password field");
+      return;
+    }
+    await first.click();
+    await sleep(800);
+    const focused0 = (await record("d9-c-focused-before-typing", secrets)).focused;
+    discLine("d9 C focus proof before typing", String(focused0), kit.run.log);
+    // One digit: KEYCODE_7 (14). Digits are not shortcuts in the web app (web/src/lib/shortcuts.ts has no digit keys).
+    await shell("input keyevent 14");
+    await sleep(800);
+    const afterDigit = await record("d9-c-after-digit", secrets);
+    discLine(
+      "d9 C after one digit: focused and title on the form",
+      `${String(afterDigit.focused)} / ${String(afterDigit.titleOn)}`,
+      kit.run.log,
+    );
+    // One letter that IS a shortcut prefix: KEYCODE_G (35) ('g' starts the 'g u' Upcoming sequence).
+    await shell("input keyevent 35");
+    await sleep(800);
+    const afterLetter = await record("d9-c-after-letter-g", secrets);
+    discLine(
+      "d9 C after one shortcut letter: focused and title on the form",
+      `${String(afterLetter.focused)} / ${String(afterLetter.titleOn)}`,
+      kit.run.log,
+    );
+    discLine(
+      "d9 C verdict basis",
+      "a digit keeps the field and the form; a shortcut letter that leaves the form is the shortcut handler reaching the page (the cause is not proven until the two results differ)",
+      kit.run.log,
+    );
+  });
 });

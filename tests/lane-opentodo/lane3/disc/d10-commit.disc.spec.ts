@@ -19,8 +19,7 @@ import { imeShown } from "./enc-support.js";
  *   enter-66        keyevent 66 (Enter)
  *   numpad-160      keyevent 160 (KEYCODE_NUMPAD_ENTER)
  *   back-to-list    tap "Back to the list" (leaves the view: the field is left)
- *   details-tap     tap the "Details" section control (another control: blurs the field)
- *   back-once       BACK once, only while the input method reports itself shown (hides the keyboard)
+ *  *   back-once       BACK once, only while the input method reports itself shown (hides the keyboard)
  * The state oracle is NOT the field: the list row (after back-to-list), the header text, and above all the app's op with the
  * new value on the server after the reconnect (the commit creates it). Each variant is recorded; nothing is graded here.
  */
@@ -34,7 +33,7 @@ after(async () => {
   await closeKit(kit);
 });
 
-const ALL = ["enter-66", "numpad-160", "back-to-list", "details-tap", "back-once"] as const;
+const ALL = ["enter-66", "numpad-160", "back-to-list", "back-once"] as const;
 
 // The job selects its variants through P3_COMMIT_VARIANTS (a comma list); the default is all of them.
 const SELECTED = new Set((process.env["P3_COMMIT_VARIANTS"] ?? ALL.join(",")).split(","));
@@ -49,12 +48,11 @@ async function commitAction(v: (typeof VARIANTS)[number]): Promise<void> {
       log: kit.common.log,
       name: "back to the list",
     });
-  if (v === "details-tap")
-    await tapOn(browser, OTX.textContains("Details"), {
-      handlers: kit.common.handlers,
-      log: kit.common.log,
-      name: "Details",
-    });
+  await tapOn(browser, OTX.textContains("Details"), {
+    handlers: kit.common.handlers,
+    log: kit.common.log,
+    name: "Details",
+  });
   if (v === "back-once") {
     if (await imeShown()) await shell("input keyevent 4");
   }
