@@ -131,10 +131,11 @@ export function boundsOf(
  */
 export async function bringFieldAboveBar(
   log: (line: string) => void,
+  pick: (node: string) => boolean = (n) => n.includes('password="true"'),
 ): Promise<[number, number, number, number] | undefined> {
   for (let i = 0; i <= 4; i += 1) {
     const source = await browser.getPageSource();
-    const field = boundsOf(source, (n) => n.includes('password="true"'));
+    const field = boundsOf(source, pick);
     const bar = boundsOf(source, (n) => n.includes('text="Primary destinations"'));
     log(
       `enc field bounds ${field === undefined ? "none" : field.join(",")}; bar top ${bar === undefined ? "none" : String(bar[1])} (step ${String(i)})`,

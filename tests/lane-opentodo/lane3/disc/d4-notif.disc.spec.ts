@@ -12,10 +12,10 @@ import {
   maskCommand,
   scrubSource,
 } from "../../../../src/mobile/opentodo/secret-scrub.js";
-import { waitReady } from "../../../../src/mobile/ready.js";
 import { tapOn } from "../../../../src/mobile/typing.js";
 import { PKG } from "../../lane2/helpers.js";
 import { DISC_DIR, discDump, discLine, discStop } from "./support.js";
+import { bringFieldAboveBar } from "./enc-support.js";
 
 /**
  * TEMPORARY discovery (remove before the PR is marked ready). OpenTodo lane 3, job p3-ot-l3-disc-b, probe d4 (NOTIF-001).
@@ -67,7 +67,6 @@ async function openTaskAndReminderMenu(title: string, label: string): Promise<bo
   let source = await dumpScrubbed(`d4-${label}-task-open`);
   // The task view's control is the exact button "Reminder" (SYNC-002 failure page of run 48085040902: bounds [213,385][304,394],
   // at the bottom edge). If it is not in the dump, the sheet is swiped up once (evidence-first) and dumped again.
-  const reminderButton = 'android=new UiSelector().className("android.widget.Button").text("Reminder")';
   if (!source.includes('text="Reminder"')) {
     await shell("input swipe 160 560 160 300 400");
     await sleep(1000);
@@ -81,7 +80,14 @@ async function openTaskAndReminderMenu(title: string, label: string): Promise<bo
     );
     return false;
   }
-  await browser.$(reminderButton).click();
+  // The control may sit under the bottom bar (the same overlap as the passphrase field): bring it above the bar, then tap its
+  // centre from the fresh bounds with input tap.
+  const box = await bringFieldAboveBar(kit.run.log, (n) => n.includes('text="Reminder"'));
+  if (box === undefined) {
+    discStop(kit, `d4 ${label} Reminder control bounds`, "the Reminder control cannot be brought above the bottom bar");
+    return false;
+  }
+  await shell(`input tap ${String(Math.round((box[0] + box[2]) / 2))} ${String(Math.round((box[1] + box[3]) / 2))}`);
   await sleep(1500);
   const popover = await dumpScrubbed(`d4-${label}-reminder-popover`);
   // The popover's items are taken from the dump; the preset is tapped only when its exact text is there.
@@ -125,22 +131,24 @@ describe("DISC d4 NOTIF-001: reminders on a locked phone", () => {
       await tapOn(browser, OTX.destination("Today"), { ...kit.common, name: "Today" });
       await sleep(3000);
       await discDump(browser, "d4-today");
-      // Run 48071654796: the rows were not in Today within 120 s, and the Today dump was not saved. The dump above is the
-      // evidence; a second place is tried once (Upcoming, the destination that lists timed tasks of the next days).
-      const inToday = await browser
-        .$(OTX.textContains(urgent))
-        .isDisplayed()
-        .catch(() => false);
-      discLine("d4 urgent row in Today", String(inToday), kit.run.log);
-      if (!inToday) {
-        await tapOn(browser, OTX.destination("Upcoming"), { ...kit.common, name: "Upcoming" });
-        await sleep(3000);
-        await discDump(browser, "d4-upcoming");
+      // Run 48106774843: the Today dump lists both reminder rows (their text is "<title> 16:43"), while the isDisplayed check
+      // failed and the Upcoming fallback then opened a page with no rows. The wait is therefore on the page text (dump), with
+      // no fallback tap. Bounded: 120 s, one dump per 5 s.
+      const todayStart = Date.now();
+      let inToday = false;
+      while (!inToday && Date.now() - todayStart < 120_000) {
+        inToday = (await browser.getPageSource()).includes(`${urgent} `);
+        if (!inToday) await sleep(5000);
       }
-      await waitReady(browser, async () => (await browser.$(OTX.textContains(urgent)).isDisplayed()) || undefined, {
-        what: "sentinel rows in Today or Upcoming",
-        timeoutMs: 120_000,
-      });
+      discLine("d4 urgent row in Today (page text)", String(inToday), kit.run.log);
+      if (!inToday) {
+        discStop(
+          kit,
+          "d4 Today rows",
+          "the reminder rows are not in the Today page text within 120 s (see d4-today.xml)",
+        );
+        return;
+      }
 
       const ok = await openTaskAndReminderMenu(normal, "normal");
       if (ok) {
