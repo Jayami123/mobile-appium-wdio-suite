@@ -74,7 +74,7 @@ public class HostileNameProvider extends ContentProvider {
      */
     static int okSize(String key) {
         try {
-            long size = Long.parseLong(key.substring(6));
+            long size = Long.parseLong(key.substring("opmlok-".length()));
             return size >= 256 && size <= 16L * 1024 * 1024 ? (int) size : 0;
         } catch (NumberFormatException e) {
             return 0;
