@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { browser } from "@wdio/globals";
-import { shell } from "../../../../src/oracles/adb.js";
+import { screenshot, shell } from "../../../../src/oracles/adb.js";
 import { forceStop } from "../../../../src/mobile/opentodo/display.js";
 import { closeKit, login, openApp, openKit, sleep, withCase, type Kit } from "../../../../src/mobile/opentodo/kit.js";
 import { idOf, postSync } from "../../../../src/mobile/opentodo/sync-client.js";
@@ -109,7 +109,16 @@ describe("DISC a1 plan A: reminders written through the sync log, scheduled and 
           .slice(0, 400);
       const apply = async (cmd: string): Promise<string> =>
         (await shell(`${cmd} 2>&1; echo rc=$?`)).trim().slice(0, 200);
-      discLine("a1 appops set (user 0)", await apply("appops set --user 0 app.opentodo POST_NOTIFICATION allow"), log);
+      // Run 48181552372: `--user 0` left the UID mode at "ignore"; the mode is set at UID level, and the cmd form is the fallback.
+      const setOut = await apply("appops set --uid app.opentodo POST_NOTIFICATION allow");
+      discLine("a1 appops set --uid", setOut, log);
+      if (!setOut.includes("rc=0"))
+        discLine(
+          "a1 appops set (cmd fallback)",
+          await apply("cmd appops set --uid app.opentodo POST_NOTIFICATION allow"),
+          log,
+        );
+      discLine("a1 appops get (must say allow)", await apply("appops get --uid app.opentodo POST_NOTIFICATION"), log);
       discLine("a1 appops get after the set", await apply("appops get app.opentodo POST_NOTIFICATION"), log);
       await openApp(browser, kit, "owner");
       // The in-app permission dialog, if the app shows it: its Allow button is tapped by the bounds from the dump.
@@ -132,6 +141,22 @@ describe("DISC a1 plan A: reminders written through the sync log, scheduled and 
       await shell("am start -n app.opentodo/.MainActivity 2>&1; true");
       await sleep(8000);
       discLine("a1 channels after the relaunch", await chan(), log);
+      // Channel importance: when NONE after the first launch, the app's data is cleared (the channels are recreated on the next
+      // start), the app signs in again, and the app is relaunched; the importance is read again. Nothing is printed beyond the lines.
+      if (/importance=NONE/.test(await chan())) {
+        discLine("a1 channels NONE after the first launch", "pm clear app.opentodo, then sign in again", log);
+        await forceStop("app.opentodo");
+        await shell("pm clear app.opentodo 2>&1; echo rc=$?");
+        await openApp(browser, kit, "owner");
+        await forceStop("app.opentodo");
+        await shell("am start -n app.opentodo/.MainActivity 2>&1; true");
+        await sleep(8000);
+        discLine("a1 channels after the clear and relaunch", await chan(), log);
+      }
+      const channelBlock = await shell(
+        "dumpsys notification --noredact 2>&1 | grep -E 'opentodo|importance|canShowBadge' | head -40; true",
+      );
+      writeFileSync(join(DIR, "channels.txt"), channelBlock, "utf8");
 
       // Alarms: the full entry lines of the package, the device clock, read every 15 s for up to 90 s.
       let alarmRaw = "";
@@ -166,6 +191,13 @@ describe("DISC a1 plan A: reminders written through the sync log, scheduled and 
         "dumpsys window 2>&1 | grep -E 'mCurrentFocus|isKeyguardShowing|mDreamingLockscreen' | head -4; true",
       );
       discLine("a1 lock proof", proof.trim().replace(/\s+/g, " ").slice(0, 300), log);
+      // The lock screen as a picture (screencap through adb; no password field is read or typed here).
+      try {
+        writeFileSync(join(DIR, "lock.png"), await screenshot());
+        discLine("a1 lock screencap", "saved", log);
+      } catch {
+        discLine("a1 lock screencap", "unavailable", log);
+      }
 
       // Wait until the later fire time plus a margin, then read the package's alarms and notifications in full.
       const waitMs = fireAt + 30_000 - Date.now();
