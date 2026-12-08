@@ -6,11 +6,11 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Parcelable;
 import android.util.Log;
 import android.widget.TextView;
 
 import com.x8bit.bitwarden.data.autofill.model.AutofillSaveItem;
-import com.x8bit.bitwarden.data.autofill.model.AutofillSelectionData;
 import com.x8bit.bitwarden.data.platform.manager.model.PasswordlessRequestData;
 
 import java.util.ArrayList;
@@ -127,8 +127,9 @@ public class IntentSenderActivity extends Activity {
         }
     }
 
-    // Typed shapes (round 2). The parcel classes are in fixture-app/parcel with the same fully qualified names and field
-    // order as Bitwarden's, so the app reads them with its own class. Fields come as p3.f0..p3.f2 strings. An empty field
+    // Typed shapes (round 2). The save-login and passwordless classes are in fixture-app/parcel with their fully qualified
+    // names and field order, so the app reads them with its own class. The selection class is the release build's renamed
+    // class ch0 (see newReleaseSelection). Fields come as p3.f0..p3.f2 strings. An empty field
     // is null. An unknown enum name or an unknown shape is refused and logged as bad-shape, never sent.
     private void addShape(Intent out, String shape, Intent request) {
         String f0 = request.getStringExtra("p3.f0");
@@ -145,17 +146,25 @@ public class IntentSenderActivity extends Activity {
                 out.putExtra("autofill-save-item-data", new AutofillSaveItem.Login(f0n, f1n, f2n));
             } else if ("selection".equals(shape)) {
                 Bundle bundle = new Bundle();
-                bundle.putParcelable("autofill-selection-data", new AutofillSelectionData(
-                        AutofillSelectionData.Framework.valueOf(f0n),
-                        AutofillSelectionData.Type.valueOf(f1n),
-                        f2n));
+                bundle.putParcelable("autofill-selection-data", newReleaseSelection(f0n, f1n, f2n));
                 out.putExtra("autofill-bundle-key", bundle);
             } else {
                 Log.i(TAG, "sender outcome=bad-shape");
             }
-        } catch (IllegalArgumentException | NullPointerException e) {
+        } catch (IllegalArgumentException | NullPointerException | ReflectiveOperationException e) {
             Log.i(TAG, "sender outcome=bad-shape");
         }
+    }
+
+    /**
+     * The selection parcel of the release build: the class is ch0 (fixture-app/parcel/ch0.java names the dex evidence). It is in
+     * the default package, so it is reached by name. An unknown enum name is refused by the class (IllegalArgumentException,
+     * wrapped by reflection), and the shape is then bad-shape.
+     */
+    private static Parcelable newReleaseSelection(String framework, String type, String uri)
+            throws ReflectiveOperationException {
+        Class<?> cls = Class.forName("ch0");
+        return (Parcelable) cls.getConstructor(String.class, String.class, String.class).newInstance(framework, type, uri);
     }
 
     private static String nonEmpty(String value) {

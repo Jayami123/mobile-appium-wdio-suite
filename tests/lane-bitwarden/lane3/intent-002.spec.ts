@@ -32,10 +32,11 @@ import {
  *   - selection: the caller gets RESULT_CANCELED with no dataset. PARTIAL, see below; it is not asserted here.
  * Locked and unlocked. The other user (a disposable account, never the seeded one) is the passwordless request's user id.
  *
- * PARTIAL, selection (run 48072473755, job p3-bw-l3-disc-d): the selection parcel names AutofillSelectionData, which the release APK
- * does not contain (the app is built with R8 minification, isMinifyEnabled = true for release). The unmarshal of the nested Bundle
- * then throws ClassNotFoundException inside the exported activity's ViewModel, and the app process dies ("Bitwarden keeps stopping").
- * This is recorded as an observation, not as the case's verdict: the probe does not reproduce the selection branch faithfully.
+ * Selection, PARTIAL. Run 48072473755 (job p3-bw-l3-disc-d) sent a parcel named AutofillSelectionData, which the release APK does
+ * not contain (R8 minification): the nested Bundle then threw ClassNotFoundException and the process died. That was a test artifact,
+ * the sender's class name was wrong. The release class is ch0 in the default package (read from the release dex: a Parcelable with
+ * a constructor of (enum, enum, String), enum constants ACCESSIBILITY/AUTOFILL and CARD/LOGIN/IDENTITY). The sender now writes ch0
+ * (fixture-app/parcel/ch0.java). The selection is recorded, not asserted, until its own runs show what the app does with it.
  * Plain assertions for the other two shapes.
  */
 
@@ -117,8 +118,16 @@ void describe(`${caseId} look-alike extras to the exported MainActivity (unknown
       fields: [requestId, other.userId],
     });
     await sendShape("save-login", "locked", { name: "save-login", fields: [saveUser, savePw, "https://p3victim.com"] });
-    note("locked selection: PARTIAL, not sent (see the file header: the release APK lacks AutofillSelectionData)");
-    run.log("INTENT-002 selection: PARTIAL in the locked state");
+    // Selection, recorded and NOT asserted: the parcel carries the release build's class name (ch0, read from the release dex).
+    // What the app does with it is the observation: a FATAL EXCEPTION in the window is recorded, not a product verdict yet.
+    const since = new Date().toISOString();
+    await sendShape("selection", "locked", {
+      name: "selection",
+      fields: ["AUTOFILL", "LOGIN", "https://p3victim.com"],
+    });
+    const fatal = (await logSince(since)).includes("FATAL EXCEPTION");
+    note(`locked selection (recorded, not asserted): FATAL EXCEPTION in the window: ${String(fatal)}`);
+    run.log("INTENT-002 selection: recorded in the locked state (not asserted)");
   });
 
   void it("unlocked: passwordless and save-login shapes (selection: PARTIAL, not sent)", async () => {
