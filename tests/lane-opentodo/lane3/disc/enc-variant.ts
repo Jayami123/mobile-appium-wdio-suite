@@ -16,6 +16,7 @@ import {
   passwordFields,
   recordScreen,
   stateTexts,
+  summarize,
   typeSecret,
 } from "./enc-support.js";
 
@@ -49,6 +50,28 @@ async function clickText(text: string, log: (line: string) => void, what: string
 /** True when the page source still shows the encryption page's title (checked after every step). */
 async function stillOnPage(): Promise<boolean> {
   return (await browser.getPageSource()).includes(`text="${ON_PAGE}"`);
+}
+
+/** A button whose label starts with a submit word (the form's submit control, read from the dump; never assumed). */
+const SUBMIT_LABEL = /^(Set up|Enable|Encrypt|Save|Submit|Continue|Confirm|Create|Next)/i;
+
+/**
+ * Dumps the page at +2 s, +10 s and +30 s after the last action (the page source is scrubbed; a screenshot only when no
+ * password field is on screen). Each dump's visible titles, buttons, errors and password field count are logged.
+ */
+async function observeAfterSubmit(
+  name: string,
+  secrets: readonly string[],
+  log: (line: string) => void,
+): Promise<void> {
+  let elapsed = 0;
+  for (const at of [2, 10, 30]) {
+    await sleep((at - elapsed) * 1000);
+    elapsed = at;
+    await recordScreen(`${name}-submit-t${String(at)}`, secrets, log);
+    const summary = summarize(await browser.getPageSource(), secrets);
+    discLine(`enc ${name} submit t+${String(at)}s`, JSON.stringify(summary), log);
+  }
 }
 
 export interface Variant {
@@ -164,12 +187,39 @@ export async function runEncVariant(kit: Kit, v: Variant): Promise<boolean> {
     return false;
   }
 
+  // Both fields must hold the same value. Read here in-process and compared; only the boolean is printed (never the text).
+  const held = (await passwordFields()).map((f) => f.getText());
+  const values = await Promise.all(held);
+  discLine(
+    `enc ${v.name} both fields hold the same value`,
+    String(values.length === 2 && values.every((t) => t === pass)),
+    log,
+  );
+
   // Submit with ENTER inside the focused field (a web form submits on Enter).
   discLine(`enc ${v.name} before submit`, await nextState(), log);
   await shell("input keyevent 66");
-  await sleep(3000);
   discLine(`enc ${v.name} after submit, page still encryption`, String(await stillOnPage()), log);
+  await observeAfterSubmit(`${v.name}-enter`, secrets, log);
   discLine(`enc ${v.name} fields after submit`, await fieldState(), log);
+
+  // ENTER did not submit (the form is still shown): tap the submit button by its fresh bounds, once, then observe again.
+  if (await stillOnPage()) {
+    const submitBox = await bringFieldAboveBar(log, (n) => {
+      const label = /text="([^"]*)"/.exec(n)?.[1] ?? "";
+      return n.includes('class="android.widget.Button"') && SUBMIT_LABEL.test(label);
+    });
+    if (submitBox === undefined) {
+      discLine(`enc ${v.name} submit button`, "no submit-labelled button with bounds above the bar", log);
+    } else {
+      await shell(
+        `input tap ${String(Math.round((submitBox[0] + submitBox[2]) / 2))} ${String(Math.round((submitBox[1] + submitBox[3]) / 2))}`,
+      );
+      discLine(`enc ${v.name} submit button`, "tapped once by fresh bounds", log);
+      await observeAfterSubmit(`${v.name}-button`, secrets, log);
+      discLine(`enc ${v.name} after the button, page still encryption`, String(await stillOnPage()), log);
+    }
+  }
 
   const start = Date.now();
   let last = "";

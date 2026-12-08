@@ -159,6 +159,41 @@ export function passwordBoxes(source: string): [number, number, number, number][
   return out;
 }
 
+export interface ScreenSummary {
+  readonly title: string[];
+  readonly buttons: string[];
+  readonly errors: string[];
+  readonly passwordFields: number;
+}
+
+/**
+ * What a page shows, from its scrubbed source: visible texts (not the EditText values, which scrubSource blanks), the button
+ * labels, the error-like texts and the password field count. Texts are UI labels, never a passphrase (scrubbed first).
+ */
+export function summarize(source: string, secrets: readonly string[]): ScreenSummary {
+  const scrubbed = scrubSource(source, secrets);
+  const title = new Set<string>();
+  const buttons = new Set<string>();
+  const errors = new Set<string>();
+  let passwordFields = 0;
+  for (const node of scrubbed.split("<")) {
+    if (node.includes('password="true"')) passwordFields += 1;
+    const text = /text="([^"]{1,120})"/.exec(node)?.[1];
+    if (text === undefined || text.length === 0) continue;
+    if (/class="android\.widget\.Button"/.test(node)) buttons.add(text);
+    else if (/class="android\.widget\.EditText"/.test(node)) continue;
+    else title.add(text);
+    if (/match|minimum|at least|characters|must|error|invalid|too short|incorrect|failed|wrong/i.test(text))
+      errors.add(text);
+  }
+  return {
+    title: [...title].slice(0, 25),
+    buttons: [...buttons].slice(0, 15),
+    errors: [...errors].slice(0, 10),
+    passwordFields,
+  };
+}
+
 /** The top edge of the app's bottom bar ("Primary destinations"), or undefined when it is not on the page. */
 export function barTop(source: string): number | undefined {
   return boundsOf(source, (n) => n.includes('text="Primary destinations"'))?.[1];
