@@ -5,7 +5,7 @@ import { closeKit, openKit, sleep, type Kit } from "../../../../src/mobile/opent
 import { maskCommand } from "../../../../src/mobile/opentodo/secret-scrub.js";
 import { discLine, discStop } from "./support.js";
 import { reachSetupForm } from "./enc-variant.js";
-import { ENC_DIR, passphraseOf, scrubSource } from "./enc-support.js";
+import { bringFieldAboveBar, ENC_DIR, passphraseOf, scrubSource } from "./enc-support.js";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -79,7 +79,14 @@ describe("DISC d9 encrypted form typing", () => {
       discStop(kit, "d9 A first field", "no password field");
       return;
     }
-    await first.click();
+    const fieldBox = await bringFieldAboveBar(kit.run.log);
+    if (fieldBox === undefined) {
+      discStop(kit, "d9 field above the bar", "the first field cannot be scrolled above the bottom bar");
+      return;
+    }
+    await shell(
+      `input tap ${String(Math.round((fieldBox[0] + fieldBox[2]) / 2))} ${String(Math.round((fieldBox[1] + fieldBox[3]) / 2))}`,
+    );
     await record("d9-a-start", secrets);
     const chunks: string[] = [];
     for (let i = 0; i < pass.length; i += 4) chunks.push(pass.slice(i, i + 4));
@@ -124,7 +131,14 @@ describe("DISC d9 encrypted form typing", () => {
       discStop(kit, "d9 B first field", "no password field");
       return;
     }
-    await first.click();
+    const fieldBox = await bringFieldAboveBar(kit.run.log);
+    if (fieldBox === undefined) {
+      discStop(kit, "d9 field above the bar", "the first field cannot be scrolled above the bottom bar");
+      return;
+    }
+    await shell(
+      `input tap ${String(Math.round((fieldBox[0] + fieldBox[2]) / 2))} ${String(Math.round((fieldBox[1] + fieldBox[3]) / 2))}`,
+    );
     await sleep(800);
     await shell(`input text ${pass}`);
     await sleep(1000);
@@ -142,7 +156,14 @@ describe("DISC d9 encrypted form typing", () => {
       discStop(kit, "d9 C first field", "no password field");
       return;
     }
-    await first.click();
+    const fieldBox = await bringFieldAboveBar(kit.run.log);
+    if (fieldBox === undefined) {
+      discStop(kit, "d9 field above the bar", "the first field cannot be scrolled above the bottom bar");
+      return;
+    }
+    await shell(
+      `input tap ${String(Math.round((fieldBox[0] + fieldBox[2]) / 2))} ${String(Math.round((fieldBox[1] + fieldBox[3]) / 2))}`,
+    );
     await sleep(800);
     const focused0 = (await record("d9-c-focused-before-typing", secrets)).focused;
     discLine("d9 C focus proof before typing", String(focused0), kit.run.log);

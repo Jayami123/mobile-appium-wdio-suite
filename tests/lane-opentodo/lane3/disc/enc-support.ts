@@ -109,3 +109,40 @@ export async function typeSecret(passphrase: string): Promise<void> {
 }
 
 export { ensureStockKeyboard };
+
+/** The bounds of the first element of a page source that holds the given attribute text, as [left, top, right, bottom]. */
+export function boundsOf(
+  source: string,
+  pick: (node: string) => boolean,
+): [number, number, number, number] | undefined {
+  for (const node of source.split("<")) {
+    if (!pick(node)) continue;
+    const m = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(node);
+    if (m !== null) return [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+  }
+  return undefined;
+}
+
+/**
+ * Scrolls the encryption form until its first password field sits ABOVE the app's bottom bar. Run 48103372590: the field
+ * [16,384][304,422] lies under the "Primary destinations" bar [12,360][308,426]; a tap at its centre hit the "Upcoming" tab
+ * [161,365][231,421] and left the form. The page is scrolled by a swipe that starts above the bar (evidence first: the bounds
+ * are read from a fresh dump after each swipe, at most 4 swipes). Returns the field's bounds, or undefined when it cannot.
+ */
+export async function bringFieldAboveBar(
+  log: (line: string) => void,
+): Promise<[number, number, number, number] | undefined> {
+  for (let i = 0; i <= 4; i += 1) {
+    const source = await browser.getPageSource();
+    const field = boundsOf(source, (n) => n.includes('password="true"'));
+    const bar = boundsOf(source, (n) => n.includes('text="Primary destinations"'));
+    log(
+      `enc field bounds ${field === undefined ? "none" : field.join(",")}; bar top ${bar === undefined ? "none" : String(bar[1])} (step ${String(i)})`,
+    );
+    if (field !== undefined && (bar === undefined || field[3] <= bar[1] - 4)) return field;
+    if (i === 4) break;
+    await shell("input swipe 160 320 160 200 350");
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  return undefined;
+}

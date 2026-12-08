@@ -7,6 +7,7 @@ import { tapOn } from "../../../../src/mobile/typing.js";
 import type { OtRole } from "../../../../src/mobile/opentodo/seed.js";
 import { discLine, discStop } from "./support.js";
 import {
+  bringFieldAboveBar,
   fieldState,
   nextState,
   passphraseOf,
@@ -105,7 +106,18 @@ export async function runEncVariant(kit: Kit, v: Variant): Promise<boolean> {
     discStop(kit, `enc ${v.name} first password field`, "no password field in the page source");
     return false;
   }
-  await first.click();
+  const fieldBox = await bringFieldAboveBar(log);
+  if (fieldBox === undefined) {
+    discStop(
+      kit,
+      `enc ${v.name} field above the bar`,
+      "the first passphrase field cannot be scrolled above the bottom bar (see the field bounds notes)",
+    );
+    return false;
+  }
+  await shell(
+    `input tap ${String(Math.round((fieldBox[0] + fieldBox[2]) / 2))} ${String(Math.round((fieldBox[1] + fieldBox[3]) / 2))}`,
+  );
   await typeSecret(pass);
   discLine(`enc ${v.name} field 1 typed`, await fieldState(), log);
 
