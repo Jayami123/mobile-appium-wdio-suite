@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import { browser } from "@wdio/globals";
 import { FIXTURE_PACKAGES } from "../../../src/fixtures/fixture-app.js";
 import type { VwSession } from "../../../src/mobile/bitwarden/vw-api.js";
+import { waitReady } from "../../../src/mobile/ready.js";
 import { textContains } from "../../../src/mobile/bitwarden/flows.js";
 import { copyControls } from "../../../src/mobile/bitwarden/mask-audit.js";
 import { BW } from "../../../src/mobile/bitwarden/screens.js";
@@ -105,6 +106,17 @@ void describe(`${caseId} the clipboard flag and the clear, per field, and after 
     await flows.openOtherSettings();
     await flows.tap("clear clipboard chooser", BW.clearClipboardChooser);
     await flows.tap("ten seconds", BW.clipboardTenSeconds);
+    // The setting is applied only if the Other row now names the chosen value (the app's own label, read from the page), not just
+    // because the row was tapped. The round 10 run shows the label "10 seconds. Clear clipboard" on that page.
+    await waitReady(
+      browser,
+      async () =>
+        browser
+          .$('android=new UiSelector().description("10 seconds. Clear clipboard")')
+          .isDisplayed()
+          .catch(() => false),
+      { what: "clear clipboard setting shows 10 seconds", timeoutMs: 10_000 },
+    );
     // leaveToTabs stops on the tab bar (the Settings tab here): the vault tab is opened and the vault screen waited for.
     await flows.leaveToTabs();
     await flows.tap("vault tab", BW.vaultTab);

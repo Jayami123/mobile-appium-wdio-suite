@@ -6,6 +6,7 @@ import { findRoute } from "../../../src/mobile/bitwarden/server-window.js";
 import { BW } from "../../../src/mobile/bitwarden/screens.js";
 import { base32Decode, totp, waitForFreshStepMs } from "../../../src/mobile/bitwarden/totp.js";
 import { logSince, makeEnv } from "../support.js";
+import { expectDefect } from "../../../src/mobile/artefact/known-bug.js";
 import { installFixtures } from "./autofill-common.js";
 import {
   clearLogcat,
@@ -89,6 +90,7 @@ async function observe(label: string, since: string): Promise<Observation> {
 
 void describe(`${caseId} a callback sent early is replayed into the two-step login (plausible finding)`, () => {
   let created = false;
+  let totpKey: string | undefined;
 
   before(async () => {
     await installFixtures([FIXTURE_PACKAGES.sender]);
@@ -98,7 +100,7 @@ void describe(`${caseId} a callback sent early is replayed into the two-step log
 
   after(async () => {
     // Always runs; a failed cleanup throws and fails the case.
-    if (created) await deleteDisposable(client, email, pw);
+    if (created) await deleteDisposable(client, email, pw, undefined, totpKey);
   });
 
   void it("control: with nothing sent first, one token request (400) and an empty code field", async () => {
@@ -106,6 +108,7 @@ void describe(`${caseId} a callback sent early is replayed into the two-step log
     created = true;
     const session = await client.login(email, pw);
     const { key, verificationToken } = await client.authenticatorKey(session, pw);
+    totpKey = key;
     assert.equal(
       await client.enableAuthenticator(session, key, await freshCode(key), verificationToken),
       200,
@@ -135,12 +138,25 @@ void describe(`${caseId} a callback sent early is replayed into the two-step log
     const since = new Date().toISOString();
     await flows.signIn(email, () => Promise.resolve());
     const obs = await observe("attack", since);
-    assert.equal(
-      obs.tokens,
-      1,
-      `the attack made ${String(obs.tokens)} token requests (${obs.statuses}); the control made one`,
+    // Known bug, honest label: the extra token requests are observed; a replayed code is NOT proven (no request bodies).
+    await expectDefect(
+      "P3-BW-BUG-003",
+      "extra token requests after early callbacks; replay not proven. Runs 48072473755 (discovery, job p3-bw-l3-disc-a) and 48078863132 (job p3-bw-l3-intent-001): 4 token requests against 1 in the control, and the app's own alert 'TOTP code is not a number' in run 48072473755",
+      () => {
+        assert.equal(
+          obs.tokens,
+          1,
+          `the attack made ${String(obs.tokens)} token requests (${obs.statuses}); the control made one`,
+        );
+        assert.doesNotMatch(
+          obs.alertText,
+          /not a number/,
+          "the app refused a non-numeric code shown in the two-step field",
+        );
+        return Promise.resolve();
+      },
+      note,
     );
-    assert.doesNotMatch(obs.alertText, /not a number/, "a replayed callback reached the code field and was refused");
   });
 
   void it("SSO control: an SSO callback sent the same way does not replay (expected protected)", async () => {
