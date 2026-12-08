@@ -37,8 +37,12 @@ after(async () => {
 
 const DIR = join(process.cwd(), "artifacts", "opentodo", "leak-002");
 
-/** Card-node match on the Recents page source. Taken from the dump of the run, not from a guess: the pattern is recorded. */
-const CARD_PATTERN = /TaskView|ThumbnailView|[Tt]humbnail|quickstep/;
+/**
+ * The app's card thumbnail on the Recents page source. Evidence: run 48118177463, leak002/recents.xml, the launcher's
+ * `com.android.launcher3:id/snapshot` view at [178,92][320,468] inside the FrameLayout with content-desc "OpenTodo"
+ * [178,28][320,468]. The snapshot (not the card frame) is the picture of the app's screen.
+ */
+const CARD_PATTERN = /resource-id="com\.android\.launcher3:id\/snapshot"/;
 
 function tesseractText(png: Buffer): string | undefined {
   try {
