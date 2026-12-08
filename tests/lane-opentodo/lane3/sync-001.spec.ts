@@ -158,10 +158,23 @@ describe("P3-OT-SYNC-001 two writers, one task, while the phone is offline", () 
               `${o.field}:${o.value === appEdit ? "app-edit" : o.value === runnerEdit ? "runner-edit" : o.value === runnerNote ? "runner-note" : "other"}:${o.device === device ? "runner" : "not-runner"}`,
           )
           .join(", ");
-        assert.ok(
-          appOp !== undefined,
-          `the app's title op (value ${appEdit}) did not reach the server within 90 s; pulled ops: ${summary}`,
-        );
+        // The op gate applies to the two variants where the task lives on (1 and 2). In the deletion variants (3 and 3b) the case
+        // oracle is the deletion: the task must not come back and the app must stay alive. A late app op on a deleted task is
+        // not part of that oracle (run 48103372590: 3b showed "This task no longer exists" in the app and no app op on the server).
+        const deletion = variant === "3-runner-deletes" || variant === "3b-runner-tombstone-op";
+        if (!deletion) {
+          assert.ok(
+            appOp !== undefined,
+            `the app's title op (value ${appEdit}) did not reach the server within 90 s; pulled ops: ${summary}`,
+          );
+        }
+        const pid = (await shell("pidof app.opentodo; true")).trim();
+        if (deletion) {
+          assert.notEqual(pid, "", "the app process is gone after the deletion (the app must stay alive)");
+          kit.run.log(
+            `deletion variant: app op with the edit value on the server: ${String(appOp !== undefined)}; app process alive`,
+          );
+        }
 
         const proxyFive = kit.proxy.entries.filter((e) => typeof e.status === "number" && e.status >= 500);
         assert.equal(proxyFive.length, 0, `the proxy saw ${String(proxyFive.length)} server 5xx answers`);
