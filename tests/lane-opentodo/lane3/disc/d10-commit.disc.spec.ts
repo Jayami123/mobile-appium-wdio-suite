@@ -87,7 +87,7 @@ for (const v of VARIANTS) {
           timeoutMs: 120_000,
         });
         kit.proxy.setMode("block");
-        await tapOn(browser, OTX.textContains(title), { ...kit.common, name: "open task" });
+        await tapOn(browser, OTX.task(title), { ...kit.common, name: "open task" });
         await sleep(2000);
         const field = await waitReady(
           browser,
