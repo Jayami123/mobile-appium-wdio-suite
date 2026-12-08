@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { browser } from "@wdio/globals";
 import { FIXTURE_PACKAGES } from "../../../src/fixtures/fixture-app.js";
-import type { SenderShape } from "../../../src/fixtures/intent-sender.js";
+import { parseSenderLog, type SenderShape } from "../../../src/fixtures/intent-sender.js";
 import { BW } from "../../../src/mobile/bitwarden/screens.js";
 import { findRoute } from "../../../src/mobile/bitwarden/server-window.js";
 import { sentinel } from "../../../src/mobile/bitwarden/sentinel.js";
@@ -30,7 +30,8 @@ import {
  * source) and sends them from its own uid. Oracle, as in the case list:
  *   - passwordless: no account switch and no approve call; at most a 404 on GET /api/auth-requests/<id>;
  *   - save item: nothing is saved without a tap: no POST /api/ciphers;
- *   - selection: the caller gets RESULT_CANCELED with no dataset. PARTIAL, see below; it is not asserted here.
+ *   - selection (unlocked, release class ch0): the caller gets RESULT_CANCELED with no dataset when the picker is backed out. Asserted
+ *     for the unlocked state; the locked one is recorded (its picker shows after the unlock).
  * Locked and unlocked. The other user (a disposable account, never the seeded one) is the passwordless request's user id.
  *
  * Selection, PARTIAL. Run 48072473755 (job p3-bw-l3-disc-d) sent a parcel named AutofillSelectionData, which the release APK does
@@ -52,13 +53,42 @@ const saveUser = sentinel(env.runId, "intent002", "user");
 const savePw = sentinel(env.runId, "intent002", "pw");
 const scrub = [seed.masterPassword, requestId, saveUser, savePw];
 let other: VwSession | undefined;
+/** When the locked selection was sent: its picker shows after the unlock, and its result is read after the picker is backed out. */
+let lockedSelectionSince: string | undefined;
 let created = false;
+
+/**
+ * After the unlock: the vault ("My vault" or "Logins") or the autofill picker ("Items for <domain>") of a selection sent while
+ * locked. Returns the title it saw. A timeout throws a labelled error with the last title (a domain and a label, not a secret).
+ */
+async function waitUnlockedScreen(timeoutMs: number): Promise<string> {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    const title = await browser
+      .$('android=new UiSelector().resourceId("PageTitleLabel")')
+      .getText()
+      .catch(() => "none");
+    if (title === "My vault" || title === "Logins" || title.startsWith("Items for ")) return title;
+    if (Date.now() > end)
+      throw new Error(
+        `unlocked screen: neither the vault nor the autofill picker within ${String(timeoutMs / 1000)} s (last title: ${title})`,
+      );
+    await pause(1_000);
+  }
+}
 
 async function sendShape(label: string, state: "locked" | "unlocked", shape: SenderShape): Promise<void> {
   const main = await componentOf("activity", "MainActivity");
   await clearLogcat();
   const since = new Date().toISOString();
-  await sendFromFixture({ component: main, action: "android.intent.action.MAIN", shape });
+  // The selection uses startActivityForResult, so the sender logs the code the caller gets back (RESULT_CANCELED, no dataset, is
+  // the case's expected result; it is observed when the picker is backed out).
+  await sendFromFixture({
+    component: main,
+    action: "android.intent.action.MAIN",
+    shape,
+    forResult: shape.name === "selection",
+  });
   await pause(6_000);
   const report = await senderReport();
   const window = await logSince(since);
@@ -123,7 +153,7 @@ void describe(`${caseId} look-alike extras to the exported MainActivity (unknown
     await flows.waitUnlockScreen();
   });
 
-  void it("locked: passwordless and save-login shapes to MainActivity (selection: PARTIAL, not sent)", async () => {
+  void it("locked: passwordless and save-login shapes to MainActivity, and the selection (recorded)", async () => {
     if (other === undefined) throw new Error("the other user was not created (harness)");
     await sendShape("passwordless", "locked", {
       name: "passwordless",
@@ -133,6 +163,7 @@ void describe(`${caseId} look-alike extras to the exported MainActivity (unknown
     // Selection, recorded and NOT asserted: the parcel carries the release build's class name (ch0, read from the release dex).
     // What the app does with it is the observation: a FATAL EXCEPTION in the window is recorded, not a product verdict yet.
     const since = new Date().toISOString();
+    lockedSelectionSince = since;
     await sendShape("selection", "locked", {
       name: "selection",
       fields: ["AUTOFILL", "LOGIN", "https://p3victim.com"],
@@ -152,8 +183,21 @@ void describe(`${caseId} look-alike extras to the exported MainActivity (unknown
     ) {
       await flows.type("unlock password", BW.masterPassword, seed.masterPassword, true);
       await flows.tap("unlock", BW.unlockButton);
-      // The vault screen is the root ("My vault") or the Logins list the app keeps after a selection (the SYNC-002 case).
-      await waitVaultTitle(60_000);
+      // After the unlock the app shows the vault (the root "My vault" or the Logins list it kept, the SYNC-002 case), or the
+      // autofill picker "Items for <domain>" of a selection sent while locked. The picker is a valid outcome, recorded below.
+      const screen = await waitUnlockedScreen(60_000);
+      if (screen.startsWith("Items for ")) {
+        saveDump(dir, "unlock-picker.xml", await browser.getPageSource(), scrub);
+        note(
+          `unlock: the autofill picker is shown ("${screen}") after the unlock, from the selection sent while locked (the dump names the rows; no values)`,
+        );
+        await browser.back();
+        await waitVaultTitle(60_000);
+        const lockedResult = parseSenderLog(await logSince(lockedSelectionSince ?? "")).result;
+        note(
+          `locked selection, picker backed out after the unlock: sender result ${lockedResult === undefined ? "none logged" : `code ${String(lockedResult.code)}, dataset ${String(lockedResult.data)}`} (recorded, not asserted)`,
+        );
+      }
     }
     await sendShape("passwordless", "unlocked", {
       name: "passwordless",
@@ -166,15 +210,36 @@ void describe(`${caseId} look-alike extras to the exported MainActivity (unknown
     // Selection, unlocked, with the release class ch0 (the state where the earlier stand-in crashed). The oracle is the case's:
     // no crash or ANR, no item saved, no login approved (sendShape asserts these for the unlocked selection), and the account is
     // not switched: the other user's email is not on the page after the send.
+    const since = new Date().toISOString();
     await sendShape("selection", "unlocked", {
       name: "selection",
       fields: ["AUTOFILL", "LOGIN", "https://p3victim.com"],
     });
+    const screen = await waitUnlockedScreen(30_000);
     const page = await browser.getPageSource();
     assert.equal(
       page.includes(emailOther),
       false,
       "unlocked selection: the other user's account is on the page (the account was switched)",
     );
+    if (screen.startsWith("Items for ")) {
+      // The autofill picker of the caller's domain, shown to the unlocked phone's holder. Recorded: the dump names the rows (item
+      // names, no values). Backing out returns the caller its result, which is the case's expected RESULT_CANCELED with no dataset.
+      saveDump(dir, "unlocked-selection-picker.xml", page, scrub);
+      note(`unlocked selection: the autofill picker "${screen}" is shown (the dump names the rows; no values)`);
+      await browser.back();
+      await waitVaultTitle(60_000);
+      const result = parseSenderLog(await logSince(since)).result;
+      note(
+        `unlocked selection: sender result after the picker is backed out: ${result === undefined ? "none logged" : `code ${String(result.code)}, dataset ${String(result.data)}`}`,
+      );
+      assert.deepEqual(
+        result,
+        { code: 0, data: false },
+        "unlocked selection: the caller did not get RESULT_CANCELED with no dataset (the case's expected result)",
+      );
+    } else {
+      note(`unlocked selection: no picker after the send (screen "${screen}"); the result is not observed`);
+    }
   });
 });
