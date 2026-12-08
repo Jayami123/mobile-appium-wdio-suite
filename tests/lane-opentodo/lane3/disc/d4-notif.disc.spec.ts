@@ -15,7 +15,7 @@ import {
 import { tapOn } from "../../../../src/mobile/typing.js";
 import { PKG } from "../../lane2/helpers.js";
 import { DISC_DIR, discDump, discLine, discStop } from "./support.js";
-import { bringFieldAboveBar } from "./enc-support.js";
+import { boundsOf, bringFieldAboveBar } from "./enc-support.js";
 
 /**
  * TEMPORARY discovery (remove before the PR is marked ready). OpenTodo lane 3, job p3-ot-l3-disc-b, probe d4 (NOTIF-001).
@@ -98,21 +98,61 @@ async function openTaskAndReminderMenu(title: string, label: string): Promise<bo
   }
   await shell(`input tap ${String(Math.round((box[0] + box[2]) / 2))} ${String(Math.round((box[1] + box[3]) / 2))}`);
   await sleep(1500);
+  // The Reminder control opens the task's "When" dialog (run 48118177463, d4-normal-reminder-popover.xml): its tabs are "Do on",
+  // "Start", "Deadline", "Repeat" and "Reminders", and the presets sit behind the "Add reminder" button of the Reminders tab.
+  // Each step is tapped by its fresh bounds from the dump before it, and dumped.
   const popover = await dumpScrubbed(`d4-${label}-reminder-popover`);
-  // The popover's items are taken from the dump; the preset is tapped only when its exact text is there.
-  const preset = popover.includes('text="Before the due time"');
-  discLine(`d4 ${label} preset 'Before the due time' in the popover dump`, String(preset), kit.run.log);
+  const tab = boundsOf(popover, (n) => n.includes('text="Reminders"') && n.includes('clickable="true"'));
+  if (tab === undefined) {
+    discStop(kit, `d4 ${label} Reminders tab`, "no clickable Reminders tab in the popover dump");
+    return false;
+  }
+  await tapBox(tab);
+  await sleep(1000);
+  const tabbed = await dumpScrubbed(`d4-${label}-reminders-tab`);
+  const add = boundsOf(tabbed, (n) => n.includes('text="Add reminder"') && n.includes('class="android.widget.Button"'));
+  if (add === undefined) {
+    discStop(kit, `d4 ${label} Add reminder`, "no Add reminder button in the Reminders tab dump");
+    return false;
+  }
+  await tapBox(add);
+  await sleep(1500);
+  // The presets are taken from the dump; the preset is tapped only when its exact text is there.
+  const presets = await dumpScrubbed(`d4-${label}-add-reminder`);
+  const preset = presets.includes('text="Before the due time"');
+  discLine(`d4 ${label} preset 'Before the due time' in the dump after Add reminder`, String(preset), kit.run.log);
   if (!preset) {
     discStop(
       kit,
       `d4 ${label} preset`,
-      "no 'Before the due time' item in the Reminder popover dump (see the popover dump for the labels shown)",
+      "no 'Before the due time' item after Add reminder (see d4-<label>-add-reminder.xml for the labels shown)",
     );
     return false;
   }
   await browser.$('android=new UiSelector().text("Before the due time")').click();
   await sleep(2000);
   return true;
+}
+
+/** Taps the centre of a box from a fresh dump (input tap). */
+async function tapBox(box: [number, number, number, number]): Promise<void> {
+  await shell(`input tap ${String(Math.round((box[0] + box[2]) / 2))} ${String(Math.round((box[1] + box[3]) / 2))}`);
+}
+
+/**
+ * Returns to the Today list after a task's reminder step: a dialog's Close button (from the dump) when one is shown, then BACK,
+ * until the Today page shows the other row. Each attempt is dumped; bounded to 3 attempts.
+ */
+async function backToToday(otherTitle: string, label: string): Promise<boolean> {
+  for (let i = 0; i < 3; i += 1) {
+    const source = await dumpScrubbed(`d4-${label}-back-${String(i)}`);
+    if (source.includes(`${otherTitle} `) && !source.includes('text="Add reminder"')) return true;
+    const close = boundsOf(source, (n) => n.includes('text="Close"') && n.includes('class="android.widget.Button"'));
+    if (close !== undefined) await tapBox(close);
+    else await shell("input keyevent 4");
+    await sleep(1500);
+  }
+  return false;
 }
 
 describe("DISC d4 NOTIF-001: reminders on a locked phone", () => {
@@ -163,7 +203,11 @@ describe("DISC d4 NOTIF-001: reminders on a locked phone", () => {
       if (ok) {
         discLine("d4 normal reminder added", "preset tapped (dump recorded)", kit.run.log);
       }
-      const urgentReady = await openTaskAndReminderMenu(urgent, "urgent");
+      // Run 48118177463: after the normal popover the app was not on the Today list (the urgent Button lookup found nothing).
+      // Back to Today first, dumped, and only then the urgent row.
+      const back = ok && (await backToToday(urgent, "normal"));
+      discLine("d4 back on Today before the urgent task", String(back), kit.run.log);
+      const urgentReady = back && (await openTaskAndReminderMenu(urgent, "urgent"));
       if (urgentReady) {
         // The chip's menu trigger is labelled "Actions for reminder <name>" (RemindersField.tsx, the time chip menu).
         const chip = browser.$(OTX.textContains("Actions for reminder"));
