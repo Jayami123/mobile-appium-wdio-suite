@@ -128,10 +128,9 @@ export const config: WebdriverIO.Config = {
     "af-l4-pdfjs-pre": ["./tests/lane-artefact/lane4/pdfjs-pre.spec.ts"],
     "af-l4-pdfjs-a": ["./tests/lane-artefact/lane4/pdfjs-a.spec.ts"],
     "af-l4-pdfjs-c": ["./tests/lane-artefact/lane4/pdfjs-c.spec.ts"],
-    // TEMPORARY discovery, removed before the PR is marked ready (lane 4, round 3). b: OPML by Open with, CPU ticks and the
-    // control. c: the 8 MiB cap, once, after b.
-    "af-l4-disc-b": ["./tests/lane-artefact/lane4/disc/d4-redos.spec.ts"],
-    "af-l4-disc-c": ["./tests/lane-artefact/lane4/disc/d6-redos-cap.spec.ts"],
+    "af-l4-redos-outline": ["./tests/lane-artefact/lane4/redos-outline.spec.ts"],
+    "af-l4-redos-title": ["./tests/lane-artefact/lane4/redos-title.spec.ts"],
+    "af-l4-redos-control": ["./tests/lane-artefact/lane4/redos-control.spec.ts"],
     // OpenTodo lane 1. These names are unknown to laneFromArgv, so the jobs set P3_LANE=opentodo.
     "ot-l1-core": ["./tests/lane-opentodo/lane1/core.spec.ts"],
     "ot-l1-sess": ["./tests/lane-opentodo/lane1/sess.spec.ts"],
