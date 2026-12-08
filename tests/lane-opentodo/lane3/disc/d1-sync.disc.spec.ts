@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { browser } from "@wdio/globals";
+import { shell } from "../../../../src/oracles/adb.js";
 import { closeKit, login, openApp, openKit, sleep, withCase, type Kit } from "../../../../src/mobile/opentodo/kit.js";
 import { OTX } from "../../../../src/mobile/opentodo/lane1-screens.js";
+import { OT } from "../../../../src/mobile/opentodo/screens.js";
 import { removeTasksTitled, sentinel } from "../../../../src/mobile/opentodo/sentinel.js";
 import { opsOnField, type SyncPull } from "../../../../src/mobile/opentodo/sync-pull.js";
 import { buildOp, runnerDeviceId } from "../../../../src/mobile/opentodo/sync-ops.js";
@@ -52,6 +54,8 @@ async function editTitleInApp(from: string, to: string): Promise<boolean> {
     return false;
   }
   await field.setValue(to);
+  await shell("input keyevent 61"); // TAB: blur, so the edit is saved
+  await sleep(1500);
   return true;
 }
 
@@ -155,7 +159,7 @@ describe("DISC d1 SYNC-001: two writers while the phone is offline", () => {
         while (Date.now() - reconnectAt < 90_000 && arrived === undefined) {
           await sleep(2000);
           const seen = await pullAll(kit, pair, device);
-          const appOp = opsOnField(seen, id, "title").find((o) => o.device !== device);
+          const appOp = opsOnField(seen, id, "title").find((o) => o.value === appEdit && o.device !== device);
           if (appOp !== undefined) {
             arrived = `after ${String(Math.round((Date.now() - reconnectAt) / 1000))} s, app device id length ${String(appOp.device.length)}, device differs from the runner: ${String(appOp.device !== device)}`;
           }
@@ -166,6 +170,29 @@ describe("DISC d1 SYNC-001: two writers while the phone is offline", () => {
         discNote(kit, `d1 ${variant} REST read status`, String(rest.status));
         discNote(kit, `d1 ${variant} REST read title`, String((rest.body as { title?: unknown }).title));
         const pull: SyncPull = await pullAll(kit, pair, device);
+        const label = (v: unknown): string =>
+          v === appEdit
+            ? "app-edit"
+            : v === `${title}-runner`
+              ? "runner-edit"
+              : v === "runner note"
+                ? "runner-note"
+                : "other";
+        for (const o of pull.ops) {
+          discNote(
+            kit,
+            `d1 ${variant} op`,
+            JSON.stringify({
+              entity: o.entity,
+              entityId: o.entityId === id ? "T" : "other",
+              field: o.field,
+              value: label(o.value),
+              ts: o.ts,
+              deviceIsRunner: o.device === device,
+              deviceIsServer: o.device.startsWith("server"),
+            }),
+          );
+        }
         discNote(
           kit,
           `d1 ${variant} pulled title ops`,
@@ -184,6 +211,12 @@ describe("DISC d1 SYNC-001: two writers while the phone is offline", () => {
           `d1 ${variant} proxy log`,
           JSON.stringify(kit.proxy.entries.map((e) => ({ m: e.method, p: pathOf(e.path), s: e.status, a: e.action }))),
         );
+        await tapOn(browser, OT.openMenu, { ...kit.common, name: "open menu (drawer shows the sync status)" }).catch(
+          () => {
+            discNote(kit, `d1 ${variant} open menu`, "not tapped");
+          },
+        );
+        await sleep(2000);
         const afterSource = await discDump(browser, `d1-${variant}-after`);
         // Labels from web/src/app/SyncStatus.tsx: 'Synced', '{n} pending', 'Syncing…', 'Offline', 'Sync error', 'Not synced yet'.
         // The 'up to date' text of the case list is IssuesPanel.tsx (integrations), not the sync status: recorded as a correction.

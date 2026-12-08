@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { browser } from "@wdio/globals";
 import { closeKit, login, openApp, openKit, sleep, withCase, type Kit } from "../../../../src/mobile/opentodo/kit.js";
 import { OTX } from "../../../../src/mobile/opentodo/lane1-screens.js";
+import { OT } from "../../../../src/mobile/opentodo/screens.js";
 import { sentinel } from "../../../../src/mobile/opentodo/sentinel.js";
 import { tapOn } from "../../../../src/mobile/typing.js";
 import { discDump, discNote, discStop } from "./support.js";
@@ -60,9 +61,18 @@ describe("DISC d7 SYNC-003: note edited on two writers, stale If-Match", () => {
       await openApp(browser, kit, "owner");
       kit.proxy.setMode("block");
       discNote(kit, "d7 proxy", "block (phone offline)");
-      await tapOn(browser, OTX.textContains("Notes"), { ...kit.common, name: "Notes space" }).catch(() => {
-        discNote(kit, "d7 Notes space", "no 'Notes' text to tap in the first screen");
-      });
+      // The navigation: the menu button (OT.openMenu, proven), then the Notes entry. Web: the SpaceSwitch option label "Notes"
+      // (web/src/app/SpaceSwitch.tsx) and the sidebar nav aria-label "Notes" (Sidebar.tsx). The entry is tapped only when the
+      // same-step dump holds an element whose text is exactly "Notes".
+      await tapOn(browser, OT.openMenu, { ...kit.common, name: "open menu" });
+      await sleep(1500);
+      const menuSource = await discDump(browser, "d7-menu");
+      if (menuSource.includes('text="Notes"')) {
+        await browser.$('android=new UiSelector().text("Notes")').click();
+        discNote(kit, "d7 Notes entry", "tapped (exact text from the menu dump)");
+      } else {
+        discNote(kit, "d7 Notes entry", "no element with exact text Notes in the menu dump");
+      }
       await sleep(2000);
       const listSource = await discDump(browser, "d7-notes-list");
       const inList = listSource.includes(title);
