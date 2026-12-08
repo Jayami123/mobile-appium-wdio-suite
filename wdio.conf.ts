@@ -128,6 +128,7 @@ export const config: WebdriverIO.Config = {
     "ot-l2-masvs": ["./tests/lane-opentodo/lane2/masvs.spec.ts"],
     "ot-l2-net": ["./tests/lane-opentodo/lane2/net.spec.ts"],
     "ot-l2-ui": ["./tests/lane-opentodo/lane2/ui.spec.ts"],
+    "ot-l3-sync002": ["./tests/lane-opentodo/lane3/sync-002.spec.ts"],
     // TEMPORARY: OpenTodo lane 3 discovery suites, record only. Remove before the PR is marked ready.
     "ot-l3-disc-a": ["./tests/lane-opentodo/lane3/disc/d1-sync.disc.spec.ts"],
     "ot-l3-disc-b": ["./tests/lane-opentodo/lane3/disc/d3a-plain.disc.spec.ts"],
@@ -140,7 +141,6 @@ export const config: WebdriverIO.Config = {
     "ot-l3-disc-i": ["./tests/lane-opentodo/lane3/disc/d3c-compaction.disc.spec.ts"],
     "ot-l3-disc-k": ["./tests/lane-opentodo/lane3/disc/d4-notif.disc.spec.ts"],
     "ot-l3-disc-l": ["./tests/lane-opentodo/lane3/disc/d5-recents.disc.spec.ts"],
-    "ot-l3-disc-m": ["./tests/lane-opentodo/lane3/disc/d2-clock.disc.spec.ts"],
   },
   maxInstances: 1,
   capabilities: capabilities(),
