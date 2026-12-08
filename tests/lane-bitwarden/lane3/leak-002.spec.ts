@@ -11,6 +11,7 @@ import { shell } from "../../../src/oracles/adb.js";
 import type { ClipVerdict } from "../../../src/oracles/clip.js";
 import { makeEnv, sweepSeeded } from "../support.js";
 import { installFixtures } from "./autofill-common.js";
+import { loadHarnessCrypto } from "../../../src/mobile/bitwarden/vw-crypto.js";
 import {
   assertSenderEvidence,
   clearLogcat,
@@ -53,6 +54,19 @@ const scrub = [s.pw, s.user, s.hidden, s.note, s.totp, seed.masterPassword];
 function pick(xml: string, pattern: RegExp): string | undefined {
   const hits = copyControls(xml).filter((c) => c.clickable && pattern.test(c.label));
   return hits.length === 1 ? hits[0]?.label : undefined;
+}
+
+/** Whether a stored EncString decrypts with the account key to the expected text. Returns a verdict, never the text. */
+async function storedMatches(encrypted: string | undefined, key: Buffer, expected: string): Promise<string> {
+  if (encrypted === undefined) return "absent";
+  try {
+    const crypto = await loadHarnessCrypto();
+    return crypto.decryptEncString(encrypted, key).toString("utf8") === expected
+      ? "decrypts to the seeded text"
+      : "decrypts to a different text";
+  } catch {
+    return "does not decrypt";
+  }
 }
 
 /** The custom fields the server stores for a cipher: the count and each type (0 text, 1 hidden). Names and values are never printed. */
@@ -120,6 +134,16 @@ void describe(`${caseId} the clipboard flag and the clear, per field, and after 
     // seeding gap from an item view that does not render the field.
     const stored = await client.rawCipher(session, "GET", cipherId);
     note(`seeded cipher on the server: GET status ${String(stored.status)}, ${storedFieldSummary(stored.text)}`);
+    // Whether the stored name and value decrypt with the account key to the seeded text (verdicts only, never the text): a field the
+    // app cannot decrypt is dropped from its view, so this separates a seed fault from the item view.
+    const body = JSON.parse(stored.text) as {
+      name?: string;
+      fields?: { type?: number; name?: string; value?: string }[];
+    };
+    const field = body.fields?.[0];
+    note(
+      `seeded item name: ${await storedMatches(body.name, session.userKey, s.name)}; seeded field (type ${String(field?.type)}): name ${await storedMatches(field?.name, session.userKey, s.hiddenName)}, value ${await storedMatches(field?.value, session.userKey, s.hidden)}`,
+    );
     await flows.signIn(seed.email, env.launch);
     await flows.waitVaultList();
     await flows.waitItemListed(s.name);
