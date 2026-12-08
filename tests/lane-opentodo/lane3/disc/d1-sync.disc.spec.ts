@@ -64,9 +64,13 @@ async function editTitleInApp(from: string, to: string): Promise<boolean> {
       .join(" ")}`,
   ); // DEL, old text plus a margin
   await typeByKeys(to);
-  await sleep(1500);
-  const header = await browser.$$(OTX.textContains(to));
-  discNote(kit, "d1 title edit: new title shown in the page", String(header.length > 0));
+  await sleep(500);
+  // Enter (66) blurs the title field, which commits the edit (web/src/app/TitleField.tsx: Enter -> blur -> commit).
+  await shell("input keyevent 66");
+  await sleep(2000);
+  // The app's state is read from the task header ("Complete task <title>"), not from the field.
+  const header = (await browser.getPageSource()).includes(`Complete task ${to}`);
+  discNote(kit, "d1 title edit: task header shows the new title after Enter", String(header));
   return true;
 }
 

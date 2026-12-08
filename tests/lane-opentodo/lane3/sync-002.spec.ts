@@ -115,15 +115,19 @@ describe("P3-OT-SYNC-002 phone clock wrong by minutes", () => {
             .join(" ")}`,
         ); // DEL
         await typeByKeys(appValue);
+        await sleep(500);
+        // The app commits a title edit when the field is left: Enter (keycode 66) blurs the title field and runs the commit
+        // (web/src/app/TitleField.tsx: onKeyDown Enter -> blur; onLeave -> commit; the commit needs the typed value in the
+        // component state, which key events set and setValue did not). Without this key the edit stays in the field.
+        await shell("input keyevent 66");
         await sleep(2000);
-        // Read back: the new title must show in the task (the field or the header) while the phone is still offline.
-        const shown =
-          (await browser.$$(OTX.textContains(appValue))).length > 0 ||
-          (await browser.$('//android.widget.EditText[contains(@text,"' + appValue + '")]').isExisting());
-        kit.run.log(`app edit read back (new title shown in the task): ${String(shown)}`);
-        if (!shown) {
+        // Read back the APP'S STATE: the task header ("Complete task <title> ...", the page text of the task detail) must show
+        // the new title. The field itself does not count: it shows the typed text whether or not the app committed it.
+        const header = (await browser.getPageSource()).includes(`Complete task ${appValue}`);
+        kit.run.log(`app state read back (task header shows the new title): ${String(header)}`);
+        if (!header) {
           throw new Error(
-            "HARNESS ERROR: the title typed by key codes is not shown in the task (read-back false); no verdict",
+            "HARNESS ERROR: the task header does not show the new title after Enter (the app did not commit the edit); no verdict",
           );
         }
 
