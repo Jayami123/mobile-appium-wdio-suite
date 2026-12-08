@@ -72,12 +72,19 @@ describe("DISC d3c LEAK-001: compaction after a bulk sync", () => {
       discLine("d3c bulk tasks", `created ${String(created)}, other answers ${String(other)}`, kit.run.log);
 
       const viaProxy = smokeSeedFor(kit.seed, "owner", `http://127.0.0.1:${String(OT_PROXY_PORT)}`);
-      // After a sign out the app opens the server screen again (run 48071654796: email never shown): connect first, as openApp does.
-      for (const step of [
-        ...connectSteps(browser, viaProxy, kit.common),
-        ...signInSteps(browser, viaProxy, kit.common),
-      ]) {
-        await kit.run.step(browser, step);
+      // Run 48078836729: after the relaunch the app showed the signed-in Inbox (the sentinel row still listed), so the plain sign
+      // out did not hold across the relaunch: an observation. The connect and sign in steps run only when the server screen or
+      // the sign-in form is shown; otherwise the probe continues signed in.
+      const shown = await browser.getPageSource();
+      const signedIn = shown.includes('text="Inbox – OpenTodo"');
+      discLine("d3c signed in before the sign in steps (Inbox shown)", String(signedIn), kit.run.log);
+      if (!signedIn) {
+        for (const step of [
+          ...connectSteps(browser, viaProxy, kit.common),
+          ...signInSteps(browser, viaProxy, kit.common),
+        ]) {
+          await kit.run.step(browser, step);
+        }
       }
       await sleep(240_000);
       await relaunchQuiet(30);
