@@ -19,6 +19,7 @@ import { sentinel } from "../../../src/mobile/bitwarden/sentinel.js";
 import type { Flows } from "../../../src/mobile/bitwarden/flows.js";
 import { alertAccept } from "../../../src/mobile/bitwarden/alert.js";
 import { BW } from "../../../src/mobile/bitwarden/screens.js";
+import { base32Decode, totp, waitForFreshStepMs } from "../../../src/mobile/bitwarden/totp.js";
 import type { VwClient, VwSession } from "../../../src/mobile/bitwarden/vw-api.js";
 import { readAppIdentity } from "../../../src/mobile/pins.js";
 import { adb, shell } from "../../../src/oracles/adb.js";
@@ -245,6 +246,11 @@ export async function clipNow(): Promise<{ verdict: ClipVerdict; lengths: readon
 /** Brings the fixture's clipboard reader to the front and reads the clip after it has focus. */
 export async function readClipFromFixture(): Promise<{ verdict: ClipVerdict; lengths: readonly number[] }> {
   await clearLogcat();
+  // Focus must leave the reader first: a start of a reader that is already on top does not change focus, so the reader
+  // logs nothing and the read is void (round 10: the 12-s read after a read at the copy returned no line at all).
+  await shell("input keyevent KEYCODE_HOME");
+  await pause(1_000);
+  await clearLogcat();
   const started = await shell(`am start -W -n ${FIXTURE_PACKAGES.sender}/com.p3fixture.ClipReaderActivity`);
   const reason = startFailure(started);
   if (reason !== undefined) throw new Error(`harness: the clip reader did not start (${reason})`);
@@ -288,8 +294,27 @@ export async function deleteDisposable(
   email: string,
   password: string,
   iterations?: number,
+  totpKey?: string,
 ): Promise<void> {
-  const session = await client.login(email, password, iterations);
+  let session: VwSession;
+  if (totpKey === undefined) {
+    session = await client.login(email, password, iterations);
+  } else {
+    // A two-step account refuses a password grant without a code (lane 1 SESS-002 uses the same form fields). The code is
+    // taken from a fresh TOTP step, so a code already used by the probe is never sent again.
+    const wait = waitForFreshStepMs(Date.now());
+    if (wait > 0) await pause(wait);
+    const code = totp(base32Decode(totpKey), Date.now());
+    const res = await client.tryLogin(
+      email,
+      password,
+      { twoFactorToken: code, twoFactorProvider: "0", twoFactorRemember: "0" },
+      iterations,
+    );
+    if (res.session === undefined)
+      throw new Error(`cleanup: the two-step login was refused (status ${String(res.status)})`);
+    session = res.session;
+  }
   await client.deleteAccount(session, password, iterations);
 }
 
