@@ -3153,10 +3153,9 @@ jobs:
           retention-days: 14
         timeout-minutes: 2
 
-  # TEMPORARY: remove before the PR is marked ready (OpenTodo lane 3 discovery, record only, not counted).
-  # Probe d2 (SYNC-002): clock +10, -10 and the correct-clock control.
-  p3-ot-l3-disc-m:
-    name: p3-ot-l3-disc-m
+  # P3-OT-SYNC-002 (case job): phone clock -10, +10 and the correct-clock control; runner as device B.
+  p3-ot-l3-sync002:
+    name: p3-ot-l3-sync002
     runs-on: ubuntu-latest
     # Step caps: 1+1+3+1+5+5+22+2+3+1+2+2 = 48; margin 12. Do not raise the job timeout; split the job if caps do not fit.
     timeout-minutes: 60
@@ -3196,11 +3195,11 @@ jobs:
           node node_modules/qa-portfolio-harness/scripts/ready.mjs opentodo
           node scripts/ci/export-masks.mjs opentodo
         timeout-minutes: 5
-      - name: Emulator run (OpenTodo lane 3 discovery, ot-l3-disc-m)
+      - name: Emulator run (OpenTodo lane 3, SYNC-002)
         env:
           P3_LANE: opentodo
           SCAN_PRODUCTS: opentodo
-          ARTIFACT_NAME: p3-ot-l3-disc-m-${{ github.run_id }}
+          ARTIFACT_NAME: p3-ot-l3-sync002-${{ github.run_id }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
@@ -3211,7 +3210,7 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 300
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash scripts/ci/ot-root.sh ot-l3-disc-m opentodo
+          script: bash scripts/ci/ot-root.sh ot-l3-sync002 opentodo
         timeout-minutes: 22
       - name: OpenTodo container log (into artifacts, redacted and scanned below)
         if: always()
@@ -3243,7 +3242,7 @@ jobs:
         if: always() && steps.scan.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: p3-ot-l3-disc-m-${{ github.run_id }}
+          name: p3-ot-l3-sync002-${{ github.run_id }}
           path: artifacts/
           if-no-files-found: warn
           retention-days: 14
