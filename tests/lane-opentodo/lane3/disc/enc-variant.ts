@@ -1,6 +1,7 @@
 import { browser } from "@wdio/globals";
 import { shell } from "../../../../src/oracles/adb.js";
 import { type Kit, openApp, sleep } from "../../../../src/mobile/opentodo/kit.js";
+import { OT_PROXY_PORT } from "../../../../src/mobile/opentodo/fault-proxy.js";
 import { OT } from "../../../../src/mobile/opentodo/screens.js";
 import { OTX } from "../../../../src/mobile/opentodo/lane1-screens.js";
 import { tapOn } from "../../../../src/mobile/typing.js";
@@ -118,11 +119,54 @@ export async function reachSetupForm(kit: Kit, role: OtRole, log: (line: string)
   return true;
 }
 
+/**
+ * Preflight before the setup form is filled (run 48151072338: the form said "You are offline. This needs a connection to your
+ * server." and Next did not advance). Logs the proxy mode (forced to pass), the server's /healthz from the runner (direct and
+ * through the proxy), from the emulator through the proxy, and the connectivity flags. A labelled HARNESS stop when the
+ * emulator cannot reach the server through the proxy.
+ */
+async function preflight(kit: Kit, name: string, log: (line: string) => void): Promise<boolean> {
+  discLine(`enc ${name} proxy mode before the form`, kit.proxy.getMode(), log);
+  kit.proxy.setMode("pass");
+  discLine(`enc ${name} proxy mode now`, kit.proxy.getMode(), log);
+  const probe = async (url: string): Promise<string> => {
+    try {
+      return String((await fetch(url, { signal: AbortSignal.timeout(5000) })).status);
+    } catch (error) {
+      return `error ${error instanceof Error ? error.name : "unknown"}`;
+    }
+  };
+  discLine(`enc ${name} runner GET server /healthz`, await probe(`${kit.seed.baseUrl}/healthz`), log);
+  discLine(
+    `enc ${name} runner GET proxy /healthz`,
+    await probe(`http://127.0.0.1:${String(OT_PROXY_PORT)}/healthz`),
+    log,
+  );
+  const emulator = await shell(
+    `wget -q -O /dev/null -T 5 http://10.0.2.2:${String(OT_PROXY_PORT)}/healthz 2>&1; echo rc=$?`,
+  );
+  discLine(`enc ${name} emulator GET proxy /healthz`, emulator.trim().slice(0, 160), log);
+  const airplane = (await shell("settings get global airplane_mode_on; true")).trim();
+  discLine(`enc ${name} airplane_mode_on`, airplane, log);
+  const validated = (await shell("dumpsys connectivity | grep -i validated | head -3; true")).trim();
+  discLine(`enc ${name} connectivity validated`, validated.replace(/\s+/g, " ").slice(0, 240), log);
+  if (!emulator.includes("rc=0")) {
+    discStop(
+      kit,
+      `enc ${name} preflight`,
+      "HARNESS: the emulator cannot GET /healthz through the proxy (10.0.2.2:18082); no verdict on the encryption setup",
+    );
+    return false;
+  }
+  return true;
+}
+
 /** Returns true when the acknowledgement step was reached (the account is then encrypted), false otherwise. */
 export async function runEncVariant(kit: Kit, v: Variant): Promise<boolean> {
   const log = kit.run.log;
   discLine(`enc ${v.name} setup`, `role ${v.role}, passphrase length ${String(v.length)}`, log);
   if (!(await reachSetupForm(kit, v.role, log))) return false;
+  if (!(await preflight(kit, v.name, log))) return false;
 
   const pass = passphraseOf(v.length);
   const secrets = [pass];
@@ -216,7 +260,9 @@ export async function runEncVariant(kit: Kit, v: Variant): Promise<boolean> {
       await shell(
         `input tap ${String(Math.round((submitBox[0] + submitBox[2]) / 2))} ${String(Math.round((submitBox[1] + submitBox[3]) / 2))}`,
       );
-      discLine(`enc ${v.name} submit button`, "tapped once by fresh bounds", log);
+      discLine(`enc ${v.name} proxy mode before the button tap`, kit.proxy.getMode(), log);
+      kit.proxy.setMode("pass");
+      discLine(`enc ${v.name} submit button`, "tapped once by fresh bounds (proxy forced to pass)", log);
       await observeAfterSubmit(`${v.name}-button`, secrets, log);
       discLine(`enc ${v.name} after the button, page still encryption`, String(await stillOnPage()), log);
     }
