@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { browser } from "@wdio/globals";
-import { alertButtonLabel } from "../../../src/mobile/bitwarden/alert.js";
+import { alertAccept, normaliseQuotes } from "../../../src/mobile/bitwarden/alert.js";
 import { textContains } from "../../../src/mobile/bitwarden/flows.js";
 import { BW } from "../../../src/mobile/bitwarden/screens.js";
 import { findRoute } from "../../../src/mobile/bitwarden/server-window.js";
@@ -39,9 +39,13 @@ interface Account {
 async function dismissAlert(label: string, scrubNote: string): Promise<void> {
   const xml = await flows.pageSource();
   saveDump(dir, `${label}-alert.xml`, xml, [pw]);
-  const button = alertButtonLabel(xml);
-  assert.ok(button !== undefined, `${scrubNote}: no accept button in the alert's dump`);
-  await flows.tap("alert accept", `android=new UiSelector().description(${JSON.stringify(button)})`);
+  const accept = alertAccept(xml);
+  assert.ok(accept !== undefined, `${scrubNote}: no accept button in the alert's dump`);
+  // Tapped by the label the same dump carries (the "Okay" node at the button's bounds); the button's resource id (proven,
+  // screens.ts BW.alertOkay) is the fallback when no label sits at those bounds.
+  const selector =
+    accept.label === undefined ? BW.alertOkay : `android=new UiSelector().description(${JSON.stringify(accept.label)})`;
+  await flows.tap("alert accept", selector);
   await pause(1_000);
   note(`${scrubNote}: alert dismissed with the button label read from the dump`);
   await flows.leaveToTabs();
@@ -160,8 +164,16 @@ void describe(`${caseId} edit after the item was trashed or deleted elsewhere (g
       puts.length >= 1 && puts.every((p) => p.status === 400),
       `the save of a deleted item was not refused: ${puts.map((p) => String(p.status)).join(",") || "none"}`,
     );
-    const alert = (await flows.alertText()) ?? "";
-    assert.match(alert, /does not exist/, "the refusal does not name the missing cipher");
+    // The refusal is read from the alert's content node and compared with the quote mark folded (the recorded text is
+    // "Cipher doesn't exist", with an apostrophe; a typographic apostrophe must match too).
+    const content = normaliseQuotes(
+      await browser
+        .$(BW.alertContent)
+        .getText()
+        .catch(() => ""),
+    );
+    note(`(b) refusal text (content node): ${content.slice(0, 80)}`);
+    assert.match(content, /doesn't exist|does not exist/, "the refusal does not name the missing cipher");
     await dismissAlert("b-save", "(b) save refused");
 
     const foreground = await browser.getCurrentPackage();
