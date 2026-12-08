@@ -7,8 +7,10 @@ import { tapOn } from "../../../../src/mobile/typing.js";
 import type { OtRole } from "../../../../src/mobile/opentodo/seed.js";
 import { discLine, discStop } from "./support.js";
 import {
+  barTop,
   bringFieldAboveBar,
   fieldState,
+  passwordBoxes,
   nextState,
   passphraseOf,
   passwordFields,
@@ -121,22 +123,39 @@ export async function runEncVariant(kit: Kit, v: Variant): Promise<boolean> {
   await typeSecret(pass);
   discLine(`enc ${v.name} field 1 typed`, await fieldState(), log);
 
-  // TAB moves focus to the next field of the web form; the web view scrolls it into view. No BACK, no keyboard hiding.
-  await shell("input keyevent 61");
-  await sleep(1500);
-  await recordScreen(`${v.name}-03-after-tab`, secrets, log);
-  if (!(await stillOnPage())) {
-    discStop(kit, `enc ${v.name} after TAB`, "the encryption page title is gone after TAB");
+  // The second field is found in the page source (every password node, in order) and brought above the bottom bar by
+  // scrolling (run 48106774843: TAB left the focus flag false everywhere, so the flag is not used). Tapped by fresh bounds.
+  let second: [number, number, number, number] | undefined;
+  for (let i = 0; i <= 4 && second === undefined; i += 1) {
+    const source = await browser.getPageSource();
+    const boxes = passwordBoxes(source);
+    const bar = barTop(source);
+    discLine(
+      `enc ${v.name} password boxes (step ${String(i)})`,
+      `${String(boxes.length)} field(s); bar top ${bar === undefined ? "none" : String(bar)}`,
+      log,
+    );
+    const candidate = boxes[1];
+    if (candidate !== undefined && (bar === undefined || candidate[3] <= bar - 4)) {
+      second = candidate;
+      break;
+    }
+    if (i === 4) break;
+    await shell("input swipe 160 320 160 200 350");
+    await sleep(1000);
+  }
+  if (second === undefined) {
+    discStop(
+      kit,
+      `enc ${v.name} second field`,
+      "the second password field cannot be brought above the bottom bar (see the notes)",
+    );
     return false;
   }
-  const focusedSecond = (await browser.getPageSource()).match(
-    /<android\.widget\.EditText[^>]*password="true"[^>]*focused="true"/,
+  await shell(
+    `input tap ${String(Math.round((second[0] + second[2]) / 2))} ${String(Math.round((second[1] + second[3]) / 2))}`,
   );
-  discLine(`enc ${v.name} second field focused after TAB`, String(focusedSecond !== null), log);
-  if (focusedSecond === null) {
-    discStop(kit, `enc ${v.name} second field`, "no focused password field after TAB");
-    return false;
-  }
+  await sleep(800);
   await typeSecret(pass);
   discLine(`enc ${v.name} fields after typing`, await fieldState(), log);
   await recordScreen(`${v.name}-04-form-filled`, secrets, log);

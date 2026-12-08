@@ -147,3 +147,19 @@ export async function bringFieldAboveBar(
   }
   return undefined;
 }
+
+/** Bounds of every password node of a page source, in document order. */
+export function passwordBoxes(source: string): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
+  for (const node of source.split("<")) {
+    if (!node.includes('password="true"')) continue;
+    const m = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(node);
+    if (m !== null) out.push([Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])]);
+  }
+  return out;
+}
+
+/** The top edge of the app's bottom bar ("Primary destinations"), or undefined when it is not on the page. */
+export function barTop(source: string): number | undefined {
+  return boundsOf(source, (n) => n.includes('text="Primary destinations"'))?.[1];
+}
