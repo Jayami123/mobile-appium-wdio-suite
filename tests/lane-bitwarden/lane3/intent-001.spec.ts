@@ -62,6 +62,21 @@ interface Observation {
   readonly tokens: number;
   readonly statuses: string;
   readonly fieldLength: number;
+  readonly refusals: readonly string[];
+}
+
+/**
+ * The server's own reason for each refused token request, in log order (read from the same Vaultwarden window as the requests).
+ * "no 2FA token": the request carried no two-factor token. "non-numeric 2FA token": it carried one that is not a number.
+ * The log does not show the request body, so the value itself is not observed.
+ */
+function tokenRefusals(window: string): string[] {
+  const out: string[] = [];
+  for (const line of window.split(/\r?\n/)) {
+    if (/2FA token not provided/.test(line)) out.push("no 2FA token");
+    else if (/TOTP code is not a number/.test(line)) out.push("non-numeric 2FA token");
+  }
+  return out;
 }
 
 async function observe(label: string, since: string): Promise<Observation> {
@@ -69,7 +84,8 @@ async function observe(label: string, since: string): Promise<Observation> {
   let alertText = "";
   if (state === "alert") alertText = await dismissAlertFromDump(dir, `${label}-alert.xml`);
   await pause(2_000);
-  const tokens = findRoute(await logSince(since), { method: "POST", path: /^\/identity\/connect\/token$/ });
+  const window = await logSince(since);
+  const tokens = findRoute(window, { method: "POST", path: /^\/identity\/connect\/token$/ });
   const field = await browser
     .$(BW.twoStepCode)
     .getText()
@@ -81,9 +97,10 @@ async function observe(label: string, since: string): Promise<Observation> {
     tokens: tokens.length,
     statuses: tokens.map((t) => String(t.status)).join(",") || "none",
     fieldLength: field.length,
+    refusals: tokenRefusals(window),
   };
   note(
-    `${label}: screen ${obs.state}, alert "${obs.alertText}", token requests ${String(obs.tokens)} (${obs.statuses}), code field length ${String(obs.fieldLength)} (value not recorded)`,
+    `${label}: screen ${obs.state}, alert "${obs.alertText}", token requests ${String(obs.tokens)} (${obs.statuses}), server refusals [${obs.refusals.join(", ")}], code field length ${String(obs.fieldLength)} (value not recorded)`,
   );
   return obs;
 }
@@ -141,8 +158,13 @@ void describe(`${caseId} a callback sent early is replayed into the two-step log
     // Known bug, honest label: the extra token requests are observed; a replayed code is NOT proven (no request bodies).
     await expectDefect(
       "P3-BW-BUG-003",
-      "extra token requests after early callbacks; replay not proven. Runs 48072473755 (discovery, job p3-bw-l3-disc-a) and 48078863132 (job p3-bw-l3-intent-001): 4 token requests against 1 in the control, and the app's own alert 'TOTP code is not a number' in run 48072473755",
+      "the app submits unrequested non-numeric 2FA tokens after early callbacks: the attack typed no code, and the server refused three token requests with 'TOTP code is not a number' (the control and the SSO control had none). The app shows the alert 'TOTP code is not a number' after the attack. Consistent with the callback values being submitted as the 2FA code. Not observed: the request body (which callback gave which token) and whether a valid replay is accepted. Runs 48085030593, 48090329244, 48093849216, 48101303491 and 48104743027 (job p3-bw-l3-intent-001; the server lines are in the Vaultwarden container log of each run)",
       () => {
+        assert.equal(
+          obs.refusals.filter((r) => r === "non-numeric 2FA token").length,
+          0,
+          `the server refused ${String(obs.refusals.filter((r) => r === "non-numeric 2FA token").length)} token requests as non-numeric 2FA tokens nobody typed (${obs.refusals.join(", ")})`,
+        );
         assert.equal(
           obs.tokens,
           1,
