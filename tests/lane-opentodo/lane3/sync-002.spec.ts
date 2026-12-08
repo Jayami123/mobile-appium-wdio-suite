@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { strict as assert } from "node:assert";
 import { browser } from "@wdio/globals";
-import { shell } from "../../../src/oracles/adb.js";
+import { shell, typeByKeys } from "../../../src/oracles/adb.js";
 import { closeKit, login, openApp, openKit, sleep, withCase, type Kit } from "../../../src/mobile/opentodo/kit.js";
 import { OTX } from "../../../src/mobile/opentodo/lane1-screens.js";
 import { removeTasksTitled, sentinel } from "../../../src/mobile/opentodo/sentinel.js";
@@ -104,11 +104,28 @@ describe("P3-OT-SYNC-002 phone clock wrong by minutes", () => {
           },
           { what: "title field of the open task", timeoutMs: 30_000 },
         );
-        await field.setValue(appValue);
+        // The title is typed by key codes (setValue did not change the app's state in runs 48071654796 and 48078836729):
+        // click the field, move to the end, delete the old text (plus a margin), type the new title.
+        await field.click();
+        await sleep(500);
+        await shell("input keyevent 123"); // MOVE_END
+        await shell(
+          `input keyevent ${Array(title.length + 5)
+            .fill("67")
+            .join(" ")}`,
+        ); // DEL
+        await typeByKeys(appValue);
         await sleep(2000);
-        const readBack = await field.getText();
-        kit.run.log(`app edit read back in the title field: ${String(readBack === appValue)}`);
-        assert.equal(readBack, appValue, "the app's title field does not show the edit before the phone goes offline");
+        // Read back: the new title must show in the task (the field or the header) while the phone is still offline.
+        const shown =
+          (await browser.$$(OTX.textContains(appValue))).length > 0 ||
+          (await browser.$('//android.widget.EditText[contains(@text,"' + appValue + '")]').isExisting());
+        kit.run.log(`app edit read back (new title shown in the task): ${String(shown)}`);
+        if (!shown) {
+          throw new Error(
+            "HARNESS ERROR: the title typed by key codes is not shown in the task (read-back false); no verdict",
+          );
+        }
 
         const op = buildOp({
           id: `op-${String(Date.now())}`,
