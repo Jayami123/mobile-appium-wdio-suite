@@ -51,6 +51,24 @@ void describe("backup rules", () => {
     assert.equal(resourceFile(dump, "0x7f0c0009"), undefined);
   });
 
+  void it("finds the file of an indented entry with a config line, and not the file of another id", () => {
+    const dump = [
+      "Package com.example",
+      "  resource 0x7f100000 xml/data_extraction_rules",
+      "    config (default)",
+      "      () (file) res/xml/rules_obfuscated.xml type=XML",
+      "  resource 0x7f100001 xml/other",
+      "    () (file) res/xml/other.xml type=XML",
+    ].join("\n");
+    assert.equal(resourceFile(dump, "0x7f100000"), "res/xml/rules_obfuscated.xml");
+    assert.equal(resourceFile(dump, "0x7f1000"), undefined);
+  });
+
+  void it("falls back to a line that names the id when the entry layout is different", () => {
+    const dump = ["0x7f100000 xml/data_extraction_rules", "  (file) res/xml/rules_b.xml type=XML"].join("\n");
+    assert.equal(resourceFile(dump, "0x7f100000"), "res/xml/rules_b.xml");
+  });
+
   void it("parses the excludes of each section and checks the four required domains", () => {
     const ex = parseExcludes(rules);
     assert.equal(ex.length, 4);

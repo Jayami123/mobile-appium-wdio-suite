@@ -34,12 +34,22 @@ export function manifestLiteral(tree: string, attr: string): string | undefined 
 /** The file path of a resource id, from `aapt2 dump resources` (a `resource 0x... xml/name` block with a `(file) res/...` line). */
 export function resourceFile(dump: string, id: string): string | undefined {
   const lines = dump.split(/\r?\n/);
-  const at = lines.findIndex((l) => l.startsWith(`resource ${id} `));
-  if (at < 0) return undefined;
-  for (let i = at + 1; i < lines.length && i < at + 6; i += 1) {
+  const wanted = id.toLowerCase();
+  // The entry line is `resource 0x… <type>/<name>`, possibly indented. Match the id as a whole word, case-insensitively.
+  const at = lines.findIndex((l) => {
+    const m = /^\s*resource\s+(0x[0-9a-fA-F]+)\b/.exec(l);
+    return m?.[1] !== undefined && m[1].toLowerCase() === wanted;
+  });
+  // Fallback: any line that names the id as a whole word (a different aapt2 layout), then the same scan of the next lines.
+  const fallback = lines.findIndex((l) => new RegExp(`\\b${wanted}\\b`, "i").test(l));
+  const start = at >= 0 ? at : fallback;
+  if (start < 0) return undefined;
+  const from = start;
+  // The file line follows the entry line, possibly after a `config` line and possibly indented: `() (file) res/xml/x.xml type=XML`.
+  for (let i = from + 1; i < lines.length && i < from + 16; i += 1) {
     const line = lines[i] ?? "";
-    if (line.startsWith("resource ")) return undefined;
-    const m = /\(file\)\s+(\S+)/.exec(line);
+    if (/^\s*resource\s+0x/.test(line)) return undefined;
+    const m = /\(file\)\s+(res\/\S+)/.exec(line);
     if (m?.[1] !== undefined) return m[1];
   }
   return undefined;
