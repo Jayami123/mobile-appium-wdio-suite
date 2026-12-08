@@ -2,27 +2,28 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { browser } from "@wdio/globals";
-import { diffFraction } from "../../../src/mobile/opentodo/contrast.js";
 import { closeKit, login, openApp, openKit, sleep, withCase, type Kit } from "../../../src/mobile/opentodo/kit.js";
 import { forceStop } from "../../../src/mobile/opentodo/display.js";
 import { OTX } from "../../../src/mobile/opentodo/lane1-screens.js";
 import { removeTasksTitled, sentinel } from "../../../src/mobile/opentodo/sentinel.js";
+import { cardBounds, judge, scaledDistance } from "../../../src/mobile/opentodo/thumbnail.js";
 import { waitReady } from "../../../src/mobile/ready.js";
 import { screenshot, shell } from "../../../src/oracles/adb.js";
 
 /**
- * P3-OT-LEAK-002 (case list section 6): the Recents thumbnail shows the task text. Characterisation, the UNLOCKED account:
- * record only (case list: "Characterisation first: the shell sets no FLAG_SECURE, so the thumbnail is expected to show the
- * task"). The locked encrypted account (pass rule: sentinel absent from the thumbnail) is blocked on the encrypted setup and
- * is not run here.
- * Three captures (screencap -p, the same screen size):
- *   before    the task view's list with the sentinel row, just before Recents
- *   recents   the Recents screen with the app showing the sentinel task
- *   blank     the Recents screen with the sentinel removed and the app opened on the empty list (the blank-state baseline)
- * Measures recorded: the fraction of pixels that differ between recents and before, recents and blank, before and blank (the
- * same tolerance as the other probes); the sizes must match. Text: `tesseract` is used only if it is on the runner (checked, never
- * installed); the OCR result is recorded, not asserted. What is NOT proven: that the thumbnail is the Recents card's region
- * (no region is measured), and whether the sentinel text is legible on it (no OCR here unless tesseract is present).
+ * P3-OT-LEAK-002 (case list section 6): does the Recents thumbnail show the task text? Characterisation, the UNLOCKED account
+ * (the shell sets no FLAG_SECURE; the source shows the app's window is not protected). The locked encrypted account is blocked
+ * on the encrypted setup and is not run here.
+ * Captures (screencap -p, full screen):
+ *   before    the task list with the sentinel row, just before Recents
+ *   recents   the Recents screen with the app showing the sentinel task; its page source is saved too
+ *   blank     the app started again on its empty list (the sentinel removed by REST), shown in Recents
+ *   control   the Settings screen, an unrelated screen, shown full screen
+ * The card region is the Recents page source's node for the task card (bounds read from the dump; no region is guessed).
+ * Each full screen is scaled to that card box and compared with the card crop (mean RGB difference). The verdict is valid only
+ * when the control is farther from the card than the closer of before and blank (method discriminates); otherwise the run
+ * stops with HARNESS ERROR. Recorded: the three distances, the closer reference, the card box, and whether tesseract was on
+ * the runner (the OCR result is recorded, not asserted). This is one observation: a product claim needs a second run.
  */
 let kit: Kit;
 
@@ -36,6 +37,9 @@ after(async () => {
 
 const DIR = join(process.cwd(), "artifacts", "opentodo", "leak-002");
 
+/** Card-node match on the Recents page source. Taken from the dump of the run, not from a guess: the pattern is recorded. */
+const CARD_PATTERN = /TaskView|ThumbnailView|[Tt]humbnail|quickstep/;
+
 function tesseractText(png: Buffer): string | undefined {
   try {
     execFileSync("which", ["tesseract"], { stdio: "ignore" });
@@ -46,7 +50,7 @@ function tesseractText(png: Buffer): string | undefined {
 }
 
 describe("P3-OT-LEAK-002 Recents thumbnail, unlocked account (characterisation)", () => {
-  it("records the before, Recents and blank captures and their similarity", async () => {
+  it("compares the Recents card with the before, blank and settings captures", async () => {
     await withCase(kit, "P3-OT-LEAK-002", async (c) => {
       mkdirSync(DIR, { recursive: true });
       const title = sentinel(c.prefix, "recents");
@@ -68,6 +72,8 @@ describe("P3-OT-LEAK-002 Recents thumbnail, unlocked account (characterisation)"
       await sleep(2500);
       const recents = await screenshot();
       writeFileSync(join(DIR, "recents.png"), recents);
+      const recentsSource = await browser.getPageSource();
+      writeFileSync(join(DIR, "recents.xml"), recentsSource, "utf8");
       await shell("input keyevent 3"); // HOME
       await sleep(1000);
 
@@ -82,32 +88,41 @@ describe("P3-OT-LEAK-002 Recents thumbnail, unlocked account (characterisation)"
       writeFileSync(join(DIR, "blank.png"), blank);
       await shell("input keyevent 3");
 
+      // Control: the Settings screen, an unrelated full screen.
+      await shell("am start -a android.settings.SETTINGS 2>&1; true");
+      await sleep(3000);
+      const control = await screenshot();
+      writeFileSync(join(DIR, "control-settings.png"), control);
+      await shell("input keyevent 3");
+
+      const card = cardBounds(recentsSource, CARD_PATTERN);
       const ocr = tesseractText(recents);
-      const sameSize = (() => {
-        try {
-          diffFraction(recents, before);
-          diffFraction(recents, blank);
-          return true;
-        } catch {
-          return false;
-        }
-      })();
-      const measures = {
-        sameSize,
-        recentsVsBefore: sameSize ? diffFraction(recents, before) : undefined,
-        recentsVsBlank: sameSize ? diffFraction(recents, blank) : undefined,
-        beforeVsBlank: sameSize ? diffFraction(before, blank) : undefined,
-        tesseract: ocr === undefined ? "not on the runner" : "present",
+      if (card === undefined)
+        throw new Error(
+          `HARNESS ERROR: no Recents card node matched ${String(CARD_PATTERN)} in the page source (saved as recents.xml); no comparison`,
+        );
+      const distances = {
+        before: scaledDistance(recents, card, before),
+        blank: scaledDistance(recents, card, blank),
+        control: scaledDistance(recents, card, control),
       };
-      writeFileSync(
-        join(DIR, "measures.json"),
-        `${JSON.stringify({ ...measures, ocrContainsSentinel: ocr === undefined ? "not run" : ocr.includes(title) }, null, 2)}\n`,
-        "utf8",
-      );
-      kit.run.log(`LEAK-002 measures (characterisation, recorded): ${JSON.stringify(measures)}`);
-      // Characterisation: the captures must exist and be comparable; nothing about the content is asserted here.
-      if (!sameSize)
-        throw new Error("HARNESS ERROR: the Recents and baseline captures have different sizes; no characterisation");
+      const judged = judge(distances);
+      const measures = {
+        card,
+        distances,
+        closer: judged.closer,
+        discriminates: judged.discriminates,
+        flagSecureControl:
+          "none on the image: the control is the Settings screen (an unrelated screen, not FLAG_SECURE)",
+        tesseract: ocr === undefined ? "not on the runner" : "present",
+        ocrContainsSentinel: ocr === undefined ? "not run" : ocr.includes(title),
+      };
+      writeFileSync(join(DIR, "measures.json"), `${JSON.stringify(measures, null, 2)}\n`, "utf8");
+      kit.run.log(`LEAK-002 card comparison (characterisation, recorded): ${JSON.stringify(measures)}`);
+      if (!judged.discriminates)
+        throw new Error(
+          "HARNESS ERROR: method not discriminating: the control screen is not farther from the card than the closer reference",
+        );
     });
   });
 });
