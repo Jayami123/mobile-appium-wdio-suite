@@ -8,7 +8,7 @@ import { sentinel } from "../../../src/mobile/bitwarden/sentinel.js";
 import { readAppIdentity } from "../../../src/mobile/pins.js";
 import { shell } from "../../../src/oracles/adb.js";
 import { logSince, makeEnv } from "../support.js";
-import { deleteDisposable, noter, pause, runDir, saveDump } from "./support.js";
+import { deleteDisposable, noter, pause, runDir, saveDump, waitVaultTitle } from "./support.js";
 
 /**
  * P3-BW-SYNC-002: edit in the app after the item was trashed or deleted elsewhere (lane 3, promoted from discovery job f).
@@ -55,12 +55,17 @@ async function dismissAlert(label: string, scrubNote: string): Promise<void> {
 async function syncAndReadList(names: readonly string[]): Promise<{ shown: string[] }> {
   await flows.syncNowFromSettings();
   await pause(8_000);
-  await flows.backToVaultRoot();
+  // The vault tab returns to the vault, which is either the root ("My vault") or the Logins list the app was on before
+  // (the app keeps its last sub-list: the round 7 run waited for "My vault" on a Logins page and timed out). Both are the
+  // vault screen; the wait accepts either, and names the title it last saw if neither appears.
+  await flows.tap("vault tab", BW.vaultTab);
+  const title = await waitVaultTitle();
   if (
-    await browser
+    title === "My vault" &&
+    (await browser
       .$(BW.loginFilter)
       .isDisplayed()
-      .catch(() => false)
+      .catch(() => false))
   )
     await flows.tap("login type list", BW.loginFilter);
   await pause(1_000);

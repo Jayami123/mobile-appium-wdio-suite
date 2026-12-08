@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { browser } from "@wdio/globals";
 import { FIXTURE_PACKAGES } from "../../../src/fixtures/fixture-app.js";
 import {
   buildSenderCommand,
@@ -248,6 +249,33 @@ export async function readClipFromFixture(): Promise<{ verdict: ClipVerdict; len
   if (reason !== undefined) throw new Error(`harness: the clip reader did not start (${reason})`);
   await pause(2_000);
   return clipNow();
+}
+
+/**
+ * Waits for the vault screen after the vault tab is tapped. The vault shows its root ("My vault") or the Logins list the app was
+ * on before (the app keeps its last sub-list). Either is the vault screen, and the wait returns the title it saw. A timeout throws a
+ * labelled error that names the title last seen (the page title text, not a secret).
+ */
+export async function waitVaultTitle(timeoutMs = 30_000): Promise<"My vault" | "Logins"> {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    for (const title of ["My vault", "Logins"] as const) {
+      const shown = await browser
+        .$(`android=new UiSelector().resourceId("PageTitleLabel").text("${title}")`)
+        .isDisplayed()
+        .catch(() => false);
+      if (shown) return title;
+    }
+    const last = await browser
+      .$('android=new UiSelector().resourceId("PageTitleLabel")')
+      .getText()
+      .catch(() => "none");
+    if (Date.now() > end)
+      throw new Error(
+        `vault screen: neither "My vault" nor "Logins" within ${String(timeoutMs / 1000)} s (last title: ${last})`,
+      );
+    await pause(1_000);
+  }
 }
 
 /**
