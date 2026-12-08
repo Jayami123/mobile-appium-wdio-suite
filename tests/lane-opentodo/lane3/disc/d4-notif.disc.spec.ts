@@ -62,7 +62,16 @@ function dueNowPlus(minutes: number): { date: string; time: string } {
 }
 
 async function openTaskAndReminderMenu(title: string, label: string): Promise<boolean> {
-  await tapOn(browser, OTX.textContains(title), { ...kit.common, name: `open ${label} task` });
+  // Run 48115101295 (7b9713a) resolved textContains(title) to three elements (the row button, its Complete toggle and the
+  // title text). The row is the Button whose text holds the title: the first of those is tapped, the count is logged.
+  const rows = await browser.$$(`//android.widget.Button[contains(@text, "${title}")]`);
+  kit.run.log(`d4 ${label} task row buttons: ${String(rows.length)}`);
+  const row = rows[0];
+  if (row === undefined) {
+    discStop(kit, `d4 ${label} task row`, "no clickable Button whose text holds the title");
+    return false;
+  }
+  await row.click();
   await sleep(1500);
   let source = await dumpScrubbed(`d4-${label}-task-open`);
   // The task view's control is the exact button "Reminder" (SYNC-002 failure page of run 48085040902: bounds [213,385][304,394],
