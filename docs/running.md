@@ -70,6 +70,14 @@ screenshots are blank: the page source, the Vaultwarden log and the REST oracle 
 per-IP login limit with the app (burst 10, then one per 60 s). Evidence: `docs/evidence/p3-bw-lane1.md`; plan:
 `docs/plans/2026-12-06-p3-bw-lane1.md`.
 
+## OpenTodo lane 3
+
+Case jobs (permanent): `p3-ot-l3-intent001` (INTENT-001), `p3-ot-l3-backup001` (BACKUP-001), `p3-ot-l3-leak001` (LEAK-001, red as designed), `p3-ot-l3-sync002` (SYNC-002), `p3-ot-l3-sync003` (SYNC-003). Each runs through `scripts/ci/ot-root.sh <suite> opentodo`, with the harness up (OpenTodo through the fault proxy address where the case needs it). The intent and backup jobs build the fixture control and sender (`scripts/ci/build-fixture.sh .cache/fixture-apks com.p3probe.control`).
+
+Discovery jobs (temporary, record only, removed before the PR is marked ready): `p3-ot-l3-disc-a` (SYNC-001 app half), `-b` (plain sign out), `-d`, `-f`, `-g` (encrypted account setup), `-i` (compaction question for LEAK-001), `-k` (NOTIF-001 reminders), `-l` (LEAK-002 Recents), `-n` (encrypted form typing).
+
+Positive control of INTENT-001 (correct token) is a documented `namedSkip`: it needs the registration token, which is not read.
+
 ## Bitwarden lane 2
 
 Three jobs: `p3-bw-l2-masvs` (MASVS-001/002/003, suite `bw-l2-masvs`), `p3-bw-l2-screen` (MASVS-004/005 and A11Y-001, suite `bw-l2-screen`), `p3-bw-l2-net` (NET-001, suite `bw-l2-net`); each sets `P3_LANE: bitwarden`. The manifest cases read the pinned APK with `aapt2 dump xmltree` on the runner; the device cases use adb root (`dumpsys`, the data scan, `am start` with hostile intents, `cmd connectivity airplane-mode`) and Appium's `mobile: getClipboard`. Evidence: `docs/evidence/p3-bw-lane2.md`; plan: `docs/plans/2026-12-06-p3-bw-lane2.md`.
