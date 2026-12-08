@@ -220,9 +220,14 @@ describe("DISC d4 NOTIF-001: reminders on a locked phone", () => {
       const urgentReady = back && (await openTaskAndReminderMenu(urgent, "urgent"));
       if (urgentReady) {
         // The chip's menu trigger is labelled "Actions for reminder <name>" (RemindersField.tsx, the time chip menu).
-        const chip = browser.$(OTX.textContains("Actions for reminder"));
+        // Run 48162370298: the urgent task view was dumped before the preset (no chip yet), and the lookup used the text
+        // attribute only. The dump after the preset is recorded, and the trigger is matched by text or content-desc.
+        await dumpScrubbed("d4-urgent-after-preset");
+        const chip = browser.$(
+          '//*[contains(@text, "Actions for reminder") or contains(@content-desc, "Actions for reminder")]',
+        );
         if (!(await chip.isExisting())) {
-          discStop(kit, "d4 urgent chip", "no 'Actions for reminder' trigger in the task view");
+          discStop(kit, "d4 urgent chip", "no 'Actions for reminder' trigger (text or content-desc) in the task view");
         } else {
           await chip.click();
           await sleep(1500);

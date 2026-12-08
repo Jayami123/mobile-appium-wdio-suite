@@ -142,15 +142,19 @@ async function preflight(kit: Kit, name: string, log: (line: string) => void): P
     await probe(`http://127.0.0.1:${String(OT_PROXY_PORT)}/healthz`),
     log,
   );
+  // Run 48162370298: wget is absent on this image ("wget: inaccessible or not found"), so a missing tool is NOT a
+  // refused connection. The check uses nc when the image has it: a present nc that fails stops the run (HARNESS). With no
+  // nc, the reach is judged by the app itself (openApp signed in through the same proxy before this point).
+  const port = String(OT_PROXY_PORT);
   const emulator = await shell(
-    `wget -q -O /dev/null -T 5 http://10.0.2.2:${String(OT_PROXY_PORT)}/healthz 2>&1; echo rc=$?`,
+    `if command -v nc >/dev/null 2>&1; then nc -z -w 3 10.0.2.2 ${port} >/dev/null 2>&1; echo nc=$?; else echo nc=absent; fi; true`,
   );
-  discLine(`enc ${name} emulator GET proxy /healthz`, emulator.trim().slice(0, 160), log);
+  discLine(`enc ${name} emulator reach of the proxy port (nc)`, emulator.trim().slice(0, 80), log);
   const airplane = (await shell("settings get global airplane_mode_on; true")).trim();
   discLine(`enc ${name} airplane_mode_on`, airplane, log);
   const validated = (await shell("dumpsys connectivity | grep -i validated | head -3; true")).trim();
   discLine(`enc ${name} connectivity validated`, validated.replace(/\s+/g, " ").slice(0, 240), log);
-  if (!emulator.includes("rc=0")) {
+  if (/nc=[1-9]/.test(emulator)) {
     discStop(
       kit,
       `enc ${name} preflight`,
