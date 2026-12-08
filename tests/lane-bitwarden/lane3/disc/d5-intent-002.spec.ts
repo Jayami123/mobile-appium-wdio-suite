@@ -12,7 +12,8 @@ import {
   componentOf,
   noter,
   pause,
-  preflightSender,
+  assertSenderEvidence,
+  senderEvidence,
   recordFixtureBuildCheck,
   runDir,
   saveDump,
@@ -104,7 +105,7 @@ void describe(`${caseId} discovery d5: typed parcels to MainActivity, locked and
     // The sender must be installed before any probe: round 2 dropped this install, so every shape sent to a missing package.
     await installFixtures([FIXTURE_PACKAGES.sender]);
     recordFixtureBuildCheck(dir);
-    saveDump(dir, "sender-preflight.txt", `${(await preflightSender()).join("\n")}\n`, []);
+    assertSenderEvidence(await senderEvidence(dir));
     note("sender installed from its manifest entry; preflight recorded (package path, resolver, dumpsys lines)");
   });
 

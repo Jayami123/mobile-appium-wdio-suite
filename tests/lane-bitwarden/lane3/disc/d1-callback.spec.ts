@@ -1,3 +1,5 @@
+import { FIXTURE_PACKAGES } from "../../../../src/fixtures/fixture-app.js";
+import { installFixtures } from "../autofill-common.js";
 import { browser } from "@wdio/globals";
 import { findRoute } from "../../../../src/mobile/bitwarden/server-window.js";
 import { base32Decode, totp, waitForFreshStepMs } from "../../../../src/mobile/bitwarden/totp.js";
@@ -5,7 +7,18 @@ import { BW } from "../../../../src/mobile/bitwarden/screens.js";
 import type { SenderSpec } from "../../../../src/fixtures/intent-sender.js";
 import type { VwSession } from "../../../../src/mobile/bitwarden/vw-api.js";
 import { logSince, makeEnv, pollUntil } from "../../support.js";
-import { clearLogcat, componentOf, noter, pause, runDir, saveDump, senderReport, sendFromFixture } from "../support.js";
+import {
+  assertSenderEvidence,
+  senderEvidence,
+  clearLogcat,
+  componentOf,
+  noter,
+  pause,
+  runDir,
+  saveDump,
+  senderReport,
+  sendFromFixture,
+} from "../support.js";
 
 /**
  * TEMPORARY DISCOVERY, job p3-bw-l3-disc-a (suite bw-l3-disc-a). Record only, never counted.
@@ -42,6 +55,13 @@ async function freshCode(key: string): Promise<string> {
 
 void describe(`${caseId} discovery d1: early callbacks and the TOTP two-step screen (record only)`, () => {
   let userC: VwSession | undefined;
+
+  before(async () => {
+    // The sender must be installed before the callbacks are sent (round 6: this spec never installed it, so every
+    // START was class-not-found). The evidence is written before the assertion.
+    await installFixtures([FIXTURE_PACKAGES.sender]);
+    assertSenderEvidence(await senderEvidence(dir));
+  });
 
   after(async () => {
     if (userC === undefined) return;

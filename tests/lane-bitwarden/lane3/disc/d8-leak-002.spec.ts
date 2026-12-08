@@ -12,7 +12,8 @@ import {
   leakSecrets,
   noter,
   pause,
-  preflightSender,
+  assertSenderEvidence,
+  senderEvidence,
   readClipFromFixture,
   recordFixtureBuildCheck,
   runDir,
@@ -94,7 +95,7 @@ void describe(`${caseId} discovery d8: clipboard flag and the clear, per field (
     // The clip reader lives in the sender package, so the sender must be installed (round 2 never installed it).
     await installFixtures([FIXTURE_PACKAGES.sender]);
     recordFixtureBuildCheck(dir);
-    saveDump(dir, "sender-preflight.txt", `${(await preflightSender()).join("\n")}\n`, []);
+    assertSenderEvidence(await senderEvidence(dir));
   });
 
   after(async () => {

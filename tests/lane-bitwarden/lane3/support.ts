@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FIXTURE_PACKAGES } from "../../../src/fixtures/fixture-app.js";
@@ -9,7 +10,7 @@ import {
   type SenderSpec,
   startFailure,
 } from "../../../src/fixtures/intent-sender.js";
-import { type ComponentKind, parseManifestComponents } from "../../../src/mobile/artefact/aapt.js";
+import { aapt2, type ComponentKind, parseManifestComponents } from "../../../src/mobile/artefact/aapt.js";
 import { randomTotpSeed } from "../../../src/mobile/bitwarden/base32.js";
 import { dumpManifest } from "../../../src/mobile/bitwarden/manifest.js";
 import { type NodeReport, nodeReports } from "../../../src/mobile/bitwarden/mask-audit.js";
@@ -107,21 +108,66 @@ export function recordFixtureBuildCheck(dir: string): void {
  * Proves the fixture sender is installed and its activity resolves before any probe runs. The package path, the resolver's
  * answer and the sender's own dumpsys lines are returned for the artifacts. Anything missing throws a labelled harness error.
  */
-export async function preflightSender(): Promise<string[]> {
-  const path = (await shell(`pm path ${FIXTURE_PACKAGES.sender}`)).trim();
-  if (!path.startsWith("package:"))
-    throw new Error(`harness: the fixture sender is not installed (pm path: ${path.slice(0, 80)})`);
-  const resolved = (
-    await shell(
-      `cmd package resolve-activity --brief -c android.intent.category.DEFAULT -n ${FIXTURE_PACKAGES.sender}/${SENDER_ACTIVITY}`,
-    )
-  ).trim();
-  if (!resolved.includes(SENDER_ACTIVITY))
-    throw new Error("harness: the sender activity does not resolve (resolve-activity)");
-  const dump = (await shell(`dumpsys package ${FIXTURE_PACKAGES.sender}`)).split(/\r?\n/);
-  const lines = dump.filter((l) => /IntentSender/.test(l)).slice(0, 6);
-  if (lines.length === 0) throw new Error("harness: dumpsys package does not list the sender activity");
-  return [path, resolved, ...lines.map((l) => l.trim())];
+/**
+ * The raw evidence of the fixture sender, written BEFORE any assertion: every command's raw output (a failure is written as its
+ * error), so the artifacts show what the device said. Host side: the built APK's manifest (aapt2) and its listing (unzip). The
+ * control activity (ClipReaderActivity, same APK) and a start of the sender with no extras are recorded too, so a class-loading
+ * failure can be told from a resolution failure. Returns the file's text; the caller asserts on it afterwards.
+ */
+export async function senderEvidence(dir: string): Promise<string> {
+  const sender = FIXTURE_PACKAGES.sender;
+  const apk = join(process.cwd(), ".cache", "fixture-apks", `${sender}.apk`);
+  const run = async (label: string, fn: () => Promise<string>): Promise<[string, string]> => {
+    try {
+      return [label, await fn()];
+    } catch (error) {
+      return [label, `ERROR: ${error instanceof Error ? error.message : "unknown"}`];
+    }
+  };
+  const sections = [
+    await run("pm path", () => shell(`pm path ${sender}`)),
+    await run("pm list packages -f com.p3probe", () => shell("pm list packages -f com.p3probe")),
+    await run("cmd package resolve-activity --brief -c DEFAULT -n <sender activity>", () =>
+      shell(`cmd package resolve-activity --brief -c android.intent.category.DEFAULT -n ${sender}/${SENDER_ACTIVITY}`),
+    ),
+    await run("pm dump <sender> | head -200", () => shell(`pm dump ${sender} | head -200`)),
+    await run("am start -W -n <sender activity> (no extras: class loading only)", () =>
+      shell(`am start -W -n ${sender}/${SENDER_ACTIVITY}`),
+    ),
+    await run("am start -W -n <ClipReaderActivity> (same APK, control)", () =>
+      shell(`am start -W -n ${sender}/com.p3fixture.ClipReaderActivity`),
+    ),
+    await run("logcat -d | grep (ActivityTaskManager, AndroidRuntime, P3FIX)", () =>
+      shell("logcat -d -t 600 | grep -E 'IntentSender|ClipReader|AndroidRuntime|P3FIX|ActivityTaskManager' | tail -60"),
+    ),
+    await run("aapt2 dump xmltree --file AndroidManifest.xml (built APK)", () =>
+      Promise.resolve(aapt2(["dump", "xmltree", "--file", "AndroidManifest.xml", apk])),
+    ),
+    await run("unzip -l (built APK)", () => Promise.resolve(execFileSync("unzip", ["-l", apk], { encoding: "utf8" }))),
+  ];
+  const text = sections.map(([label, out]) => `== ${label}\n${out.trimEnd()}\n`).join("\n");
+  writeFileSync(join(dir, "sender-evidence.txt"), text, "utf8");
+  return text;
+}
+
+/**
+ * Asserts on the evidence written by senderEvidence: the package is installed (pm path), the activity resolves (resolve-activity),
+ * and the built manifest names the activity. The dumpsys listing is NOT asserted: dumpsys lists only activities with an intent
+ * filter, and the sender has none. Each missing piece throws a labelled harness error.
+ */
+export function assertSenderEvidence(text: string): void {
+  const section = (label: string): string => {
+    const start = text.indexOf(`== ${label}`);
+    if (start < 0) return "";
+    const next = text.indexOf("\n== ", start + 1);
+    return text.slice(start, next < 0 ? undefined : next);
+  };
+  if (!/package:/.test(section("pm path")))
+    throw new Error("harness: the fixture sender is not installed (see sender-evidence.txt, pm path)");
+  if (!section("cmd package resolve-activity").includes(SENDER_ACTIVITY))
+    throw new Error("harness: the sender activity does not resolve (see sender-evidence.txt, resolve-activity)");
+  if (!section("aapt2 dump xmltree").includes(SENDER_ACTIVITY))
+    throw new Error("harness: the built sender manifest does not name the activity (see sender-evidence.txt)");
 }
 
 /** The sender's own log lines since the last clear (P3FIX tag). Key names and lengths only. */

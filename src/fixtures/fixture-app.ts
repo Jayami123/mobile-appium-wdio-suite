@@ -65,7 +65,18 @@ export function fixtureApkPath(outDir: string, entry: FixtureApk): string {
   return join(outDir, entry.file);
 }
 
-/** Device call, not covered by unit tests. */
+/**
+ * Installs one fixture APK. `adb install` can print "Failure [...]" and still exit 0, so the output must say Success; any other
+ * answer is a labelled error (round 6: a silent failure here would leave a probe calling a package that is not installed).
+ */
 export async function installFixtureApk(path: string): Promise<void> {
-  await adb(["install", "-r", path], 120_000);
+  const out = (await adb(["install", "-r", path], 120_000)).toString("utf8");
+  if (!/^Success\s*$/m.test(out)) {
+    const reason =
+      out
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .find((l) => l !== "") ?? "no output";
+    throw new Error(`adb install of a fixture did not report Success: ${reason.slice(0, 160)}`);
+  }
 }
