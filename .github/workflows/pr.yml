@@ -2089,102 +2089,6 @@ jobs:
         timeout-minutes: 2
 
   # TEMPORARY: remove before the PR is marked ready (OpenTodo lane 3 discovery, record only, not counted).
-  # Probe d1 (SYNC-001): REST second device and the fault proxy.
-  p3-ot-l3-disc-a:
-    name: p3-ot-l3-disc-a
-    runs-on: ubuntu-latest
-    # Step caps: 1+1+3+1+5+5+22+2+3+1+2+2 = 48; margin 12. Do not raise the job timeout; split the job if caps do not fit.
-    timeout-minutes: 60
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-        timeout-minutes: 1
-      - name: Setup Node 22.23.5
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "22.23.5"
-        timeout-minutes: 1
-      - name: Install dependencies (scripts enabled for the harness prepare step)
-        run: |
-          npm ci --ignore-scripts=false
-          bash scripts/ci/ensure-harness-dist.sh
-        timeout-minutes: 3
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          ls -l /dev/kvm
-        timeout-minutes: 1
-      - name: Build and fetch the pinned OpenTodo APK (size and SHA-256 checked)
-        env:
-          APKS_ONLY: opentodo
-        run: npm run build && npm run apks:fetch
-        timeout-minutes: 5
-      - name: Harness opentodo up (served from the proxy address), readiness, masks
-        env:
-          OPENTODO_PUBLIC_URL: http://10.0.2.2:18082
-        run: |
-          npm run harness:up:opentodo
-          node node_modules/qa-portfolio-harness/scripts/ready.mjs opentodo
-          node scripts/ci/export-masks.mjs opentodo
-        timeout-minutes: 5
-      - name: Emulator run (OpenTodo lane 3 discovery, ot-l3-disc-a)
-        env:
-          P3_LANE: opentodo
-          SCAN_PRODUCTS: opentodo
-          ARTIFACT_NAME: p3-ot-l3-disc-a-${{ github.run_id }}
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: 34
-          arch: x86_64
-          target: default
-          ram-size: 4096M
-          cores: 2
-          disable-animations: true
-          emulator-boot-timeout: 300
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash scripts/ci/ot-root.sh ot-l3-disc-a opentodo
-        timeout-minutes: 22
-      - name: OpenTodo container log (into artifacts, redacted and scanned below)
-        if: always()
-        run: |
-          mkdir -p artifacts/opentodo
-          NAME="$(docker ps -a --filter name=qa-harness-opentodo --format '{{.Names}}' | head -1)"
-          if [ -n "$NAME" ]; then docker logs "$NAME" > artifacts/opentodo/server.log 2>&1 || true; fi
-        timeout-minutes: 2
-      - name: Harness down (always)
-        if: always()
-        run: npm run harness:down:opentodo
-        timeout-minutes: 3
-      - name: Guard, no harness container is left
-        if: always()
-        run: |
-          LEFT="$(docker ps -a --filter name=qa-harness --format '{{.Names}}')"
-          if [ -n "$LEFT" ]; then echo "harness containers left: $LEFT"; exit 1; fi
-        timeout-minutes: 1
-      - name: Redact, then scan artifacts for credential values (fail closed, before upload)
-        id: scan
-        if: always()
-        env:
-          SCAN_PRODUCTS: opentodo
-        run: |
-          node dist/scripts/redact-artifacts.js artifacts
-          npm run scan:artifacts -- artifacts
-        timeout-minutes: 2
-      - name: Upload artifacts (only after a passed scan)
-        if: always() && steps.scan.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: p3-ot-l3-disc-a-${{ github.run_id }}
-          path: artifacts/
-          if-no-files-found: warn
-          retention-days: 14
-        timeout-minutes: 2
-
-  # TEMPORARY: remove before the PR is marked ready (OpenTodo lane 3 discovery, record only, not counted).
   # Probe d3a (LEAK-001, plain sign out): account menu, quiet relaunch, raw-byte scans.
   p3-ot-l3-disc-b:
     name: p3-ot-l3-disc-b
@@ -3545,7 +3449,7 @@ jobs:
         timeout-minutes: 2
 
   # TEMPORARY: remove before the PR is marked ready (OpenTodo lane 3 discovery, record only, not counted).
-  # Probe d10 (commit of a title edit, variants details-tap,back-once): one fresh task per variant, offline edit, one commit action.
+  # Probe d10 (commit of a title edit, variant back-once): one fresh task per variant, offline edit, one commit action.
   p3-ot-l3-disc-commit-b:
     name: p3-ot-l3-disc-commit-b
     runs-on: ubuntu-latest
@@ -3590,7 +3494,7 @@ jobs:
       - name: Emulator run (OpenTodo lane 3 discovery, ot-l3-disc-commit)
         env:
           P3_LANE: opentodo
-          P3_COMMIT_VARIANTS: "details-tap,back-once"
+          P3_COMMIT_VARIANTS: "back-once"
           SCAN_PRODUCTS: opentodo
           ARTIFACT_NAME: p3-ot-l3-disc-commit-b-${{ github.run_id }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
@@ -3640,3 +3544,100 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
         timeout-minutes: 2
+
+  p3-ot-l3-sync001:
+    name: p3-ot-l3-sync001
+    runs-on: ubuntu-latest
+    # Step caps: 1+1+3+1+5+5+22+2+3+1+2+2 = 48; margin 12. Do not raise the job timeout; split the job if caps do not fit.
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+        timeout-minutes: 1
+      - name: Setup Node 22.23.5
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.23.5"
+        timeout-minutes: 1
+      - name: Install dependencies (scripts enabled for the harness prepare step)
+        run: |
+          npm ci --ignore-scripts=false
+          bash scripts/ci/ensure-harness-dist.sh
+        timeout-minutes: 3
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+        timeout-minutes: 1
+      - name: Build and fetch the pinned OpenTodo APK (size and SHA-256 checked)
+        env:
+          APKS_ONLY: opentodo
+        run: npm run build && npm run apks:fetch
+        timeout-minutes: 5
+      - name: Harness opentodo up (served from the proxy address), readiness, masks
+        env:
+          OPENTODO_PUBLIC_URL: http://10.0.2.2:18082
+        run: |
+          npm run harness:up:opentodo
+          node node_modules/qa-portfolio-harness/scripts/ready.mjs opentodo
+          node scripts/ci/export-masks.mjs opentodo
+        timeout-minutes: 5
+      - name: Emulator run (OpenTodo lane 3, SYNC-001)
+        env:
+          P3_LANE: opentodo
+          SCAN_PRODUCTS: opentodo
+          ARTIFACT_NAME: p3-ot-l3-sync001-${{ github.run_id }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          ram-size: 4096M
+          cores: 2
+          disable-animations: true
+          emulator-boot-timeout: 300
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash scripts/ci/ot-root.sh ot-l3-sync001 opentodo
+        timeout-minutes: 22
+      - name: OpenTodo container log (into artifacts, redacted and scanned below)
+        if: always()
+        run: |
+          mkdir -p artifacts/opentodo
+          NAME="$(docker ps -a --filter name=qa-harness-opentodo --format '{{.Names}}' | head -1)"
+          if [ -n "$NAME" ]; then docker logs "$NAME" > artifacts/opentodo/server.log 2>&1 || true; fi
+        timeout-minutes: 2
+      - name: Harness down (always)
+        if: always()
+        run: npm run harness:down:opentodo
+        timeout-minutes: 3
+      - name: Guard, no harness container is left
+        if: always()
+        run: |
+          LEFT="$(docker ps -a --filter name=qa-harness --format '{{.Names}}')"
+          if [ -n "$LEFT" ]; then echo "harness containers left: $LEFT"; exit 1; fi
+        timeout-minutes: 1
+      - name: Redact, then scan artifacts for credential values (fail closed, before upload)
+        id: scan
+        if: always()
+        env:
+          SCAN_PRODUCTS: opentodo
+        run: |
+          node dist/scripts/redact-artifacts.js artifacts
+          npm run scan:artifacts -- artifacts
+        timeout-minutes: 2
+      - name: Upload artifacts (only after a passed scan)
+        if: always() && steps.scan.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: p3-ot-l3-sync001-${{ github.run_id }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+        timeout-minutes: 2
+
+  # TEMPORARY: remove before the PR is marked ready (OpenTodo lane 3 discovery, record only, not counted).
+  # Probe d9 (encrypted form typing): chunked typing with state records, and one input text call.
