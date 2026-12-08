@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { browser } from "@wdio/globals";
-import { shell } from "../../../../src/oracles/adb.js";
+import { shell, typeByKeys } from "../../../../src/oracles/adb.js";
 import { closeKit, login, openApp, openKit, sleep, withCase, type Kit } from "../../../../src/mobile/opentodo/kit.js";
 import { OTX } from "../../../../src/mobile/opentodo/lane1-screens.js";
 import { OT } from "../../../../src/mobile/opentodo/screens.js";
@@ -53,9 +53,20 @@ async function editTitleInApp(from: string, to: string): Promise<boolean> {
     discNote(kit, "d1 title field", "not found within 30 s");
     return false;
   }
-  await field.setValue(to);
-  await shell("input keyevent 61"); // TAB: blur, so the edit is saved
+  // Run 48071654796: setValue did not change the app's state (the task header kept the old title; no app op was made in
+  // three variants). This variant types the new title by key codes instead: move to the end, delete the old text, type.
+  await field.click();
+  await sleep(500);
+  await shell("input keyevent 123"); // MOVE_END
+  await shell(
+    `input keyevent ${Array(from.length + 5)
+      .fill("67")
+      .join(" ")}`,
+  ); // DEL, old text plus a margin
+  await typeByKeys(to);
   await sleep(1500);
+  const header = await browser.$$(OTX.textContains(to));
+  discNote(kit, "d1 title edit: new title shown in the page", String(header.length > 0));
   return true;
 }
 
