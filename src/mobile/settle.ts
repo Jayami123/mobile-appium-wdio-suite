@@ -31,6 +31,21 @@ export const permissionDialog: InterruptHandler = {
 const DENY = 'android=new UiSelector().resourceIdMatches(".*:id/permission_deny(_and_dont_ask_again)?_button")';
 
 /**
+ * Android's permission dialog, allow. Used where the feature under test needs the permission (notifications for the reminder
+ * cases). The deny handler above is unchanged; a flow picks one of the two explicitly. Run 48181552372 and 48186489528: the deny
+ * handler clicked "DON'T ALLOW" on the notification prompt at every launch, which left the package at importance NONE.
+ */
+export const permissionDialogAllow: InterruptHandler = {
+  id: "system-permission-allow",
+  present: async (browser) => browser.$(ALLOW).isExisting(),
+  handle: async (browser) => {
+    await browser.$(ALLOW).click();
+  },
+};
+
+const ALLOW = 'android=new UiSelector().resourceIdMatches(".*:id/permission_allow_button")';
+
+/**
  * Runs the handler table until the expected screen has been free of interrupts for `quietMs`.
  * Returns the ids of the interrupts that fired, in order.
  */

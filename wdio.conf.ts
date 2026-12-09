@@ -156,6 +156,7 @@ export const config: WebdriverIO.Config = {
     "ot-l3-sync001": ["./tests/lane-opentodo/lane3/sync-001.spec.ts"],
     "ot-l3-leak002": ["./tests/lane-opentodo/lane3/leak-002.spec.ts"],
     "ot-l3-sync003": ["./tests/lane-opentodo/lane3/sync-003.spec.ts"],
+    "ot-l3-notif001": ["./tests/lane-opentodo/lane3/notif-001.spec.ts"],
     "ot-l3-intent001": ["./tests/lane-opentodo/lane3/intent-001.spec.ts"],
     "ot-l3-backup001": ["./tests/lane-opentodo/lane3/backup-001.spec.ts"],
     "ot-l3-leak001": ["./tests/lane-opentodo/lane3/leak-001.spec.ts"],
