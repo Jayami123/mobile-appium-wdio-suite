@@ -63,6 +63,15 @@ export interface VwSession {
   readonly accessToken: string;
 }
 
+/** Optional parts of a login cipher the lane 3 seeds: a URI, a TOTP seed and custom fields (hidden when `hidden` is true). */
+export interface CipherExtras {
+  readonly uri?: string;
+  readonly totp?: string;
+  /** The item's note (the client's `notes` field, encrypted like the others). */
+  readonly notes?: string;
+  readonly fields?: readonly { readonly name: string; readonly value: string; readonly hidden: boolean }[];
+}
+
 export interface CipherSummary {
   readonly id: string;
   readonly name: string;
@@ -114,10 +123,12 @@ export class VwClient {
     email: string,
     password: string,
     extra: Record<string, string> = {},
+    iterations?: number,
   ): Promise<{ status: number; session?: VwSession; text: string }> {
     const crypto = await loadHarnessCrypto(this.repoRoot);
     const requests = await loadHarnessRequests(this.repoRoot);
-    const masterKey = crypto.deriveMasterKey(password, email);
+    // The KDF iteration count is the account's own: after a KDF change the runner must pass the new count (lane 3 SYNC-001).
+    const masterKey = crypto.deriveMasterKey(password, email, iterations);
     const authHash = crypto.masterPasswordAuthenticationHash(masterKey, password);
     const req = requests.loginRequest(email, authHash, randomUUID());
     const form = new URLSearchParams(req.body ?? "");
@@ -137,8 +148,8 @@ export class VwClient {
     };
   }
 
-  async login(email: string, password: string): Promise<VwSession> {
-    const result = await this.tryLogin(email, password);
+  async login(email: string, password: string, iterations?: number): Promise<VwSession> {
+    const result = await this.tryLogin(email, password, {}, iterations);
     if (result.session === undefined) throw new Error(`vaultwarden login: status ${String(result.status)}`);
     return result.session;
   }
@@ -178,15 +189,40 @@ export class VwClient {
   }
 
   /** Creates a login cipher with the given plain name, encrypted with the user key. Returns the id. */
-  async createLogin(session: VwSession, name: string, username: string, password: string): Promise<string> {
+  /**
+   * Creates a login. `uri`, when given, is stored as the item's one encrypted URI (lane 3 autofill matching). The uri field
+   * shape follows the same EncString pattern as the other fields; the server's answer is the check (discovery records it).
+   */
+  async createLogin(
+    session: VwSession,
+    name: string,
+    username: string,
+    password: string,
+    extra: CipherExtras = {},
+  ): Promise<string> {
     const crypto = await loadHarnessCrypto(this.repoRoot);
     const enc = (text: string): string => crypto.encryptEncString(Buffer.from(text, "utf8"), session.userKey);
-    const res = await this.call("POST", "/api/ciphers", session.accessToken, {
+    const uris = extra.uri === undefined ? [] : [{ uri: enc(extra.uri) }];
+    const login: Record<string, unknown> = { username: enc(username), password: enc(password), uris };
+    if (extra.totp !== undefined) login["totp"] = enc(extra.totp);
+    const body: Record<string, unknown> = {
       type: 1,
       name: enc(name),
       encryptedFor: session.userId,
-      login: { username: enc(username), password: enc(password), uris: [] },
-    });
+      login,
+    };
+    if (extra.notes !== undefined) body["notes"] = enc(extra.notes);
+    // The Bitwarden client stores each custom field as { type, name, value, linkedId } with every part encrypted; the
+    // type is 1 for a hidden field and 0 for a text field (the same enum as the client's FieldType).
+    if (extra.fields !== undefined && extra.fields.length > 0) {
+      body["fields"] = extra.fields.map((f) => ({
+        type: f.hidden ? 1 : 0,
+        name: enc(f.name),
+        value: enc(f.value),
+        linkedId: null,
+      }));
+    }
+    const res = await this.call("POST", "/api/ciphers", session.accessToken, body);
     if (res.status !== 200) throw new Error(`vaultwarden create cipher: status ${String(res.status)}`);
     return str(record(res.text, "vaultwarden cipher"), "id", "vaultwarden cipher");
   }
@@ -220,6 +256,33 @@ export class VwClient {
     return this.call(method, `/api/ciphers/${encodeURIComponent(id)}`, session.accessToken, json);
   }
 
+  /**
+   * A raw POST to an account route, for the discovery probes that record the server's answer to a body shape (lane 3
+   * SYNC). The caller decides what to do with the status and the text; nothing here interprets them.
+   */
+  async rawAccountPost(
+    session: VwSession | { accessToken: string },
+    path: string,
+    json?: unknown,
+  ): Promise<HttpResult> {
+    return this.call("POST", path, session.accessToken, json);
+  }
+
+  /** Soft delete (to the trash): PUT /api/ciphers/<id>/delete, ciphers.rs 1590 (sets deleted_at). Status only. */
+  async softDeleteCipher(session: VwSession, id: string): Promise<number> {
+    return (await this.call("PUT", `/api/ciphers/${encodeURIComponent(id)}/delete`, session.accessToken)).status;
+  }
+
+  /** Restore from the trash: PUT /api/ciphers/<id>/restore, ciphers.rs 1680 (clears deleted_at, 2007). Status only. */
+  async restoreCipher(session: VwSession, id: string): Promise<number> {
+    return (await this.call("PUT", `/api/ciphers/${encodeURIComponent(id)}/restore`, session.accessToken)).status;
+  }
+
+  /** The master-password hash for an email and password, as the login and the account routes need it. */
+  async masterHash(email: string, password: string, iterations?: number): Promise<string> {
+    return this.hash(email, password, iterations);
+  }
+
   async deleteCipher(session: VwSession, id: string): Promise<void> {
     const res = await this.rawCipher(session, "DELETE", id);
     if (res.status !== 200) throw new Error(`CLEANUP FAILED: delete cipher, status ${String(res.status)}`);
@@ -233,16 +296,16 @@ export class VwClient {
     ).status;
   }
 
-  async deleteAccount(session: VwSession, password: string): Promise<void> {
+  async deleteAccount(session: VwSession, password: string, iterations?: number): Promise<void> {
     const res = await this.call("POST", "/api/accounts/delete", session.accessToken, {
-      masterPasswordHash: await this.hash(session.email, password),
+      masterPasswordHash: await this.hash(session.email, password, iterations),
     });
     if (res.status !== 200) throw new Error(`CLEANUP FAILED: delete account, status ${String(res.status)}`);
   }
 
-  private async hash(email: string, password: string): Promise<string> {
+  private async hash(email: string, password: string, iterations?: number): Promise<string> {
     const crypto = await loadHarnessCrypto(this.repoRoot);
-    return crypto.masterPasswordAuthenticationHash(crypto.deriveMasterKey(password, email), password);
+    return crypto.masterPasswordAuthenticationHash(crypto.deriveMasterKey(password, email, iterations), password);
   }
 
   /** Runtime user (D6): send-verification-email, then register/finish. The verification token stays in memory. */

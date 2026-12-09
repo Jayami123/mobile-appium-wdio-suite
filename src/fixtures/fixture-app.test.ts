@@ -11,9 +11,15 @@ function manifest(entry: Record<string, unknown>): string {
 const GOOD = { package: "com.p3victim.phish", file: "com.p3victim.phish.apk", size: 12713, sha256: SHA };
 
 void describe("FIXTURE_PACKAGES", () => {
-  void it("holds the three package ids", () => {
-    assert.deepEqual(FIXTURE_ALL_PACKAGES, ["com.p3victim.phish", "org.other.phish", "com.p3probe.control"]);
+  void it("holds the four package ids", () => {
+    assert.deepEqual(FIXTURE_ALL_PACKAGES, [
+      "com.p3victim.phish",
+      "org.other.phish",
+      "com.p3probe.control",
+      "com.p3probe.sender",
+    ]);
     assert.equal(FIXTURE_PACKAGES.control, "com.p3probe.control");
+    assert.equal(FIXTURE_PACKAGES.sender, "com.p3probe.sender");
   });
 });
 

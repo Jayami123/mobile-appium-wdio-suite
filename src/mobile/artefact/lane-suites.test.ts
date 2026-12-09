@@ -27,6 +27,15 @@ void describe("artefact case suites resolve their lane from P3_LANE", () => {
     "af-l3-pdfact",
     "af-l3-backup",
     "af-l3-leak",
+    "af-l4-leak002",
+    "af-l4-intent",
+    "af-l4-office",
+    "af-l4-pdfjs-pre",
+    "af-l4-pdfjs-a",
+    "af-l4-pdfjs-c",
+    "af-l4-redos-outline",
+    "af-l4-redos-title",
+    "af-l4-redos-control",
   ];
 
   void it("gives no lane from argv for these suite names, and artefact from P3_LANE", () => {

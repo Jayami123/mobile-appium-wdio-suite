@@ -99,6 +99,19 @@ export const config: WebdriverIO.Config = {
     "bw-l2-masvs": ["./tests/lane-bitwarden/bitwarden.masvs.spec.ts"],
     "bw-l2-screen": ["./tests/lane-bitwarden/bitwarden.screen.spec.ts"],
     "bw-l2-net": ["./tests/lane-bitwarden/bitwarden.net.spec.ts"],
+    // Bitwarden lane 3 cases (permanent). Each is a plain assertion of its case list oracle.
+    "bw-l3-sync-001": ["./tests/lane-bitwarden/lane3/sync-001.spec.ts"],
+    "bw-l3-sync-002": ["./tests/lane-bitwarden/lane3/sync-002.spec.ts"],
+    "bw-l3-leak-001": ["./tests/lane-bitwarden/lane3/leak-001.spec.ts"],
+    "bw-l3-backup": ["./tests/lane-bitwarden/lane3/backup-001.spec.ts"],
+    "bw-l3-leak-002": ["./tests/lane-bitwarden/lane3/leak-002.spec.ts"],
+    "bw-l3-intent-001": ["./tests/lane-bitwarden/lane3/intent-001.spec.ts"],
+    "bw-l3-intent-002": ["./tests/lane-bitwarden/lane3/intent-002.spec.ts"],
+    "bw-l3-autofill": [
+      "./tests/lane-bitwarden/lane3/autofill-001.spec.ts",
+      "./tests/lane-bitwarden/lane3/autofill-002.spec.ts",
+    ],
+    // TEMPORARY discovery for Bitwarden lane 3 (record only). Remove with the disc jobs before the PR is marked ready.
     af: ["./tests/lane-artefact/artefact.smoke.spec.ts"],
     "af-l1-file-pdf": ["./tests/lane-artefact/lane1/file-picker.pdf.spec.ts"],
     "af-l1-file-docx": ["./tests/lane-artefact/lane1/file-picker.docx.spec.ts"],
@@ -120,6 +133,17 @@ export const config: WebdriverIO.Config = {
     "af-l3-pdfact": ["./tests/lane-artefact/lane3/pdfact.spec.ts"],
     "af-l3-backup": ["./tests/lane-artefact/lane3/backup.spec.ts"],
     "af-l3-leak": ["./tests/lane-artefact/lane3/leak.spec.ts"],
+    // P3-AF-LEAK-002, P3-AF-INTENT-001, P3-AF-XXE-001 and P3-AF-ZIP-001, P3-AF-PDFJS-001 (lane 4). Each case has its own
+    // job; the PDFJS bombs are split (docs/plans/2026-12-07-p3-af-lane4.md).
+    "af-l4-leak002": ["./tests/lane-artefact/lane4/leak002.spec.ts"],
+    "af-l4-intent": ["./tests/lane-artefact/lane4/intent001.spec.ts"],
+    "af-l4-office": ["./tests/lane-artefact/lane4/xxe001.spec.ts", "./tests/lane-artefact/lane4/zip001.spec.ts"],
+    "af-l4-pdfjs-pre": ["./tests/lane-artefact/lane4/pdfjs-pre.spec.ts"],
+    "af-l4-pdfjs-a": ["./tests/lane-artefact/lane4/pdfjs-a.spec.ts"],
+    "af-l4-pdfjs-c": ["./tests/lane-artefact/lane4/pdfjs-c.spec.ts"],
+    "af-l4-redos-outline": ["./tests/lane-artefact/lane4/redos-outline.spec.ts"],
+    "af-l4-redos-title": ["./tests/lane-artefact/lane4/redos-title.spec.ts"],
+    "af-l4-redos-control": ["./tests/lane-artefact/lane4/redos-control.spec.ts"],
     // OpenTodo lane 1. These names are unknown to laneFromArgv, so the jobs set P3_LANE=opentodo.
     "ot-l1-core": ["./tests/lane-opentodo/lane1/core.spec.ts"],
     "ot-l1-sess": ["./tests/lane-opentodo/lane1/sess.spec.ts"],

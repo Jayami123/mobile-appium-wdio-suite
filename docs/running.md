@@ -17,6 +17,7 @@ CI is the primary path. The emulator needs KVM, which the GitHub Actions `ubuntu
 - `p3-af-l2-sec` job (a matrix of three suites) and `p3-af-l2-ui` job (a matrix of three suites): the Artefact lane 2 cases (`P3-AF-MASVS-001`, `-002`, `P3-AF-LOCK-001` as a `namedSkip`, `P3-AF-NET-001`,
   `P3-AF-RACE-002`, `P3-AF-A11Y-001`, `-002`). Same shape as the lane 1 jobs. Suites: `af-l2-masvs1`, `af-l2-masvs2`, `af-l2-net`, `af-l2-race`, `af-l2-a11y-names`, `af-l2-a11y-targets`.
 - `p3-af-l3-pdfact`, `p3-af-l3-leak` and `p3-af-l3-backup` jobs (one suite each): the Artefact lane 3 cases `P3-AF-PDFACT-001` (`af-l3-pdfact`), `P3-AF-LEAK-001` (`af-l3-leak`) and `P3-AF-BACKUP-001`, whose dynamic part is `af-l3-backup` (the static manifest rule is a unit test that `check` runs). Same shape as the lane 1 and 2 jobs, with `P3_LANE: artefact` and `scripts/ci/run-wdio.sh <suite> artefact`. The backup job first builds the control package from this repo's own fixture source (`scripts/ci/build-fixture.sh`, never committed as an APK) and turns `bmgr` on only for the case, restoring it afterwards. Artifacts are `p3-af-l3-<case>-<run id>`. Evidence: `docs/evidence/p3-af-lane3.md`.
+- Artefact lane 4 jobs (one suite each, same shape): `p3-af-l4-leak002` (`af-l4-leak002`), `p3-af-l4-intent` (`af-l4-intent`), `p3-af-l4-office` (`af-l4-office`: `P3-AF-XXE-001` and `P3-AF-ZIP-001`), `p3-af-l4-pdfjs-pre` (`af-l4-pdfjs-pre`, the positive control and (b), (d), (e)), `p3-af-l4-pdfjs-a` and `p3-af-l4-pdfjs-c` (one bomb each, both `needs` the pre job, `if: always()`), and `p3-af-l4-redos-outline`, `p3-af-l4-redos-title`, `p3-af-l4-redos-control` (`af-l4-redos-*`). The bombs that can kill the emulator run in their own jobs so that one cannot hide the others. Artifacts are `p3-af-l4-<job>-<run id>`. Evidence: `docs/evidence/p3-af-lane4.md`.
 - Local runs of the lane 1 and 2 suites are not documented in this file, so none is added for lane 3: the CI command above is the only verified form.
 - Element X has no CI job: it is blocked by PRODUCT BUG P3-EX-BUG-001
   ([finding](findings/P3-EX-BUG-001-element-x-main-thread-hang-after-login.md)). Its spec and helpers stay in the repo.
@@ -81,3 +82,19 @@ Positive control of INTENT-001 (correct token) is a documented `namedSkip`: it n
 ## Bitwarden lane 2
 
 Three jobs: `p3-bw-l2-masvs` (MASVS-001/002/003, suite `bw-l2-masvs`), `p3-bw-l2-screen` (MASVS-004/005 and A11Y-001, suite `bw-l2-screen`), `p3-bw-l2-net` (NET-001, suite `bw-l2-net`); each sets `P3_LANE: bitwarden`. The manifest cases read the pinned APK with `aapt2 dump xmltree` on the runner; the device cases use adb root (`dumpsys`, the data scan, `am start` with hostile intents, `cmd connectivity airplane-mode`) and Appium's `mobile: getClipboard`. Evidence: `docs/evidence/p3-bw-lane2.md`; plan: `docs/plans/2026-12-06-p3-bw-lane2.md`.
+
+## Bitwarden lane 3
+
+Permanent case jobs (suite named in brackets, each with `P3_LANE: bitwarden` and `scripts/ci/run-wdio.sh <suite> bitwarden`):
+`p3-bw-l3-sync-001` (`bw-l3-sync-001`), `p3-bw-l3-sync-002` (`bw-l3-sync-002`), `p3-bw-l3-leak-001` (`bw-l3-leak-001`),
+`p3-bw-l3-leak-002` (`bw-l3-leak-002`), `p3-bw-l3-intent-001` (`bw-l3-intent-001`), `p3-bw-l3-intent-002` (`bw-l3-intent-002`),
+`p3-bw-l3-autofill` (`bw-l3-autofill`, two spec files) and `p3-bw-l3-backup` (`bw-l3-backup`). The fixture APKs are built by
+`scripts/ci/build-fixture.sh` (four packages, or the control only for the backup job), and the job records the build's dex check
+and the sender's preflight evidence in its artifacts. Every job starts the Vaultwarden harness with `npm run harness:up:vaultwarden`
+and stops it with a guard, as the other Bitwarden jobs do. Artifacts are `p3-bw-l3-<job>-<run id>`. Evidence:
+`docs/evidence/p3-bw-lane3.md`; plan: `docs/plans/2026-12-07-p3-bw-lane3.md`.
+
+Known-bug rows (`expectDefect`) fail with their labelled assertion; a pass there reports the defect gone (`DefectGone`), so the
+marker is removed on purpose. The marker rows of this lane are `P3-BW-BUG-001` (autofill claim), `P3-BW-BUG-002` (masked
+editable fields) and `P3-BW-BUG-003` (extra token requests). The clipboard kill row of `P3-BW-LEAK-002` is an observation
+candidate and has no marker until a second valid observation.
