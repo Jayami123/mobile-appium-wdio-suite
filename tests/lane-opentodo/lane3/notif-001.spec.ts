@@ -81,6 +81,12 @@ async function allowNotificationsThroughTheReminderRoute(
     writeFileSync(join(dir, `precondition-${name}.xml`), scrubSource(src, []), "utf8");
     return src;
   };
+  // The due task is listed under Today: the Today tab is tapped by its bounds from the dump first.
+  const home = await browser.getPageSource();
+  const today = boundsOfNode(home, (n) => n.includes('class="android.widget.Button"') && n.includes('text="Today"'));
+  if (today === undefined) throw new Error("HARNESS ERROR: no Today tab on the page (the bottom bar is not shown)");
+  await tapBounds(today);
+  await sleep(2000);
   const rows = await browser.$$(`//android.widget.Button[contains(@text, "${title}")]`);
   const row = rows[0];
   if (row === undefined) throw new Error("HARNESS ERROR: the throwaway task row is not on the Inbox");
@@ -180,7 +186,13 @@ describe("P3-OT-NOTIF-001 reminders on a locked phone (plain account)", () => {
       c.cleanup.add("remove the throwaway task", async () => {
         await removeTasksTitled(await login(kit, "owner"), throwawayTitle);
       });
-      await owner.createTask({ title: throwawayTitle });
+      // "At due time" is relative to the due time: the throwaway task needs a due date, or the reminder is not saved (run
+      // 48223284224: the Reminders list stayed empty after the preset). Due tasks are listed under Today (disc-k evidence).
+      const dueAt = new Date(Date.now() + 3 * 60_000).toISOString();
+      await owner.createTask({
+        title: throwawayTitle,
+        due: { date: dueAt.slice(0, 10), time: dueAt.slice(11, 16), tz: "UTC" },
+      });
       await openApp(browser, kit, "owner");
       // Permission precondition by the product's own route (the throwaway task), before the oracle reminders are written.
       await allowNotificationsThroughTheReminderRoute(throwawayTitle, log, DIR);
