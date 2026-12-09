@@ -48,6 +48,98 @@ async function clearPin(): Promise<void> {
 
 const DIR = join(process.cwd(), "artifacts", "opentodo", "notif-001");
 
+type Bounds = [number, number, number, number];
+
+/** The bounds of the first node of a page source that matches `pick` (the node's attributes, as one string). */
+function boundsOfNode(source: string, pick: (node: string) => boolean): Bounds | undefined {
+  for (const node of source.split("<")) {
+    if (!pick(node)) continue;
+    const m = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(node);
+    if (m !== null) return [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+  }
+  return undefined;
+}
+
+async function tapBounds(b: Bounds): Promise<void> {
+  await shell(`input tap ${String(Math.round((b[0] + b[2]) / 2))} ${String(Math.round((b[1] + b[3]) / 2))}; true`);
+}
+
+/**
+ * The permission precondition, through the product's own reminder route on a THROWAWAY task (the selectors are those of the
+ * disc-k dumps of runs 48155927301 and 48166130402: the task row Button, the "Reminder" Button, the "Reminders" tab, the "Add
+ * reminder" Button, the "At due time" MenuItem; the dialog's "ALLOW" Button). Every step is dumped and tapped by its fresh bounds.
+ * A missing step stops the case with a labelled HARNESS error (not a product verdict). The throwaway task is removed by the
+ * caller's cleanup.
+ */
+async function allowNotificationsThroughTheReminderRoute(
+  title: string,
+  log: (line: string) => void,
+  dir: string,
+): Promise<void> {
+  const dump = async (name: string): Promise<string> => {
+    const src = await browser.getPageSource();
+    writeFileSync(join(dir, `precondition-${name}.xml`), scrubSource(src, []), "utf8");
+    return src;
+  };
+  const rows = await browser.$$(`//android.widget.Button[contains(@text, "${title}")]`);
+  const row = rows[0];
+  if (row === undefined) throw new Error("HARNESS ERROR: the throwaway task row is not on the Inbox");
+  await row.click();
+  await sleep(1500);
+  let src = await dump("a-task-open");
+  const reminder = boundsOfNode(
+    src,
+    (n) => n.includes('class="android.widget.Button"') && n.includes('text="Reminder"'),
+  );
+  if (reminder === undefined)
+    throw new Error("HARNESS ERROR: no Reminder button in the task view (precondition-a-task-open.xml)");
+  await tapBounds(reminder);
+  await sleep(1500);
+  src = await dump("b-popover");
+  const tab = boundsOfNode(src, (n) => n.includes('text="Reminders"') && n.includes('clickable="true"'));
+  if (tab === undefined)
+    throw new Error("HARNESS ERROR: no Reminders tab in the When dialog (precondition-b-popover.xml)");
+  await tapBounds(tab);
+  await sleep(1000);
+  src = await dump("c-reminders-tab");
+  const add = boundsOfNode(
+    src,
+    (n) => n.includes('class="android.widget.Button"') && n.includes('text="Add reminder"'),
+  );
+  if (add === undefined)
+    throw new Error("HARNESS ERROR: no Add reminder button in the Reminders tab (precondition-c-reminders-tab.xml)");
+  await tapBounds(add);
+  await sleep(1500);
+  src = await dump("d-add-reminder");
+  if (!src.includes('text="At due time"'))
+    throw new Error("HARNESS ERROR: no At due time preset (precondition-d-add-reminder.xml)");
+  await browser.$('android=new UiSelector().text("At due time")').click();
+  await sleep(2000);
+  // Back out of the task: the app requests the notification permission on this return (disc-k evidence).
+  let prompt: Bounds | undefined;
+  for (let i = 0; i < 3 && prompt === undefined; i += 1) {
+    await shell("input keyevent 4; true");
+    await sleep(2000);
+    src = await dump(`e-back-${String(i)}`);
+    prompt = boundsOfNode(src, (n) => n.includes('class="android.widget.Button"') && n.includes('text="ALLOW"'));
+  }
+  if (prompt === undefined)
+    throw new Error("HARNESS ERROR: the notification permission dialog did not appear after the reminder and BACK");
+  await tapBounds(prompt);
+  log("NOTIF-001 precondition: ALLOW tapped on the permission dialog (by its bounds)");
+  await sleep(1500);
+  // The channel must leave NONE; polled for up to 30 s, logged.
+  for (let t = 0; t < 15; t += 1) {
+    const state = (
+      await shell("dumpsys notification 2>&1 | grep -E 'AppSettings: app.opentodo' | head -2; true")
+    ).trim();
+    log(`NOTIF-001 precondition channel poll ${String(t)}: ${state}`);
+    if (state.length > 0 && !/importance=NONE/.test(state)) return;
+    await sleep(2000);
+  }
+  throw new Error("HARNESS ERROR: the channel is still NONE after the permission was allowed");
+}
+
 describe("P3-OT-NOTIF-001 reminders on a locked phone (plain account)", () => {
   it("a normal and an urgent reminder: the notification records and the lock-screen version", async () => {
     await withCase(kit, "P3-OT-NOTIF-001", async (c) => {
@@ -68,7 +160,14 @@ describe("P3-OT-NOTIF-001 reminders on a locked phone (plain account)", () => {
       await forceStop("app.opentodo");
       await shell("pm clear app.opentodo 2>&1; echo rc=$?");
 
+      const throwawayTitle = sentinel(c.prefix, "throwaway");
+      c.cleanup.add("remove the throwaway task", async () => {
+        await removeTasksTitled(await login(kit, "owner"), throwawayTitle);
+      });
+      await owner.createTask({ title: throwawayTitle });
       await openApp(browser, kit, "owner");
+      // Permission precondition by the product's own route (the throwaway task), before the oracle reminders are written.
+      await allowNotificationsThroughTheReminderRoute(throwawayTitle, log, DIR);
       // Alarm lifecycle evidence: the AlarmManager and receiver lines of the log, read after sign-in (run 48212743149 showed an
       // alarm_cancelled reason before the lock).
       writeFileSync(
