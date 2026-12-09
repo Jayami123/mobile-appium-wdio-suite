@@ -303,9 +303,27 @@ describe("P3-OT-NOTIF-001 reminders on a locked phone (plain account)", () => {
       } catch {
         log("NOTIF-001 lock screencap unavailable");
       }
-      const waitMs = fireAt + 30_000 - Date.now();
+      // The wait covers the sync reminders AND the throwaway task's own reminder (the positive control, due at dueAt).
+      const lastFire = Math.max(fireAt, Date.parse(dueAt)) + 30_000;
+      const waitMs = lastFire - Date.now();
       if (waitMs > 0) await sleep(waitMs);
 
+      // After the wait: the alarm state (pending or gone), the app's receiver and notify lines, then the notification records.
+      writeFileSync(
+        join(DIR, "alarm-after-wait.txt"),
+        await shell("dumpsys alarm 2>&1 | grep -A4 'app.opentodo'; true"),
+        "utf8",
+      );
+      writeFileSync(
+        join(DIR, "logcat-after-wait.txt"),
+        await shell(
+          "logcat -d 2>/dev/null | grep -iE 'AlarmReceiver|opentodo|Reminder|notify' | grep -v 'Matched selector' | tail -150; true",
+        ),
+        "utf8",
+      );
+      log(
+        `NOTIF-001 clock after the wait (ms): ${(await shell("date +%s%3N; true")).trim()}, normal fire ${String(fireAt)}, due ${String(Date.parse(dueAt))}`,
+      );
       const full = scrubSource(await shell("dumpsys notification --noredact 2>&1; true"), [newPin]);
       writeFileSync(join(DIR, "notifications-full.txt"), full, "utf8");
       const records: ReminderRecord[] = reminderRecords(full, "app.opentodo");
