@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  P3 test fixture app. Our own source, built in CI by scripts/ci/build-fixture.sh, never committed as an APK and never
+  a product APK. The package below is a placeholder: the build script renames it once per requested package id
+  (the rename option of aapt2 link). Class names are fully qualified so the rename does not move them.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.p3fixture.template">
+    <application
+        android:allowBackup="true"
+        android:label="@string/app_name">
+        <activity
+            android:name="com.p3fixture.ClipReaderActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name="com.p3fixture.BackupControlActivity"
+            android:exported="true" />
+        <activity
+            android:name="com.p3fixture.LoginFormActivity"
+            android:exported="true" />
+        <activity
+            android:name="com.p3fixture.DomainClaimActivity"
+            android:exported="true" />
+    </application>
+</manifest>
