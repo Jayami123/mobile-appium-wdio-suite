@@ -20,7 +20,13 @@ export interface DataScan {
 
 export type Exec = (command: string) => Promise<string>;
 
-const SAFE = /^[A-Za-z0-9._/-]+$/;
+/** Letters, digits, dot, underscore, slash, dash and SPACE (WebView store names such as "Local Storage" have spaces). */
+const SAFE = /^[A-Za-z0-9._/ -]+$/;
+
+/** A single-quoted shell word. Every path passed to a command goes through this, so spaces cannot split it. */
+export function shellQuote(word: string): string {
+  return `'${word.replace(/'/g, "'\\''")}'`;
+}
 
 /** Sentinels are made by sentinel.ts: lower-case letters, digits and dashes. Anything else is refused, not quoted. */
 function checkSentinel(sentinel: string): void {
@@ -51,12 +57,14 @@ export function parseCounts(output: string, sentinel: string, dir: string): Scan
 export async function scanDataDir(dir: string, sentinels: readonly string[], exec: Exec = shell): Promise<DataScan> {
   if (!SAFE.test(dir)) throw new Error("data scan: directory outside the safe character set");
   for (const s of sentinels) checkSentinel(s);
-  const listing = await exec(`find ${dir} -type f 2>/dev/null; true`);
+  const listing = await exec(`find ${shellQuote(dir)} -type f 2>/dev/null; true`);
   const files = parseFileList(listing, dir);
   if (files.length === 0) return { readable: false, files, hits: [] };
   const hits: ScanHit[] = [];
   for (const sentinel of sentinels) {
-    hits.push(...parseCounts(await exec(`grep -rc -F -e ${sentinel} ${dir} 2>/dev/null; true`), sentinel, dir));
+    hits.push(
+      ...parseCounts(await exec(`grep -rc -F -e ${sentinel} ${shellQuote(dir)} 2>/dev/null; true`), sentinel, dir),
+    );
   }
   return { readable: true, files, hits };
 }

@@ -7,6 +7,7 @@ import {
   parseFileList,
   scanDataDir,
   sentinelAbsent,
+  shellQuote,
   sentinelPresent,
 } from "./data-scan.js";
 
@@ -60,6 +61,20 @@ void describe("scanDataDir", () => {
 
   void it("refuses a sentinel or a directory outside the safe set", async () => {
     await assert.rejects(scanDataDir(DIR, ["a b; rm -rf /"], exec(false)), /sentinel/);
-    await assert.rejects(scanDataDir("/data/data/x y", [S], exec(false)), /directory/);
+    await assert.rejects(scanDataDir("/data/data/x;y", [S], exec(false)), /directory/);
+    await assert.rejects(scanDataDir("/data/data/x$(id)", [S], exec(false)), /directory/);
+  });
+
+  void it("accepts WebView store names with spaces and quotes every path for the shell", async () => {
+    const seen: string[] = [];
+    const spy = (cmd: string): Promise<string> => {
+      seen.push(cmd);
+      return Promise.resolve("");
+    };
+    await scanDataDir("/data/data/app.opentodo/app_webview/Default/Service Worker/CacheStorage", [S], spy);
+    assert.ok(
+      seen.some((c) => c.includes("'/data/data/app.opentodo/app_webview/Default/Service Worker/CacheStorage'")),
+    );
+    assert.equal(shellQuote("a'b"), "'a'\\''b'");
   });
 });
