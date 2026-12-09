@@ -77,6 +77,33 @@ describe("P3-OT-NOTIF-001 reminders on a locked phone (plain account)", () => {
         "utf8",
       );
       // Precondition, asserted: the prompt was allowed, the channels are not NONE, and the appops mode is allow.
+      // Run 48216875620: the prompt was not answered (appops ignore, channel NONE userSet=false). The prompt is awaited here:
+      // polled for up to 30 s, ALLOW tapped by the bounds of its button when it is on the page, and the wait ends as soon as
+      // the channel is not NONE. The page is dumped when the prompt is not seen, so the cause is in the artifacts.
+      const channelState = async (): Promise<string> =>
+        (await shell("dumpsys notification 2>&1 | grep -E 'AppSettings: app.opentodo' | head -2; true")).trim();
+      let promptSeen = false;
+      for (let t = 0; t < 15; t += 1) {
+        const src = await browser.getPageSource();
+        const m =
+          /<[^>]*text="ALLOW"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(src) ??
+          /<[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"[^>]*text="ALLOW"/.exec(src);
+        if (m !== null) {
+          promptSeen = true;
+          const cx = Math.round((Number(m[1]) + Number(m[3])) / 2);
+          const cy = Math.round((Number(m[2]) + Number(m[4])) / 2);
+          await shell(`input tap ${String(cx)} ${String(cy)}; true`);
+          log(`NOTIF-001 notification prompt: ALLOW tapped by its bounds (poll ${String(t)})`);
+          await sleep(1500);
+        }
+        const state = await channelState();
+        if (state.length > 0 && !/importance=NONE/.test(state)) break;
+        await sleep(2000);
+      }
+      if (!promptSeen) {
+        writeFileSync(join(DIR, "prompt-not-seen.xml"), scrubSource(await browser.getPageSource(), []), "utf8");
+        log("NOTIF-001 notification prompt: not seen in 30 s (page saved as prompt-not-seen.xml)");
+      }
       const appops = (await shell("appops get app.opentodo POST_NOTIFICATION 2>&1; true")).trim();
       log(`NOTIF-001 appops: ${appops}`);
       const settings = (
