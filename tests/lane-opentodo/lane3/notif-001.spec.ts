@@ -322,6 +322,34 @@ describe("P3-OT-NOTIF-001 reminders on a locked phone (plain account)", () => {
         "utf8",
       );
       // The show() guard (Reminders.kt): the runtime POST_NOTIFICATIONS grant and the notification setting, after the wait.
+      // The raw post-wait evidence (run 48228600004: no AggregatedStats for app.opentodo, so no notification was posted).
+      writeFileSync(
+        join(DIR, "logcat-raw-after-wait.txt"),
+        await shell(
+          "logcat -b all -d -v threadtime 2>/dev/null | grep -iE 'opentodo|AlarmReceiver|AlarmManager|NotificationService|BroadcastQueue' | tail -300; true",
+        ),
+        "utf8",
+      );
+      writeFileSync(
+        join(DIR, "broadcasts-after-wait.txt"),
+        await shell("dumpsys activity broadcasts 2>&1 | grep -i -B2 -A8 'opentodo' | head -160; true"),
+        "utf8",
+      );
+      writeFileSync(
+        join(DIR, "standby-and-usage.txt"),
+        await shell(
+          "am get-standby-bucket app.opentodo 2>&1; dumpsys usagestats 2>&1 | grep -i -A2 'opentodo' | head -40; true",
+        ),
+        "utf8",
+      );
+      writeFileSync(
+        join(DIR, "alarm-stats.txt"),
+        await shell("dumpsys alarm 2>&1 | grep -i -B1 -A3 'opentodo' | head -80; true"),
+        "utf8",
+      );
+      log(
+        `NOTIF-001 AggregatedStats keys in the dump: ${(await shell('dumpsys notification --noredact 2>&1 | grep -E "key=\'" | head -12; true')).trim().replace(/\s+/g, " ")}`,
+      );
       log(
         `NOTIF-001 POST_NOTIFICATIONS after the wait: ${(await shell("dumpsys package app.opentodo 2>&1 | grep -E 'POST_NOTIFICATIONS' | head -2; true")).trim()}`,
       );
