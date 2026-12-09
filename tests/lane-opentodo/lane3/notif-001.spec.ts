@@ -321,6 +321,13 @@ describe("P3-OT-NOTIF-001 reminders on a locked phone (plain account)", () => {
         ),
         "utf8",
       );
+      // The show() guard (Reminders.kt): the runtime POST_NOTIFICATIONS grant and the notification setting, after the wait.
+      log(
+        `NOTIF-001 POST_NOTIFICATIONS after the wait: ${(await shell("dumpsys package app.opentodo 2>&1 | grep -E 'POST_NOTIFICATIONS' | head -2; true")).trim()}`,
+      );
+      log(
+        `NOTIF-001 notification setting after the wait: ${(await shell("dumpsys notification 2>&1 | grep -E 'AppSettings: app.opentodo' | head -1; true")).trim()}`,
+      );
       log(
         `NOTIF-001 clock after the wait (ms): ${(await shell("date +%s%3N; true")).trim()}, normal fire ${String(fireAt)}, due ${String(Date.parse(dueAt))}`,
       );
