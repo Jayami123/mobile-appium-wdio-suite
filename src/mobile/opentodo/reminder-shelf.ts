@@ -25,7 +25,8 @@ export function reminderRecords(dump: string, pkg: string): ReminderRecord[] {
   return sections
     .filter((section) => section.includes(`pkg=${pkg}`))
     .map((section): ReminderRecord => {
-      const at = section.indexOf("publicVersion");
+      // The lock-screen version is the record's publicNotification block (its own extras); the header's publicVersion says it exists.
+      const at = section.indexOf("publicNotification=");
       const publicText = at < 0 ? "" : section.slice(at);
       const visibility = /(?:visibility|mVisibility)=(-?\w+)/.exec(section)?.[1];
       // `android.title=String (Reminder)` or `android.title=Reminder`, in the public version only.
@@ -33,7 +34,7 @@ export function reminderRecords(dump: string, pkg: string): ReminderRecord[] {
       return {
         text: section,
         visibility,
-        hasPublicVersion: at >= 0 && /Notification\(/.test(publicText),
+        hasPublicVersion: /publicVersion=Notification\(/.test(section),
         publicText,
         publicTitle: titleMatch?.[1]?.trim(),
       };
