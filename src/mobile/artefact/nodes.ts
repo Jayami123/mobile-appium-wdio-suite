@@ -19,7 +19,7 @@ const ENTITIES: Readonly<Record<string, string>> = {
   "&gt;": ">",
   "&amp;": "&",
 };
-const decode = (value: string): string =>
+export const decode = (value: string): string =>
   value
     .replace(/&#(\d+);/g, (_m, code: string) => String.fromCodePoint(Number(code)))
     .replace(/&(quot|apos|lt|gt|amp);/g, (entity) => ENTITIES[entity] ?? entity);

@@ -1,6 +1,6 @@
 import { nodeName, parseNodes, type UiNode } from "./nodes.js";
 
-/** Pure helpers over a page source, used by the discovery specs and kept for the case specs that need the same reads. */
+/** Pure helpers over a page source, kept for the case specs and artefact helpers that need the same reads. */
 
 /** Names of clickable nodes, and of the labelled descendants that sit inside a clickable parent (the merged rule, D16). */
 export function clickableNames(xml: string): string[] {

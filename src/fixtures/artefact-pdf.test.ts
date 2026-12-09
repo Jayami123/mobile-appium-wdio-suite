@@ -45,6 +45,11 @@ void describe("buildPdf", () => {
     assert.deepEqual(buildPdf(), buildPdf());
   });
 
+  void it("accepts a hyphen in the text (the lane 3 leak sentinel)", () => {
+    const sentinel = buildPdf("P3-LEAK-SENTINEL").toString("latin1");
+    assert.ok(sentinel.includes("(P3-LEAK-SENTINEL) Tj"));
+  });
+
   void it("refuses text that would need escaping", () => {
     assert.throws(() => buildPdf("a(b)"), /plain set/);
   });
