@@ -115,16 +115,32 @@ async function allowNotificationsThroughTheReminderRoute(
     throw new Error("HARNESS ERROR: no At due time preset (precondition-d-add-reminder.xml)");
   await browser.$('android=new UiSelector().text("At due time")').click();
   await sleep(2000);
-  // Back out of the task: the app requests the notification permission on this return (disc-k evidence).
-  let prompt: Bounds | undefined;
-  for (let i = 0; i < 3 && prompt === undefined; i += 1) {
+  // Stage after the preset (run 48220847364 had no dump here): the reminder row and the permission dialog, both logged.
+  const channel = async (): Promise<string> =>
+    (await shell("dumpsys notification 2>&1 | grep -E 'AppSettings: app.opentodo' | head -2; true")).trim();
+  src = await dump("f-after-preset");
+  log(`NOTIF-001 precondition after the preset: channel ${await channel()}`);
+  const reminderRowSeen = /At due time|reminder/i.test(src) && !src.includes('text="Add reminder"');
+  log(`NOTIF-001 precondition after the preset: reminder surface present ${String(reminderRowSeen)}`);
+  let prompt = boundsOfNode(src, (n) => n.includes('class="android.widget.Button"') && n.includes('text="ALLOW"'));
+  // BACK only while the task view or a dialog is still up; stop once the Inbox is showing. The app requests the permission
+  // when the reminder is saved (disc-k), so the dialog is looked for after the preset and after each BACK.
+  for (let i = 0; i < 3 && prompt === undefined && !src.includes('text="Inbox"'); i += 1) {
     await shell("input keyevent 4; true");
     await sleep(2000);
     src = await dump(`e-back-${String(i)}`);
+    log(`NOTIF-001 precondition after BACK ${String(i)}: channel ${await channel()}`);
     prompt = boundsOfNode(src, (n) => n.includes('class="android.widget.Button"') && n.includes('text="ALLOW"'));
   }
-  if (prompt === undefined)
-    throw new Error("HARNESS ERROR: the notification permission dialog did not appear after the reminder and BACK");
+  if (prompt === undefined) {
+    if ((await channel()).length > 0 && !/importance=NONE/.test(await channel())) {
+      log("NOTIF-001 precondition: the channel is not NONE without the dialog (already allowed)");
+      return;
+    }
+    throw new Error(
+      "HARNESS ERROR: no permission dialog after the preset and BACK, and the channel is NONE (precondition-f-after-preset.xml, precondition-e-back-*.xml)",
+    );
+  }
   await tapBounds(prompt);
   log("NOTIF-001 precondition: ALLOW tapped on the permission dialog (by its bounds)");
   await sleep(1500);
