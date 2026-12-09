@@ -29,6 +29,12 @@ import java.util.List;
 //   p3.shape      optional typed shape: passwordless | save-login | selection (see addShape)
 //   p3.f0..p3.f2  the shape's string fields (empty means null)
 //
+// Two request protocols share this class (the OpenTodo cases and the Bitwarden cases each use their own):
+//   - simple (p3.kind present, no p3.component): p3.kind "broadcast" | "activity", p3.class, p3.package, p3.action,
+//     p3.key, p3.value. It logs "outcome kind=... result=sent|started|security|notfound|bad-args|bad-kind|error:..." (see
+//     sendSimple) and finishes.
+//   - component (p3.component present): the protocol described above.
+//
 // Log tag P3FIX. The sender logs key names and value lengths only, never a value and never the data string:
 //   sender uid=<n> component=<c> action=<a|none> data_scheme=<s|none> data_len=<n> extras=<k,...> lengths=<n,...>
 //   sender shape=<name> lengths=<f0>,<f1>,<f2>
@@ -43,6 +49,12 @@ public class IntentSenderActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Intent first = getIntent();
+        if (first != null && first.getStringExtra("p3.kind") != null && first.getStringExtra("p3.component") == null) {
+            sendSimple(first);
+            finish();
+            return;
+        }
         TextView view = new TextView(this);
         view.setText("P3 intent sender");
         setContentView(view);
@@ -115,6 +127,42 @@ public class IntentSenderActivity extends Activity {
         if (!waitingForResult) {
             finish();
         }
+    }
+
+    // The simple protocol (OpenTodo intent cases). "sent" means the call returned, not that the target ran.
+    private void sendSimple(Intent in) {
+        String kind = in.getStringExtra("p3.kind");
+        String pkg = in.getStringExtra("p3.package");
+        String cls = in.getStringExtra("p3.class");
+        String action = in.getStringExtra("p3.action");
+        String key = in.getStringExtra("p3.key");
+        String value = in.getStringExtra("p3.value");
+        String result;
+        try {
+            if (kind == null || pkg == null || cls == null) {
+                result = "bad-args";
+            } else if ("broadcast".equals(kind)) {
+                Intent out = new Intent(action == null ? "" : action).setClassName(pkg, cls);
+                if (key != null) out.putExtra(key, value == null ? "" : value);
+                sendBroadcast(out);
+                result = "sent";
+            } else if ("activity".equals(kind)) {
+                Intent out = new Intent(action == null ? Intent.ACTION_MAIN : action).setClassName(pkg, cls);
+                if (key != null) out.putExtra(key, value == null ? "" : value);
+                startActivity(out);
+                result = "started";
+            } else {
+                result = "bad-kind";
+            }
+        } catch (SecurityException e) {
+            result = "security";
+        } catch (ActivityNotFoundException e) {
+            result = "notfound";
+        } catch (RuntimeException e) {
+            result = "error:" + e.getClass().getSimpleName();
+        }
+        Log.i(TAG, "outcome kind=" + kind + " target=" + cls + " action=" + action + " result=" + result
+                + " uid=" + android.os.Process.myUid() + " value_len=" + (value == null ? 0 : value.length()));
     }
 
     @Override

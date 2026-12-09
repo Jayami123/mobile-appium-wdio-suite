@@ -25,9 +25,18 @@
         <activity
             android:name="com.p3fixture.DomainClaimActivity"
             android:exported="true" />
-        <!-- Caller for the hostile-intent cases: sends a configured intent from this app's own uid. -->
+        <!-- Caller for the hostile-intent cases (OpenTodo and Bitwarden): sends a configured intent from this app's own uid. -->
         <activity
             android:name="com.p3fixture.IntentSenderActivity"
+            android:exported="true" />
+        <!-- lane 4 (P3-AF-INTENT-001): sends VIEW and SEND to Artefact's exported preview activity, as its own uid -->
+        <activity
+            android:name="com.p3fixture.CallerActivity"
+            android:exported="true" />
+        <!-- lane 4: documents with hostile display names. The authority matches the control package (see the class) -->
+        <provider
+            android:name="com.p3fixture.HostileNameProvider"
+            android:authorities="com.p3probe.control.names"
             android:exported="true" />
     </application>
 </manifest>
