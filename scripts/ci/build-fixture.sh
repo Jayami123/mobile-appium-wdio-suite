@@ -107,7 +107,15 @@ for pkg in "${PACKAGES[@]}"; do
   aligned="$WORK/$pkg.aligned.apk"
   apk="$OUT/$pkg.apk"
   rm -f "$base" "$aligned" "$apk"
-  step "aapt2 link ($pkg)" 60 "$BT/aapt2" link -o "$base" -I "$JAR" --manifest "$SRC/AndroidManifest.xml" \
+  # The names provider has one fixed authority, so only the control package may declare it. A second package with the
+  # same authority fails to install (INSTALL_FAILED_CONFLICTING_PROVIDER). The class stays in every dex, unused.
+  manifest="$SRC/AndroidManifest.xml"
+  if [ "$pkg" != "com.p3probe.control" ]; then
+    manifest="$WORK/$pkg.AndroidManifest.xml"
+    perl -0pe 's/<provider\b.*?\/>\s*//s' "$SRC/AndroidManifest.xml" > "$manifest"
+    if grep -q '<provider' "$manifest"; then fail "provider element still in the manifest of $pkg"; fi
+  fi
+  step "aapt2 link ($pkg)" 60 "$BT/aapt2" link -o "$base" -I "$JAR" --manifest "$manifest" \
     --rename-manifest-package "$pkg" --min-sdk-version 26 --target-sdk-version 34 \
     --version-code 1 --version-name 0.1 "$WORK/res.zip"
   step "zip dex ($pkg)" 60 zip -j -q "$base" "$WORK/dex/classes.dex"
