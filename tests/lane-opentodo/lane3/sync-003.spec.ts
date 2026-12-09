@@ -84,7 +84,20 @@ describe("P3-OT-SYNC-003 note edited on two devices, and the stale If-Match", ()
       }
       assert.ok(both, "the server does not hold both edits within 90 s");
 
-      const before = digestOf((await kit.rest.request("GET", `/api/v1/notes/${id}`, auth)).body);
+      // The snapshot is taken once the note is stable: two GETs in a row carry the same digest (up to 30 s). Run 48234455353:
+      // the digest moved between the snapshot and the final read while the stale write was refused with 409, so the snapshot
+      // must not be taken while the server or the app is still settling the note.
+      let previous = "";
+      let snapshot: unknown = undefined;
+      for (let t = 0; t < 15; t += 1) {
+        snapshot = (await kit.rest.request("GET", `/api/v1/notes/${id}`, auth)).body;
+        const d = digestOf(snapshot);
+        if (d === previous) break;
+        previous = d;
+        await sleep(2000);
+      }
+      const beforeBody = snapshot;
+      const before = digestOf(beforeBody);
       const stale = await kit.rest.request(
         "PATCH",
         `/api/v1/notes/${id}`,
@@ -94,7 +107,22 @@ describe("P3-OT-SYNC-003 note edited on two devices, and the stale If-Match", ()
       );
       assert.equal(stale.status, 409, `the stale If-Match write answered ${String(stale.status)}`);
       assert.equal((stale.body as { error?: { code?: unknown } }).error?.code, "body_changed");
-      const after = digestOf((await kit.rest.request("GET", `/api/v1/notes/${id}`, auth)).body);
+      const afterBody = (await kit.rest.request("GET", `/api/v1/notes/${id}`, auth)).body;
+      const after = digestOf(afterBody);
+      // The evidence when the digest moved: the top-level keys whose values differ (the values are the note's own content).
+      const changedKeys = (a: unknown, b: unknown): string[] => {
+        const x = (typeof a === "object" && a !== null ? a : {}) as Record<string, unknown>;
+        const y = (typeof b === "object" && b !== null ? b : {}) as Record<string, unknown>;
+        return [...new Set([...Object.keys(x), ...Object.keys(y)])].filter(
+          (k) => JSON.stringify(x[k]) !== JSON.stringify(y[k]),
+        );
+      };
+      kit.run.log(
+        `SYNC-003 digest before ${before} after ${after}; changed keys: ${changedKeys(beforeBody, afterBody).join(",") || "none"}`,
+      );
+      kit.run.log(
+        `SYNC-003 stale answer: status ${String(stale.status)}, code ${String((stale.body as { error?: { code?: unknown } }).error?.code)}`,
+      );
       assert.equal(after, before, "the stale write changed the stored note");
       kit.run.log(
         `PUT on the route answered ${String((await kit.rest.request("PUT", `/api/v1/notes/${id}`, auth, { description: "x" }, { "if-match": `"${staleVersion}"` })).status)}`,
