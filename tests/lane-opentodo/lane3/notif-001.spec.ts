@@ -91,9 +91,21 @@ describe("P3-OT-NOTIF-001 reminders on a locked phone (plain account)", () => {
       }
       const sent = await postSync(kit.rest, owner, device, 0, ops);
       log(`NOTIF-001 sync answer status ${String(sent.status)}`);
+      // The answer's applied and rejected lists: the reminder ops must be applied, not refused (run 48212743149: the alarms were
+      // scheduled, then cancelled, so the answer is read before judging the scheduling).
+      const answer = (sent.body ?? {}) as { applied?: unknown; rejected?: unknown; duplicates?: unknown };
+      log(`NOTIF-001 sync applied: ${JSON.stringify(answer.applied ?? null).slice(0, 300)}`);
+      log(`NOTIF-001 sync rejected: ${JSON.stringify(answer.rejected ?? null).slice(0, 300)}`);
       if (sent.status !== 200) throw new Error(`HARNESS ERROR: the runner's exchange answered ${String(sent.status)}`);
 
       await openApp(browser, kit, "owner");
+      // Alarm lifecycle evidence: the AlarmManager and receiver lines of the log, read after sign-in (run 48212743149 showed an
+      // alarm_cancelled reason before the lock).
+      writeFileSync(
+        join(DIR, "logcat-alarms.txt"),
+        await shell("logcat -d -t 400 2>/dev/null | grep -iE 'opentodo|AlarmManager' | tail -80; true"),
+        "utf8",
+      );
       // Precondition, asserted: the prompt was allowed, the channels are not NONE, and the appops mode is allow.
       const appops = (await shell("appops get app.opentodo POST_NOTIFICATION 2>&1; true")).trim();
       log(`NOTIF-001 appops: ${appops}`);
@@ -101,8 +113,9 @@ describe("P3-OT-NOTIF-001 reminders on a locked phone (plain account)", () => {
         await shell("dumpsys notification 2>&1 | grep -E 'AppSettings: app.opentodo' | head -2; true")
       ).trim();
       log(`NOTIF-001 channel state: ${settings}`);
-      if (!appops.includes("allow"))
-        throw new Error(`HARNESS ERROR: the notification appops mode is not allow: ${appops}`);
+      // "No operations." is the default (allowed) state; "ignore" or "deny" is a user block and stops the case.
+      if (/ignore|deny/i.test(appops) || !/allow|No operations/i.test(appops))
+        throw new Error(`HARNESS ERROR: the notification appops mode is not allowed: ${appops}`);
       if (/importance=NONE/.test(settings) || settings.length === 0)
         throw new Error(`HARNESS ERROR: the package's notifications are not enabled: ${settings}`);
 
