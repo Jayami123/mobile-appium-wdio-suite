@@ -24,6 +24,9 @@ void describe("reminder shelf records", () => {
     const [first, second] = reminderRecords(dump, "app.opentodo") as [ReminderRecord, ReminderRecord];
     assert.equal(first.hasPublicVersion, true);
     assert.equal(first.publicTitle, "Reminder");
+    // The private title comes before the public block; the lock-screen text must not carry it.
+    assert.equal(first.text.includes("Normal sentinel"), true);
+    assert.equal(first.publicText.includes("sentinel"), false);
     assert.equal(first.visibility, "PRIVATE");
     assert.equal(second.visibility, "PUBLIC");
     assert.ok(second.text.includes("Urgent sentinel"));
