@@ -7,7 +7,7 @@ import { closeKit, login, openApp, openKit, sleep, withCase, type Kit } from "..
 import { OT_HANDLERS_ALLOW_NOTIFICATIONS } from "../../../src/mobile/opentodo/screens.js";
 import { forceStop } from "../../../src/mobile/opentodo/display.js";
 import { removeTasksTitled, sentinel } from "../../../src/mobile/opentodo/sentinel.js";
-import { idOf, postSync } from "../../../src/mobile/opentodo/sync-client.js";
+import { idOf, postSync, pullAll } from "../../../src/mobile/opentodo/sync-client.js";
 import { buildOp, nextStamp, runnerDeviceId, type SyncOp } from "../../../src/mobile/opentodo/sync-ops.js";
 import { exitStatusOnly, generatePin, maskCommand, scrubSource } from "../../../src/mobile/opentodo/secret-scrub.js";
 import { reminderRecords, type ReminderRecord } from "../../../src/mobile/opentodo/reminder-shelf.js";
@@ -286,6 +286,17 @@ describe("P3-OT-NOTIF-001 reminders on a locked phone (plain account)", () => {
       );
 
       // Lock with a generated PIN (masked before use; the exit status only), then wait past the fire time.
+      // Preconditions for the alarm delivery on a locked phone (logged): the exact-alarm state, the Doze whitelist, and the exact
+      // alarm grant (appops) on this emulator image. Run 48230392608: the alarms fired and were removed, the receiver was silent.
+      log(
+        `NOTIF-001 exact alarm before: ${(await shell("appops get app.opentodo SCHEDULE_EXACT_ALARM 2>&1; appops get app.opentodo USE_EXACT_ALARM 2>&1; true")).trim().replace(/\s+/g, " ")}`,
+      );
+      log(
+        `NOTIF-001 deviceidle whitelist: ${(await shell("cmd deviceidle whitelist +app.opentodo 2>&1; true")).trim()}`,
+      );
+      log(
+        `NOTIF-001 exact alarm grant: ${(await shell("cmd appops set app.opentodo SCHEDULE_EXACT_ALARM allow 2>&1; echo rc=$?")).trim()}`,
+      );
       const newPin = generatePin();
       process.stdout.write(maskCommand(newPin));
       pin = newPin;
@@ -309,6 +320,15 @@ describe("P3-OT-NOTIF-001 reminders on a locked phone (plain account)", () => {
       if (waitMs > 0) await sleep(waitMs);
 
       // After the wait: the alarm state (pending or gone), the app's receiver and notify lines, then the notification records.
+      // The app's own ops after the wait (a fresh reader id, so the runner's device does not hide them): a delivered_at or
+      // dismissed_at written by the app device means its receiver ran.
+      const reader = runnerDeviceId(kit.runId, "notif001-reader", randomBytes(3).toString("hex"));
+      const pulled = await pullAll(kit.rest, owner, reader);
+      const appOps = pulled.ops.filter((o) => o.entity === "reminder" && o.device !== device);
+      log(`NOTIF-001 reminder ops by the app device after the wait: ${String(appOps.length)}`);
+      for (const o of appOps.slice(0, 12)) {
+        log(`NOTIF-001 app op: field ${o.field} value ${JSON.stringify(o.value).slice(0, 60)} ts ${String(o.ts)}`);
+      }
       writeFileSync(
         join(DIR, "alarm-after-wait.txt"),
         await shell("dumpsys alarm 2>&1 | grep -A4 'app.opentodo'; true"),
