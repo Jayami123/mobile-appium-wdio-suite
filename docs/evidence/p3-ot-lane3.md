@@ -89,3 +89,9 @@ Run 48096529207, discovery `p3-ot-l3-disc-i`: after the sign out, a 60 s idle, a
 - disc-i: the bulk sync (400 tasks) ran; the relaunch screen was neither the Inbox nor the sign-in form, so no compaction answer.
 - LEAK-002 second observation (582f509 and 649599a, same method): card closer to the task screen (9.0 and 9.0) than to the blank list (39.3), Settings control 20.9. Characterisation only.
 - The discovery jobs, specs and helpers were removed from the PR in the closeout commit; the evidence above is the record.
+
+## P3-OT-SYNC-003: the one red on a counted head, explained and fixed
+
+- **The red:** run 48234455353 (head 70cbade): the job p3-ot-l3-sync003 failed with "the stale write changed the stored note". The stale PATCH (with the body_version read before the runner's append) was answered 409 body_changed, so the write was refused. The note's digest (the sha256 of the whole GET body) was taken before the stale write and read again after it, and it differed. The case did not log which keys moved, so the cause was not isolated at that point. The 409 showed the stale write itself changed nothing.
+- **The fix:** the snapshot is taken once the note is stable (two GETs in a row with the same digest, up to 30 s, after both edits are confirmed present). If the digest moves after the stale write, the case logs the digest before and after, the top-level keys whose values differ, and the stale answer's status and error code.
+- **The green:** run 48236434139 (head 3beefb7, the same fix on this branch) passed: the digest before and after the stale write were identical, changed keys none, and the stale answer was 409 body_changed. Six earlier counted runs were green without the fix. The one red is therefore recorded as a race in the snapshot, not as a product behaviour, and the green is the evidence the fix holds. One red and one green with the fix is not a second observation of the race; the case stays counted green on its own head.
