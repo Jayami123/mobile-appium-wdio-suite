@@ -68,6 +68,30 @@ describe("P3-OT-NOTIF-001 reminders on a locked phone (plain account)", () => {
       await forceStop("app.opentodo");
       await shell("pm clear app.opentodo 2>&1; echo rc=$?");
 
+      await openApp(browser, kit, "owner");
+      // Alarm lifecycle evidence: the AlarmManager and receiver lines of the log, read after sign-in (run 48212743149 showed an
+      // alarm_cancelled reason before the lock).
+      writeFileSync(
+        join(DIR, "logcat-alarms.txt"),
+        await shell("logcat -d -t 400 2>/dev/null | grep -iE 'opentodo|AlarmManager' | tail -80; true"),
+        "utf8",
+      );
+      // Precondition, asserted: the prompt was allowed, the channels are not NONE, and the appops mode is allow.
+      const appops = (await shell("appops get app.opentodo POST_NOTIFICATION 2>&1; true")).trim();
+      log(`NOTIF-001 appops: ${appops}`);
+      const settings = (
+        await shell("dumpsys notification 2>&1 | grep -E 'AppSettings: app.opentodo' | head -2; true")
+      ).trim();
+      log(`NOTIF-001 channel state: ${settings}`);
+      // "No operations." is the default (allowed) state; "ignore" or "deny" is a user block and stops the case.
+      if (/ignore|deny/i.test(appops) || !/allow|No operations/i.test(appops))
+        throw new Error(`HARNESS ERROR: the notification appops mode is not allowed: ${appops}`);
+      if (/importance=NONE/.test(settings) || settings.length === 0)
+        throw new Error(`HARNESS ERROR: the package's notifications are not enabled: ${settings}`);
+
+      // The reminders are written after the sign-in and the precondition: the first sync of the sign-in cancelled the alarms
+      // of the earlier run (48214947405: alarm_cancelled about 13 s after the post). Then the app is relaunched, so it pulls
+      // the ops at its start and schedules them.
       const fireAt = Date.now() + 90_000;
       const device = runnerDeviceId(kit.runId, "notif001", randomBytes(3).toString("hex"));
       const ops: SyncOp[] = [];
@@ -97,28 +121,9 @@ describe("P3-OT-NOTIF-001 reminders on a locked phone (plain account)", () => {
       log(`NOTIF-001 sync applied: ${JSON.stringify(answer.applied ?? null).slice(0, 300)}`);
       log(`NOTIF-001 sync rejected: ${JSON.stringify(answer.rejected ?? null).slice(0, 300)}`);
       if (sent.status !== 200) throw new Error(`HARNESS ERROR: the runner's exchange answered ${String(sent.status)}`);
-
-      await openApp(browser, kit, "owner");
-      // Alarm lifecycle evidence: the AlarmManager and receiver lines of the log, read after sign-in (run 48212743149 showed an
-      // alarm_cancelled reason before the lock).
-      writeFileSync(
-        join(DIR, "logcat-alarms.txt"),
-        await shell("logcat -d -t 400 2>/dev/null | grep -iE 'opentodo|AlarmManager' | tail -80; true"),
-        "utf8",
-      );
-      // Precondition, asserted: the prompt was allowed, the channels are not NONE, and the appops mode is allow.
-      const appops = (await shell("appops get app.opentodo POST_NOTIFICATION 2>&1; true")).trim();
-      log(`NOTIF-001 appops: ${appops}`);
-      const settings = (
-        await shell("dumpsys notification 2>&1 | grep -E 'AppSettings: app.opentodo' | head -2; true")
-      ).trim();
-      log(`NOTIF-001 channel state: ${settings}`);
-      // "No operations." is the default (allowed) state; "ignore" or "deny" is a user block and stops the case.
-      if (/ignore|deny/i.test(appops) || !/allow|No operations/i.test(appops))
-        throw new Error(`HARNESS ERROR: the notification appops mode is not allowed: ${appops}`);
-      if (/importance=NONE/.test(settings) || settings.length === 0)
-        throw new Error(`HARNESS ERROR: the package's notifications are not enabled: ${settings}`);
-
+      await forceStop("app.opentodo");
+      await shell("am start -n app.opentodo/.MainActivity 2>&1; true");
+      await sleep(15_000);
       // Alarms: read the package's alarm lines in full (the runner reads them; no taps).
       writeFileSync(
         join(DIR, "alarm-before-lock.txt"),
