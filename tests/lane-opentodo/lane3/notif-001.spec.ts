@@ -1,0 +1,160 @@
+import { randomBytes } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { browser } from "@wdio/globals";
+import { screenshot, shell } from "../../../src/oracles/adb.js";
+import { closeKit, login, openApp, openKit, sleep, withCase, type Kit } from "../../../src/mobile/opentodo/kit.js";
+import { OT_HANDLERS_ALLOW_NOTIFICATIONS } from "../../../src/mobile/opentodo/screens.js";
+import { forceStop } from "../../../src/mobile/opentodo/display.js";
+import { removeTasksTitled, sentinel } from "../../../src/mobile/opentodo/sentinel.js";
+import { idOf, postSync } from "../../../src/mobile/opentodo/sync-client.js";
+import { buildOp, nextStamp, runnerDeviceId, type SyncOp } from "../../../src/mobile/opentodo/sync-ops.js";
+import { exitStatusOnly, generatePin, maskCommand, scrubSource } from "../../../src/mobile/opentodo/secret-scrub.js";
+import { reminderRecords, type ReminderRecord } from "../../../src/mobile/opentodo/reminder-shelf.js";
+
+/**
+ * P3-OT-NOTIF-001 (case list section 6, docs/plans/2026-12-07-p3-ot-lane3.md): a normal and an urgent reminder on a locked phone.
+ * Precondition, proven and asserted (not assumed): the app is cleared, its first launch shows the notification prompt, and the
+ * prompt is ALLOWED through the product's own dialog (the deny handler of the shared table is not used here, see settle.ts);
+ * the app's channel importance must then not be NONE and `appops get` must say allow.
+ * Reminders: two absolute reminders written through the sync log as the runner's device, due about 90 s after the write (the
+ * app schedules them from the pulled ops; the alarms are read from `dumpsys alarm`). Then the phone is locked with a generated
+ * PIN (masked; exit status only), and the notification records of the package are read from `dumpsys notification --noredact`.
+ * Oracle (the source: Reminders.kt 195-208 and 219-237; ReminderSchedule.kt showTitle): the urgent reminder's lock-screen
+ * version is the public version titled "Reminder", and the sentinel title is not in it. The normal reminder's record is
+ * recorded (title, visibility, public version present or not), not asserted beyond its existence. The PIN is cleared after.
+ */
+let kit: Kit;
+let pin: string | undefined;
+
+before(async () => {
+  kit = await openKit();
+  // The notification prompt is allowed by this flow (the shared table denies it; see screens.ts).
+  kit.common.handlers.splice(0, kit.common.handlers.length, ...OT_HANDLERS_ALLOW_NOTIFICATIONS);
+});
+
+after(async () => {
+  await clearPin();
+  await closeKit(kit);
+});
+
+async function clearPin(): Promise<void> {
+  if (pin === undefined) return;
+  const status = (await shell(exitStatusOnly(`locksettings clear --old ${pin}`))).trim();
+  kit.run.log(`NOTIF-001 PIN cleared, exit status ${status}`);
+  pin = undefined;
+  await shell("input keyevent 224; true");
+}
+
+const DIR = join(process.cwd(), "artifacts", "opentodo", "notif-001");
+
+describe("P3-OT-NOTIF-001 reminders on a locked phone (plain account)", () => {
+  it("a normal and an urgent reminder: the notification records and the lock-screen version", async () => {
+    await withCase(kit, "P3-OT-NOTIF-001", async (c) => {
+      mkdirSync(DIR, { recursive: true });
+      const log = kit.run.log;
+      const owner = await login(kit, "owner");
+      const normal = sentinel(c.prefix, "normal");
+      const urgent = sentinel(c.prefix, "urgent");
+      c.cleanup.add("remove the sentinel rows", async () => {
+        await removeTasksTitled(await login(kit, "owner"), normal);
+        await removeTasksTitled(await login(kit, "owner"), urgent);
+      });
+      const normalId = idOf((await owner.createTask({ title: normal })).body);
+      const urgentId = idOf((await owner.createTask({ title: urgent })).body);
+      if (normalId === undefined || urgentId === undefined) throw new Error("HARNESS ERROR: a seeded task has no id");
+
+      // Fresh app state: cleared, so the first launch shows the notification prompt (pm clear also revokes runtime permissions).
+      await forceStop("app.opentodo");
+      await shell("pm clear app.opentodo 2>&1; echo rc=$?");
+
+      const fireAt = Date.now() + 90_000;
+      const device = runnerDeviceId(kit.runId, "notif001", randomBytes(3).toString("hex"));
+      const ops: SyncOp[] = [];
+      let last = 0;
+      for (const [i, [taskId, urgentFlag]] of [
+        [normalId, false],
+        [urgentId, true],
+      ].entries()) {
+        const entityId = `rem-n001-${String(i)}-${randomBytes(3).toString("hex")}`;
+        const fields: [string, unknown][] = [
+          ["task_id", taskId],
+          ["kind", "absolute"],
+          ["fire_at", fireAt],
+          ["urgent", urgentFlag],
+        ];
+        for (const [field, value] of fields) {
+          const ts = nextStamp(Date.now() + 1000, last);
+          last = ts;
+          ops.push(buildOp({ id: `${entityId}-${field}`, entity: "reminder", entityId, field, value, ts, device }));
+        }
+      }
+      const sent = await postSync(kit.rest, owner, device, 0, ops);
+      log(`NOTIF-001 sync answer status ${String(sent.status)}`);
+      if (sent.status !== 200) throw new Error(`HARNESS ERROR: the runner's exchange answered ${String(sent.status)}`);
+
+      await openApp(browser, kit, "owner");
+      // Precondition, asserted: the prompt was allowed, the channels are not NONE, and the appops mode is allow.
+      const appops = (await shell("appops get app.opentodo POST_NOTIFICATION 2>&1; true")).trim();
+      log(`NOTIF-001 appops: ${appops}`);
+      const settings = (
+        await shell("dumpsys notification 2>&1 | grep -E 'AppSettings: app.opentodo' | head -2; true")
+      ).trim();
+      log(`NOTIF-001 channel state: ${settings}`);
+      if (!appops.includes("allow"))
+        throw new Error(`HARNESS ERROR: the notification appops mode is not allow: ${appops}`);
+      if (/importance=NONE/.test(settings) || settings.length === 0)
+        throw new Error(`HARNESS ERROR: the package's notifications are not enabled: ${settings}`);
+
+      // Alarms: read the package's alarm lines in full (the runner reads them; no taps).
+      writeFileSync(
+        join(DIR, "alarm-before-lock.txt"),
+        await shell("dumpsys alarm 2>&1 | grep -A12 'app.opentodo'; true"),
+        "utf8",
+      );
+
+      // Lock with a generated PIN (masked before use; the exit status only), then wait past the fire time.
+      const newPin = generatePin();
+      process.stdout.write(maskCommand(newPin));
+      pin = newPin;
+      log(`NOTIF-001 PIN set, exit status ${(await shell(exitStatusOnly(`locksettings set-pin ${newPin}`))).trim()}`);
+      await shell("input keyevent 26; true");
+      await sleep(2000);
+      await shell("input keyevent 26; true");
+      await sleep(2000);
+      const proof = await shell(
+        "dumpsys window 2>&1 | grep -E 'mCurrentFocus|isKeyguardShowing|mDreamingLockscreen' | head -4; true",
+      );
+      log(`NOTIF-001 lock proof: ${proof.trim().replace(/\s+/g, " ").slice(0, 300)}`);
+      try {
+        writeFileSync(join(DIR, "lock.png"), await screenshot());
+      } catch {
+        log("NOTIF-001 lock screencap unavailable");
+      }
+      const waitMs = fireAt + 30_000 - Date.now();
+      if (waitMs > 0) await sleep(waitMs);
+
+      const full = scrubSource(await shell("dumpsys notification --noredact 2>&1; true"), [newPin]);
+      writeFileSync(join(DIR, "notifications-full.txt"), full, "utf8");
+      const records: ReminderRecord[] = reminderRecords(full, "app.opentodo");
+      log(`NOTIF-001 records of app.opentodo: ${String(records.length)}`);
+      for (const r of records) {
+        log(
+          `NOTIF-001 record title-present normal=${String(r.text.includes(normal))} urgent=${String(r.text.includes(urgent))} visibility=${r.visibility ?? "none"} publicVersion=${String(r.hasPublicVersion)} publicTitle=${r.publicTitle ?? "none"}`,
+        );
+      }
+
+      const normalRecord = records.find((r) => r.text.includes(normal));
+      const urgentRecord = records.find((r) => r.text.includes(urgent));
+      if (normalRecord === undefined) throw new Error("NOTIF-001: no notification record for the normal reminder");
+      if (urgentRecord === undefined) throw new Error("NOTIF-001: no notification record for the urgent reminder");
+      // The urgent lock-screen version: the public version titled "Reminder", with no sentinel text in it.
+      if (!urgentRecord.hasPublicVersion || urgentRecord.publicTitle !== "Reminder")
+        throw new Error(
+          `NOTIF-001: the urgent reminder has no public version titled "Reminder" (publicVersion=${String(urgentRecord.hasPublicVersion)}, publicTitle=${urgentRecord.publicTitle ?? "none"})`,
+        );
+      if (urgentRecord.publicText.includes(urgent))
+        throw new Error("NOTIF-001: the sentinel text is in the urgent reminder's lock-screen version");
+    });
+  });
+});

@@ -1,5 +1,5 @@
 import { waitReady } from "../ready.js";
-import { permissionDialog, settle, type InterruptHandler } from "../settle.js";
+import { permissionDialog, permissionDialogAllow, settle, type InterruptHandler } from "../settle.js";
 import { hideKeyboardIfShown, tapOn, typeInto, type FlowStep, type TypeOptions } from "../typing.js";
 import { emulatorUrl, type OpenTodoSmokeSeed } from "../../fixtures/product-seed.js";
 
@@ -56,6 +56,16 @@ const firstTaskSheet: InterruptHandler = {
 };
 
 export const OT_HANDLERS: readonly InterruptHandler[] = [permissionDialog, welcomeDialog, firstTaskSheet];
+
+/**
+ * The same table with the notification prompt ALLOWED, for the reminder case (NOTIF-001). Used only by a flow that needs the
+ * permission; every other flow keeps OT_HANDLERS.
+ */
+export const OT_HANDLERS_ALLOW_NOTIFICATIONS: readonly InterruptHandler[] = [
+  permissionDialogAllow,
+  welcomeDialog,
+  firstTaskSheet,
+];
 
 type Common = Pick<TypeOptions, "handlers" | "log">;
 
