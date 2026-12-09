@@ -99,6 +99,19 @@ export const config: WebdriverIO.Config = {
     "bw-l2-masvs": ["./tests/lane-bitwarden/bitwarden.masvs.spec.ts"],
     "bw-l2-screen": ["./tests/lane-bitwarden/bitwarden.screen.spec.ts"],
     "bw-l2-net": ["./tests/lane-bitwarden/bitwarden.net.spec.ts"],
+    // Bitwarden lane 3 cases (permanent). Each is a plain assertion of its case list oracle.
+    "bw-l3-sync-001": ["./tests/lane-bitwarden/lane3/sync-001.spec.ts"],
+    "bw-l3-sync-002": ["./tests/lane-bitwarden/lane3/sync-002.spec.ts"],
+    "bw-l3-leak-001": ["./tests/lane-bitwarden/lane3/leak-001.spec.ts"],
+    "bw-l3-backup": ["./tests/lane-bitwarden/lane3/backup-001.spec.ts"],
+    "bw-l3-leak-002": ["./tests/lane-bitwarden/lane3/leak-002.spec.ts"],
+    "bw-l3-intent-001": ["./tests/lane-bitwarden/lane3/intent-001.spec.ts"],
+    "bw-l3-intent-002": ["./tests/lane-bitwarden/lane3/intent-002.spec.ts"],
+    "bw-l3-autofill": [
+      "./tests/lane-bitwarden/lane3/autofill-001.spec.ts",
+      "./tests/lane-bitwarden/lane3/autofill-002.spec.ts",
+    ],
+    // TEMPORARY discovery for Bitwarden lane 3 (record only). Remove with the disc jobs before the PR is marked ready.
     af: ["./tests/lane-artefact/artefact.smoke.spec.ts"],
     "af-l1-file-pdf": ["./tests/lane-artefact/lane1/file-picker.pdf.spec.ts"],
     "af-l1-file-docx": ["./tests/lane-artefact/lane1/file-picker.docx.spec.ts"],
